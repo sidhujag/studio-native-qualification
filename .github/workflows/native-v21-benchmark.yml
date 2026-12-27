@@ -1,0 +1,30 @@
+name: V21 exact signed benchmark
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-v21-benchmark.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capacity:
+    name: actors-${{ matrix.size }}-${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        size: ['10','100','1000']
+        mode: ['paced','stress']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact repository signed load benchmark, isolated loopback database
+        shell: bash
+        env:
+          CASE_SIZE: ${{ matrix.size }}
+          CASE_MODE: ${{ matrix.mode }}
+        run: |
+          cp run-v21-benchmark.sh run-partition.sh
+          bash bootstrap.sh "$CASE_SIZE-$CASE_MODE"
