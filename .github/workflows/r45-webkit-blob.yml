@@ -1,0 +1,28 @@
+name: Matched R44 R45 WebKit local blob and page geometry controls
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/r45-webkit-blob.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    name: ${{ matrix.variant }}-${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ['r44','r45']
+        mode: ['profile','shared']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact original product and browser-local blob route
+        shell: bash
+        env:
+          VARIANT: ${{ matrix.variant }}
+          BROWSER_MODE: ${{ matrix.mode }}
+        run: bash bootstrap-$VARIANT-webkit-blob.sh "$PWD/run-$VARIANT-webkit-blob.sh" "$BROWSER_MODE" "$PWD/webkit-blob-engine.cjs"
