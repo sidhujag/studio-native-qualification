@@ -1,0 +1,27 @@
+name: Staged V19 query and regression controls
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-v19-regression-controls.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    name: ${{ matrix.scenario }}-repeat-${{ matrix.repeat }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: ['2','rtc']
+        repeat: ['1','2']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact V18 base with temporary query and additive regression postimages
+        shell: bash
+        run: |
+          cp diagnose-v19-regressions.py qualify.py
+          bash bootstrap.sh '${{ matrix.scenario }}'
