@@ -1,0 +1,29 @@
+name: V23 experimental board snapshot unchanged targeted controls
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-v23-board-snapshot-focus.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  focused:
+    name: v23-${{ matrix.group }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ['concurrency','board','history']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact experimental tree and unchanged native tests
+        shell: bash
+        env:
+          FOCUS_GROUP: ${{ matrix.group }}
+        run: |
+          cp expected-v23-board-snapshot.json expected.json
+          sed "s/GROUP_CHOICE/$FOCUS_GROUP/g" qualify-v23-board-snapshot.py > qualify.py
+          bash bootstrap-v23-board-snapshot.sh '1'
