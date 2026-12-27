@@ -1,4 +1,4 @@
-name: V21 peer-review temporary head reuse comparison
+name: V21 peer-review exact temporary head reuse comparison
 on:
   push:
     branches: [main]
