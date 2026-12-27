@@ -6,7 +6,7 @@ test "$(uname -m)" = x86_64
 . /etc/os-release
 test "$VERSION_CODENAME" = noble
 CI="$PWD"
-work=/tmp/studio-ci-v19
+work=/tmp/studio-ci-v20
 mkdir -p "$work"
 cd "$work"
 # Official signed PGDG Ubuntu repository. Do not accept unsigned packages.
@@ -37,10 +37,10 @@ PY="$work/venv/bin/python"
 "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert hasattr(sqlite3.Connection,"serialize"); print(sys.version,sqlite3.sqlite_version)'
 git init source
 git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
-git -C source fetch --no-tags --depth=1 origin dca3a9fa36bd78fbfd97398c5fc4eb27507a839f
+git -C source fetch --no-tags --depth=1 origin 7dd7246c70ccb64f80bc0e804d123b0d198335d8
 git -C source checkout --detach FETCH_HEAD
-test "$(git -C source rev-parse HEAD)" = dca3a9fa36bd78fbfd97398c5fc4eb27507a839f
-test "$(git -C source rev-parse 'HEAD^{tree}')" = 20eb80eec85be18008254e1f81e0bdd8ef439e2d
+test "$(git -C source rev-parse HEAD)" = 7dd7246c70ccb64f80bc0e804d123b0d198335d8
+test "$(git -C source rev-parse 'HEAD^{tree}')" = 60e8483b6d2d53ccee4004eb6aa6f6eac6fb0c25
 test -z "$(git -C source status --porcelain)"
 # Dedicated user cannot read the Actions runner's home or token, cannot sudo,
 # and its TCP/UDP can reach only this machine. Build/install was completed above.
