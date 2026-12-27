@@ -1,0 +1,28 @@
+name: V20 optional duplicate fixture discovery cleanup verification
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-v20-discovery-cleanup.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    name: fixture-${{ matrix.group }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ['0','1','2','3','4','5','6','7','8','9','10']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify only imported duplicate IDs disappear; run all distinct cases
+        shell: bash
+        env:
+          FIXTURE_GROUP: ${{ matrix.group }}
+        run: |
+          sed "s/GROUP_CHOICE/$FIXTURE_GROUP/" diagnose-v20-discovery-cleanup.py > qualify.py
+          bash bootstrap.sh '2'
