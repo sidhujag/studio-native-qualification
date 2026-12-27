@@ -1,0 +1,27 @@
+name: V22 sustained eight-process capacity observer-free control
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-v22-sustained-no-observer.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capacity:
+    name: eight-process-repeat-${{ matrix.repeat }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: ['1']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Genuine signed fixture, independent worker lanes
+        shell: bash
+        run: |
+          cp bench-v22-sustained-no-observer.py qualify.py
+          cp run-v22-sustained.sh run-partition.sh
+          bash bootstrap.sh '1'
