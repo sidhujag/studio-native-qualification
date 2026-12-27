@@ -1,0 +1,24 @@
+name: V17 exact RTC repeat diagnostic
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-rtc-diagnostic.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    name: rtc-repeat-${{ matrix.repeat }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: ['1','2','3']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Repeat immutable V17 RTC partition unchanged
+        shell: bash
+        run: bash bootstrap.sh rtc
