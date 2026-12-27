@@ -21,7 +21,7 @@ out.mkdir(mode=0o700)
 def git(*args): return subprocess.check_output(["git",*args],text=True).strip()
 head,tree=git("rev-parse","HEAD"),git("rev-parse","HEAD^{tree}")
 assert not git("status","--porcelain"),"Qualify only the clean published tree"
-assert (head,tree)==(expected["head"],expected["tree"])==("fa0fb335109510e794302a861268796acf07c741","3b9b38db2e4dd658ad9ab9c2640d23365d75a373")
+assert (head,tree)==(expected["head"],expected["tree"])==("b158679fd9fec2201a4fb431bfe5e57616a2c6ce","5f8cd0798f14784260f9492a9cb8494ae54baa20")
 assert sys.version_info[:3]==(3,14,11) and sys.version==expected['python'],sys.version
 import sqlite3
 assert sqlite3.sqlite_version=='3.55.0' and hasattr(sqlite3.Connection,'serialize')
@@ -55,7 +55,7 @@ for f in sorted((repo/"tests").glob("test_*.py")):
 # heuristic. No module or assertion is filtered by this ordering.
 previous={"tests.test_event_replay_scale":775,"tests.test_agent_chat":618,"tests.test_channel_invite_sparse":613,"tests.test_pg_apps":439}
 modules.sort(key=lambda m:(m["rtc"],-previous.get(m["name"],0),-m["size"],m["name"]))
-assert modules==expected["modules"] and len(modules)==655
+assert modules==expected["modules"] and len(modules)==656
 regular=[m for m in modules if not m["rtc"]]
 modules=[m for m in modules if m["rtc"]] if a.partition=="rtc" else regular[int(a.partition)::10]
 manifest=dict(head=head,tree=tree,python=sys.version,packages=sorted((d.metadata.get("Name",""),d.version) for d in distributions()),fixture=settings,extensions=ext,partition=a.partition,

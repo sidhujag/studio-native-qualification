@@ -5,7 +5,7 @@ import base64,collections,hashlib,json,os,pathlib,re,subprocess,sys
 expected=json.loads(pathlib.Path("expected.json").read_text())
 head,tree=expected["head"],expected["tree"]
 modules=expected["modules"]
-assert len(modules)==655 and len({m["name"] for m in modules})==655
+assert len(modules)==656 and len({m["name"] for m in modules})==656
 regular=[m for m in modules if not m["rtc"]]
 partitions={str(i):regular[i::10] for i in range(10)}
 partitions["rtc"]=[m for m in modules if m["rtc"]]
@@ -83,7 +83,7 @@ for name,row in sorted(verified.items()):
     print("QUAL_AGGREGATE_MODULE "+json.dumps(dict(name=name,job=row["job"],sha256=row["result"]["log_sha256"]),separators=(",",":")))
 print("QUAL_AGGREGATE "+json.dumps(result,separators=(",",":")),flush=True)
 with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
-    f.write(f"# Native V17 qualification\n\nExact head: `{head}`\n\nTree: `{tree}`\n\n")
+    f.write(f"# Native V18 qualification\n\nExact head: `{head}`\n\nTree: `{tree}`\n\n")
     f.write(f"Verified {len(verified)}/{len(modules)} modules in current attempt. Test executions, not unique names: `{json.dumps(dict(totals))}`.\n\n")
     if errors:f.write("**HOLD / incomplete or red**\n\n"+"\n".join("- "+e for e in errors)+"\n")
     else:f.write("**All exact native Python modules passed; zero skips/errors/cleanup failures.** Other browser, performance and reviewer gates remain separate.\n")
