@@ -1,0 +1,27 @@
+name: V18 exact voice window physical plan diagnostic
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-v18-voice-window.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    name: ${{ matrix.scenario }}-repeat-${{ matrix.repeat }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: ['2']
+        repeat: ['1','2','3']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact V18 unchanged original modules with additional diagnostic observations
+        shell: bash
+        run: |
+          cp diagnose-v18-voice-window.py qualify.py
+          bash bootstrap.sh '${{ matrix.scenario }}'
