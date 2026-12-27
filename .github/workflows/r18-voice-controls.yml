@@ -1,0 +1,20 @@
+name: R18 exact independent voice and source recheck controls
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/r18-voice-controls.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  controls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Actual isolated signed worker no-provider controls
+        run: |
+          cp run-r18-voice-controls.sh run-partition.sh
+          bash bootstrap-r18-voice-controls.sh '1'
