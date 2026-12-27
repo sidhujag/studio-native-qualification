@@ -1,0 +1,33 @@
+name: R44 independent exact native and media controls
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/r44-native-focus.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  focused:
+    name: r44-${{ matrix.group }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ['native','voice','terminal']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact R44 focused modules in isolated PG19, original assertions
+        shell: bash
+        env:
+          FOCUS_GROUP: ${{ matrix.group }}
+        run: |
+          cp expected-r44-native.json expected.json
+          sed "s/GROUP_CHOICE/$FOCUS_GROUP/g" qualify-r44-native.py > qualify.py
+          if test "$FOCUS_GROUP" = native; then
+            bash bootstrap-r44-native.sh '1'
+          else
+            bash bootstrap-r44-native.sh 'rtc'
+          fi
