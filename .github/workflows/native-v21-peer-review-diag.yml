@@ -1,0 +1,26 @@
+name: V21 exact peer-review pressure diagnostic
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-v21-peer-review-diag.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    name: review-repeat-${{ matrix.repeat }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: ['1','2','3']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact V21 original peer-review full module with actual physical plans
+        shell: bash
+        run: |
+          cp qualify-v21-peer-review-diag.py qualify.py
+          bash bootstrap.sh '1'
