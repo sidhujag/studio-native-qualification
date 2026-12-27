@@ -1,0 +1,30 @@
+name: V18 composite key host query diagnostic
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-host-variant2.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    name: ${{ matrix.variant }}-repeat-${{ matrix.repeat }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: ['2']
+        variant: ['tuple','scoped']
+        repeat: ['1','2','3']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact V18 base plus one temporary correlated query variant; original tests
+        shell: bash
+        env:
+          STUDIO_DIAG_QUERY: ${{ matrix.variant }}
+        run: |
+          cp diagnose-host-variant2.py qualify.py
+          bash bootstrap.sh '${{ matrix.scenario }}'
