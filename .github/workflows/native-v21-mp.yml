@@ -1,0 +1,27 @@
+name: V21 exact eight-process ready-paced capacity
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-v21-mp.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capacity:
+    name: eight-process-repeat-${{ matrix.repeat }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: ['1','2']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Genuine signed fixture, independent worker lanes
+        shell: bash
+        run: |
+          cp bench-v21-mp.py qualify.py
+          cp run-v21-mp.sh run-partition.sh
+          bash bootstrap.sh '1'
