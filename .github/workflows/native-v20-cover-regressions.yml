@@ -1,0 +1,27 @@
+name: Staged V20 covering key and 16k history regression controls
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-v20-cover-regressions.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    name: ${{ matrix.scenario }}-repeat-${{ matrix.repeat }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: ['2','rtc']
+        repeat: ['1','2','3']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact V19 base with covering index and additive skewed history controls
+        shell: bash
+        run: |
+          cp diagnose-v20-cover-regressions.py qualify.py
+          bash bootstrap.sh '${{ matrix.scenario }}'
