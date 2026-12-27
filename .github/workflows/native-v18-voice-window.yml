@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Exact V18 unchanged original modules with additional diagnostic observations
+      - name: Exact V18 unchanged original voice module with additional diagnostic observations
         shell: bash
         run: |
           cp diagnose-v18-voice-window.py qualify.py

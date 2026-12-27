@@ -33,7 +33,7 @@ if a.partition=="2":
             yield work
         print("DIAG_PLAN "+json.dumps(dict(blocks=work.blocks,statements=work.statements,plans=work.plans),default=str,separators=(",",":")),flush=True)
     with patch.object(fixture,"measure_reads",observed):
-        suite=unittest.defaultTestLoader.loadTestsFromName("tests.test_peer_hosts")
+        suite=unittest.defaultTestLoader.loadTestsFromName("tests.test_org_voice_window")
         result=unittest.TextTestRunner(verbosity=2).run(suite)
 else:
     import tests.test_agent_anam_transport as fixture
