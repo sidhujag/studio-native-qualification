@@ -32,7 +32,7 @@ old=b"WHERE a.id=(SELECT newer.id FROM org_arrivals newer\n            WHERE new
 new=b"WHERE NOT EXISTS (SELECT 1 FROM org_arrivals newer\n            WHERE newer.member=a.member AND (newer.member,newer.id)>(a.member,a.id) OFFSET 0)"
 assert original_source.count(old)==1
 candidate=original_source.replace(old,new)
-variant=os.environ["STUDIO_DIAG_QUERY"]
+variant="VARIANT_CHOICE"
 assert variant in ("tuple","scoped")
 if variant=="scoped":
     start=b'    return [r[0] for r in db.execute("""WITH candidates AS MATERIALIZED ('

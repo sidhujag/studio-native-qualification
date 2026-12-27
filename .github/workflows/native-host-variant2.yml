@@ -26,5 +26,5 @@ jobs:
         env:
           STUDIO_DIAG_QUERY: ${{ matrix.variant }}
         run: |
-          cp diagnose-host-variant2.py qualify.py
+          sed "s/VARIANT_CHOICE/$STUDIO_DIAG_QUERY/" diagnose-host-variant2.py > qualify.py
           bash bootstrap.sh '${{ matrix.scenario }}'
