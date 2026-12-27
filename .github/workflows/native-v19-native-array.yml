@@ -1,0 +1,32 @@
+name: V19 native array parameter query diagnostic
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-v19-native-array.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    name: ${{ matrix.variant }}-${{ matrix.stats }}-repeat-${{ matrix.repeat }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: ['2']
+        variant: ['bound']
+        stats: ['normal','sparse']
+        repeat: ['1','2']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact V18 unchanged original modules with additional diagnostic observations
+        shell: bash
+        env:
+          QUERY_VARIANT: ${{ matrix.variant }}
+          PLANNER_STATS: ${{ matrix.stats }}
+        run: |
+          sed "s/VARIANT_CHOICE/$QUERY_VARIANT/;s/STATS_CHOICE/$PLANNER_STATS/" diagnose-v19-native-array.py > qualify.py
+          bash bootstrap.sh '${{ matrix.scenario }}'
