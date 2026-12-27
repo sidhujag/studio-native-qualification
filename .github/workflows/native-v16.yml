@@ -1,4 +1,4 @@
-name: Studio native V18 exact qualification
+name: Studio native V19 exact qualification
 on:
   workflow_dispatch:
   push:
@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: studio-native-v18
+  group: studio-native-v19
   cancel-in-progress: false
 jobs:
   native:
@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Provision and qualify immutable V18 partition
+      - name: Provision and qualify immutable V19 partition
         shell: bash
         run: bash bootstrap.sh '${{ matrix.partition }}'
   aggregate:
