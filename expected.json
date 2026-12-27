@@ -1,6 +1,6 @@
 {
-  "head": "7dd7246c70ccb64f80bc0e804d123b0d198335d8",
-  "tree": "60e8483b6d2d53ccee4004eb6aa6f6eac6fb0c25",
+  "head": "84f1e45608dc657ee9de6d728036abfefd4ddd49",
+  "tree": "e710326a6eda3c683aa73ac62a4197e66ea1509c",
   "python": "3.14.11 (main, Dec 11 2026, 14:43:08) [Clang 23.1.3 ]",
   "packages": [
     [
@@ -498,9 +498,9 @@
     },
     {
       "name": "tests.test_agent_call_memory",
-      "sha256": "a43710886a91094cd57144e6030659e5a0af4226854103e1676ef252a502b62f",
+      "sha256": "7a02c54b2a4ec55cec9e664912dfbeb4953ea723cbe2763297810f17e71657d1",
       "rtc": false,
-      "size": 49986
+      "size": 50030
     },
     {
       "name": "tests.test_agent_memory_mail",
@@ -1277,16 +1277,16 @@
       "size": 19054
     },
     {
+      "name": "tests.test_agent_mail_quota",
+      "sha256": "1fa0221795484c70dd3c467d09b1f576352a91031bee21d5d68e7ee2492e2472",
+      "rtc": false,
+      "size": 19016
+    },
+    {
       "name": "tests.test_agent_mail_archive",
       "sha256": "c85b45d15acf2934133ba03710e435af7f8050377e736991b09b6865e98b0881",
       "rtc": false,
       "size": 19007
-    },
-    {
-      "name": "tests.test_agent_mail_quota",
-      "sha256": "2fed53d13f4224c6be3232a10c8c493c46463f33a1f07879a2a7a5816ccf0314",
-      "rtc": false,
-      "size": 19000
     },
     {
       "name": "tests.test_agent_accounts",
@@ -2207,16 +2207,16 @@
       "size": 11318
     },
     {
+      "name": "tests.test_service_review_history",
+      "sha256": "4dcfc5847127e058bb067618f9a658514c6db14ec3c81fa9e5606a620fd08026",
+      "rtc": false,
+      "size": 11281
+    },
+    {
       "name": "tests.test_thread_files",
       "sha256": "3c77e593558533bc6ebe5e218d6ed0a6ab7a6a798b69926faa048da54928d667",
       "rtc": false,
       "size": 11270
-    },
-    {
-      "name": "tests.test_service_review_history",
-      "sha256": "82b167e9a2d733d86e9791208b455c138d283fcf1edfa15c8f334c3f10d8fa9b",
-      "rtc": false,
-      "size": 11241
     },
     {
       "name": "tests.test_agent_peer_compute",
@@ -2472,9 +2472,9 @@
     },
     {
       "name": "tests.test_service_receipts",
-      "sha256": "85fd55262ad72f30551df839fdbb430cea6064e1dca895bd10c9f28e55c4772a",
+      "sha256": "7cc7cf736091f86313c483c7ad23398a1e8a9c235560664a06d59df25ac14be8",
       "rtc": false,
-      "size": 9928
+      "size": 9932
     },
     {
       "name": "tests.test_peer_resource_currency",
@@ -2927,16 +2927,16 @@
       "size": 7719
     },
     {
+      "name": "tests.test_empty_department_leave",
+      "sha256": "c441c059cdc2193fb66be1e88de5c2d8381601e5737df88346aad5a088914e6c",
+      "rtc": false,
+      "size": 7682
+    },
+    {
       "name": "tests.test_org_readers",
       "sha256": "e8e6af93b8ecd79c32b257c6aec415410e53a6a19e07d8060bd958d1b956956b",
       "rtc": false,
       "size": 7664
-    },
-    {
-      "name": "tests.test_empty_department_leave",
-      "sha256": "386100e9494af9c931a4393b49c522becec2552a607eada8e114fd7f12ebdd2a",
-      "rtc": false,
-      "size": 7642
     },
     {
       "name": "tests.test_field_report_scale",
@@ -3384,9 +3384,9 @@
     },
     {
       "name": "tests.test_signed_task_discussion_scope",
-      "sha256": "86cf8e29ccfc587e5a4423f7b24edb1317ce126817564f884438983307520159",
+      "sha256": "78023c4568f4e033a2e650ed56c3ca77af927972583c880f16589be9ab93bbf3",
       "rtc": false,
-      "size": 5675
+      "size": 5680
     },
     {
       "name": "tests.test_source_ref_line",
@@ -3683,16 +3683,16 @@
       "size": 4554
     },
     {
+      "name": "tests.test_agent_call_context_bytes",
+      "sha256": "41c2a0b19a7f16eee91c8b053cca225f9f87923862385701b0770018c9733b33",
+      "rtc": false,
+      "size": 4533
+    },
+    {
       "name": "tests.test_agent_reader_boundaries",
       "sha256": "16342499ca39859b9357aaaa0d862c7151b7c6e4dfee9c16361b140dbc6cbcbb",
       "rtc": false,
       "size": 4526
-    },
-    {
-      "name": "tests.test_agent_call_context_bytes",
-      "sha256": "1aa5ac9786684614c44f37152525c286ab4e27d11180f22ac9091164dbbb8315",
-      "rtc": false,
-      "size": 4522
     },
     {
       "name": "tests.test_agent_cli_author",
@@ -3791,28 +3791,28 @@
       "size": 4160
     },
     {
+      "name": "tests.test_agent_unified_reflection",
+      "sha256": "9b0df20e1287d3bd75539aaa96f12b751bbd131f3e514e078ba8e80f623b203e",
+      "rtc": false,
+      "size": 4132
+    },
+    {
       "name": "tests.test_generic_workspace",
       "sha256": "8c044e4e1be55d72e595741728d7c09705e7afa0a0f761ffa3beb7043fa60aed",
       "rtc": false,
       "size": 4081
     },
     {
-      "name": "tests.test_agent_unified_reflection",
-      "sha256": "418399c358a93cad753eb815819b916bf20c169b2e6caabc13506cf15c94bf5a",
+      "name": "tests.test_peer_founder",
+      "sha256": "cf11a8402baf8090f93d0ce0267843cee1085e7628d22b3eafd9d061188ab0ea",
       "rtc": false,
-      "size": 4059
+      "size": 4073
     },
     {
       "name": "tests.test_exact_external",
       "sha256": "6601fc11fb38fc2b4a043403ecc5bc294b62bd1451f0f7136d6eb7e18eaeb51f",
       "rtc": false,
       "size": 4031
-    },
-    {
-      "name": "tests.test_peer_founder",
-      "sha256": "8529e88404c4bfcbb4d9c0041bd790ab04561edd11369bef5911cd185b319d13",
-      "rtc": false,
-      "size": 4026
     },
     {
       "name": "tests.test_owner_history",
@@ -3894,9 +3894,9 @@
     },
     {
       "name": "tests.test_service_replay",
-      "sha256": "07e57137e15e3cdbde7d03fde9fcff970b2c91f488f5714fc42deb0348f63847",
+      "sha256": "5db00ba929e8082949cb0285e633eb79ff032db12f49d8c0f179db9d2c3fdf4f",
       "rtc": false,
-      "size": 3700
+      "size": 3704
     },
     {
       "name": "tests.test_agent_live_context_private",
@@ -3918,9 +3918,9 @@
     },
     {
       "name": "tests.test_app_directory_fresh",
-      "sha256": "af4fa6168f186cbcb4b696a26d99d98fa8f7e2ececeb8bc3e5c9f70fb40613c2",
+      "sha256": "6441630b1f2a1d6657e8e4f4bade9376432e1fae0953e136afb4399a757e8da7",
       "rtc": false,
-      "size": 3570
+      "size": 3578
     },
     {
       "name": "tests.test_inspection_cost_projection",
@@ -4104,9 +4104,9 @@
     },
     {
       "name": "tests.test_host_native_probe",
-      "sha256": "209286ce1cee039c2602abfa221035067cf13b269f1d03c0ff464026ea86a7fa",
+      "sha256": "9ce0d294bc8ccfe57526748e44104cd5d643c8825a06d21982f09c6f59fde934",
       "rtc": false,
-      "size": 2755
+      "size": 2766
     },
     {
       "name": "tests.test_org_coding_arrivals",
