@@ -1,0 +1,29 @@
+name: V20 actual clone-lane query alternatives
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-v21-query-variants.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    name: ${{ matrix.variant }}-repeat-${{ matrix.repeat }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ['ordered','stats','worklog']
+        repeat: ['1','2','3']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact V20 base with temporary source variant and unchanged full module controls
+        shell: bash
+        env:
+          QUERY_VARIANT: ${{ matrix.variant }}
+        run: |
+          sed "s/VARIANT_CHOICE/$QUERY_VARIANT/g" qualify-v21-query-variants.py > qualify.py
+          bash bootstrap.sh '1'
