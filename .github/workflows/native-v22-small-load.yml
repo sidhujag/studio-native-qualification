@@ -1,0 +1,27 @@
+name: Exact V22 small fleet native paced and burst controls
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-v22-small-load.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  load:
+    name: small-${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['paced','stress']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact original signed benchmark fresh 10 and 100 agent workspaces
+        env:
+          LOAD_MODE: ${{ matrix.mode }}
+        run: |
+          cp run-v22-small-load.sh run-partition.sh
+          bash bootstrap.sh "$LOAD_MODE"
