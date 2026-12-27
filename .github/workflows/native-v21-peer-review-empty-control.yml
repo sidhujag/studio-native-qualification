@@ -1,0 +1,26 @@
+name: V21 empty CPU projection candidate with explicit control
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-v21-peer-review-empty-control.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    name: review-repeat-${{ matrix.repeat }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: ['1']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact V21 source candidate with additive no redundant View control
+        shell: bash
+        run: |
+          cp qualify-v21-peer-review-empty-control.py qualify.py
+          bash bootstrap.sh '1'
