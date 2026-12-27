@@ -83,7 +83,7 @@ for name,row in sorted(verified.items()):
     print("QUAL_AGGREGATE_MODULE "+json.dumps(dict(name=name,job=row["job"],sha256=row["result"]["log_sha256"]),separators=(",",":")))
 print("QUAL_AGGREGATE "+json.dumps(result,separators=(",",":")),flush=True)
 with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
-    f.write(f"# Native V21 qualification\n\nExact head: `{head}`\n\nTree: `{tree}`\n\n")
+    f.write(f"# Native V22 qualification\n\nExact head: `{head}`\n\nTree: `{tree}`\n\n")
     f.write(f"Verified {len(verified)}/{len(modules)} modules in current attempt. Test executions, not unique names: `{json.dumps(dict(totals))}`.\n\n")
     if errors:f.write("**HOLD / incomplete or red**\n\n"+"\n".join("- "+e for e in errors)+"\n")
     else:f.write("**All exact native Python modules passed; zero skips/errors/cleanup failures.** Other browser, performance and reviewer gates remain separate.\n")

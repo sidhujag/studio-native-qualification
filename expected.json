@@ -1,6 +1,6 @@
 {
-  "head": "84f1e45608dc657ee9de6d728036abfefd4ddd49",
-  "tree": "e710326a6eda3c683aa73ac62a4197e66ea1509c",
+  "head": "e1808d46a5e4499a5ebea50be2732f23ba938270",
+  "tree": "870271f8c769db7fd26d8c535f56e20e82538d76",
   "python": "3.14.11 (main, Dec 11 2026, 14:43:08) [Clang 23.1.3 ]",
   "packages": [
     [
@@ -635,16 +635,16 @@
       "size": 37527
     },
     {
+      "name": "tests.test_peer_review",
+      "sha256": "f633a61f7325d46b6296501dfc2af8071e5ff0c12c0781787f5481250a246cd0",
+      "rtc": false,
+      "size": 37430
+    },
+    {
       "name": "tests.test_agent_postgres",
       "sha256": "4f672d1b977726e2c67f8653077311d95efa0e0feea30e6ba1dee6749b7aa259",
       "rtc": false,
       "size": 37302
-    },
-    {
-      "name": "tests.test_peer_review",
-      "sha256": "d67c05448f5cc40718513d0562d4976c833a033a977a1d8754fa56a1e7927754",
-      "rtc": false,
-      "size": 37205
     },
     {
       "name": "tests.test_agent_reply_recovery",
