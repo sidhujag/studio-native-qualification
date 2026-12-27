@@ -1,0 +1,32 @@
+name: V23 combined narrow note and roster admission experiment
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-v23-combined-ranking.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capacity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Same signed sustained workload without observers
+        run: |
+          cp bench-v22-sustained-no-observer.py qualify.py
+          cp run-v23-combined-ranking.sh run-partition.sh
+          bash bootstrap-v23-combined-ranking.sh '1'
+  controls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact signed original and new authority controls
+        run: |
+          cp run-v23-combined-ranking-controls.sh run-partition.sh
+          bash bootstrap-v23-combined-ranking.sh '1'
