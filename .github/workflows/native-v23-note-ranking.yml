@@ -1,0 +1,45 @@
+name: V22 and narrow note ranking paired capacity and unchanged controls
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-v23-note-ranking.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capacity:
+    name: observer-free-${{ matrix.variant }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ['baseline','narrow']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Matched signed sustained workload without observers
+        shell: bash
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          cp bench-v22-sustained-no-observer.py qualify.py
+          if test "$VARIANT" = baseline; then
+            cp run-v22-sustained.sh run-partition.sh
+            bash bootstrap.sh '1'
+          else
+            cp run-v23-note-ranking.sh run-partition.sh
+            bash bootstrap-v23-note-ranking.sh '1'
+          fi
+  controls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact native original signed regressions and new nonblocking notes control
+        run: |
+          cp run-v23-note-ranking-controls.sh run-partition.sh
+          bash bootstrap-v23-note-ranking.sh '1'
