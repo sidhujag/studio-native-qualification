@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Exact V18 base plus one temporary query variant; original tests
+      - name: Exact V18 base plus one temporary correlated query variant; original tests
         shell: bash
         run: |
           cp diagnose-host-variant.py qualify.py

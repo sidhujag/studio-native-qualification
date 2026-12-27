@@ -28,8 +28,8 @@ print("DIAG_PIN",m["head"],m["tree"],flush=True)
 import hashlib, importlib
 path=pathlib.Path("studio/org_peer_hosts.py")
 original_source=path.read_bytes()
-old=b"WHERE a.id=(SELECT newer.id FROM org_arrivals newer\\n            WHERE newer.member=a.member ORDER BY newer.id DESC LIMIT 1)"
-new=b"WHERE NOT EXISTS (SELECT 1 FROM org_arrivals newer\\n            WHERE newer.member=a.member AND newer.id>a.id OFFSET 0)"
+old=b"WHERE a.id=(SELECT newer.id FROM org_arrivals newer\n            WHERE newer.member=a.member ORDER BY newer.id DESC LIMIT 1)"
+new=b"WHERE NOT EXISTS (SELECT 1 FROM org_arrivals newer\n            WHERE newer.member=a.member AND newer.id>a.id OFFSET 0)"
 assert original_source.count(old)==1
 candidate=original_source.replace(old,new)
 print("DIAG_VARIANT",hashlib.sha256(original_source).hexdigest(),hashlib.sha256(candidate).hexdigest(),flush=True)
