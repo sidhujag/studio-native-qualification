@@ -19,7 +19,7 @@ keys=("ran","passed","failures","errors","skipped","expected_failures","unexpect
 def one(partition, job):
     if job["conclusion"]!="success":
         errors.append(f"{partition}: job {job['conclusion']}")
-    raw=api(f"repos/{repo}/actions/jobs/{job['id']}/logs").decode(errors="strict")
+    raw=api(f"repos/{repo}/actions/jobs/{job['id']}/logs","--allow-escape-sequences").decode(errors="strict")
     manifest=[]; summaries=[]; rows=[]; logs=collections.defaultdict(dict)
     for line in raw.splitlines():
         # GitHub adds the RFC3339 timestamp before actual stdout.
@@ -83,7 +83,7 @@ for name,row in sorted(verified.items()):
     print("QUAL_AGGREGATE_MODULE "+json.dumps(dict(name=name,job=row["job"],sha256=row["result"]["log_sha256"]),separators=(",",":")))
 print("QUAL_AGGREGATE "+json.dumps(result,separators=(",",":")),flush=True)
 with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
-    f.write(f"# Native V16 qualification\n\nExact head: `{head}`\n\nTree: `{tree}`\n\n")
+    f.write(f"# Native V17 qualification\n\nExact head: `{head}`\n\nTree: `{tree}`\n\n")
     f.write(f"Verified {len(verified)}/{len(modules)} modules in current attempt. Test executions, not unique names: `{json.dumps(dict(totals))}`.\n\n")
     if errors:f.write("**HOLD / incomplete or red**\n\n"+"\n".join("- "+e for e in errors)+"\n")
     else:f.write("**All exact native Python modules passed; zero skips/errors/cleanup failures.** Other browser, performance and reviewer gates remain separate.\n")
