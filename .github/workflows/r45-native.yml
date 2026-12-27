@@ -1,0 +1,20 @@
+name: R45 exact native work and standing controls
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/r45-native.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  controls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact native work history and fixture shutdown
+        run: |
+          cp run-r45-native.sh run-partition.sh
+          bash bootstrap-r45-native.sh '1'

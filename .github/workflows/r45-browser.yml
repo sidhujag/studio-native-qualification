@@ -1,0 +1,26 @@
+name: R45 independent mounted Chromium controls
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/r45-browser.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    name: r45-${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['chat','team','calls']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact mounted offline Chromium, synthetic Studio fixture
+        shell: bash
+        env:
+          BROWSER_MODE: ${{ matrix.mode }}
+        run: bash bootstrap-r45-browser.sh "$PWD/run-r45-browser.sh" "$BROWSER_MODE"
