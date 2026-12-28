@@ -1,0 +1,17 @@
+name: Studio R71 read-only repeatable-snapshot reviewer path A/B diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['cache-ab-r71.py']
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-r71-cache-ab.sh cache
