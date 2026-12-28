@@ -1,0 +1,22 @@
+name: Studio R53 native focus scroll diagnostics
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r53-resource-settle.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [diagnostic, settle]
+    name: ${{ matrix.mode }}-webkit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-r53-resource-${{ matrix.mode }}.sh "$PWD/run-r53-resource-${{ matrix.mode }}.sh" focused "$PWD/webkit-blob-engine.cjs" "$PWD/r53-resource-${{ matrix.mode }}.json"

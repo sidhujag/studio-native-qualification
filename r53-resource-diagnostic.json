@@ -1,0 +1,17 @@
+[
+  {
+    "path": "tests/cloud_portal.cjs",
+    "preimage": "25beefaa1f05deea4763bd9318fe00fd44e4fdb7",
+    "changes": [
+      [
+        "  const parked=await snapshot();\n  assert.equal(parked.y,before.y);\n  if(mode.includes(\"return\")){",
+        "  const parked=await snapshot();\n  assert.equal(parked.y,before.y);\n  if(mode===\"newer focus\")await p.evaluate(()=>{\n    const proof=window.resourceFocusProof=[];\n    window.resourceFocusPhase=\"native-choice\";\n    const sample=()=>{\n      const a=document.activeElement,f=document.getElementById(\"prefs\"),r=f.getBoundingClientRect();\n      return {phase:window.resourceFocusPhase,y:scrollY,focus:a.id||a.tagName,prefs:[r.top,r.bottom]};\n    };\n    for(const [owner,key] of [[HTMLElement.prototype,\"focus\"],[Element.prototype,\"scrollIntoView\"],\n      [window,\"scrollTo\"],[window,\"scrollBy\"]]){\n      const fn=owner[key];\n      owner[key]=function(...args){\n        const mark={kind:key,target:this.id||this.tagName||\"window\",args,before:sample()};\n        const result=fn.apply(this,args);\n        proof.push({...mark,after:sample()});return result;\n      };\n    }\n    document.addEventListener(\"focusin\",event=>proof.push({kind:\"focusin\",trusted:event.isTrusted,target:event.target.id||event.target.tagName,...sample()}),true);\n    window.addEventListener(\"scroll\",event=>proof.push({kind:\"scroll\",trusted:event.isTrusted,...sample()}),true);\n  });\n  if(mode.includes(\"return\")){"
+      ],
+      [
+        "  release.resolve();await p.waitForSelector(\"#resource-refresh:enabled\");\n  if(!success&&!removed)await p.waitForSelector(\"#resource-body\",{state:\"hidden\"});\n  const after=await snapshot(),reveals=await p.evaluate(()=>ux41);\n  console.log(\"RESOURCE_SELECTOR_READER\",JSON.stringify({width,id,mode,before,parked,chosen,after,reveals}));",
+        "  if(mode===\"newer focus\")await p.evaluate(()=>window.resourceFocusPhase=\"response\");\n  release.resolve();await p.waitForSelector(\"#resource-refresh:enabled\");\n  if(!success&&!removed)await p.waitForSelector(\"#resource-body\",{state:\"hidden\"});\n  const after=await snapshot(),reveals=await p.evaluate(()=>ux41);\n  if(mode===\"newer focus\")console.log(\"RESOURCE_NATIVE_FOCUS\",JSON.stringify({width,trace:await p.evaluate(()=>window.resourceFocusProof)}));\n  console.log(\"RESOURCE_SELECTOR_READER\",JSON.stringify({width,id,mode,before,parked,chosen,after,reveals}));"
+      ]
+    ],
+    "posthash": "3e60b42774e2b26af047c4e862218ec430fe7cf11dbb1804de804a5574c90f97"
+  }
+]

@@ -1,0 +1,17 @@
+[
+  {
+    "path": "tests/apps_shell.cjs",
+    "preimage": "3aec95c8633c2ea16b9e84aa70c9b47e6704877e",
+    "changes": [
+      [
+        "for(const offscreen of [false,true])test(\"Narrow pin refresh preserves focus visibility or intentional scroll · \"+(offscreen?\"offscreen\":\"visible\"),async t=>{",
+        "for(const method of [\"locator\",\"native Tab\"])for(const offscreen of [false,true])test(\"Narrow pin refresh preserves focus visibility or intentional scroll · \"+(offscreen?\"offscreen\":\"visible\")+(method===\"locator\"?\"\":\" · native Tab\"),async t=>{"
+      ],
+      [
+        "  await pin.focus();\n  assert.ok(await pin.evaluate(inNav));\n  const poll=async()=>{",
+        "  const geometry=()=>pin.evaluate(el=>{\n    const nav=el.closest(\"#nav\"),r=el.getBoundingClientRect(),n=nav.getBoundingClientRect(),style=getComputedStyle(el),ns=getComputedStyle(nav);\n    return {pin:r.toJSON(),nav:n.toJSON(),client:nav.clientWidth,scroll:nav.scrollWidth,left:nav.scrollLeft,border:nav.clientLeft,\n      overflow:ns.overflowX,direction:ns.direction,width:style.width,max:style.maxWidth,basis:style.flexBasis,\n      active:document.activeElement===el,activeId:document.activeElement?.id,documentY:scrollY};\n  });\n  const before=await geometry();\n  if(method===\"locator\")await pin.focus();\n  else{await button(p,\"Find & apps\").focus();await p.keyboard.press(\"Tab\");await pin.waitFor({state:\"visible\"});assert.ok(await pin.evaluate(el=>document.activeElement===el));}\n  const immediate=await geometry();\n  if(method===\"native Tab\")await p.clock.runFor(32);\n  console.log(\"APP_PIN_GEOMETRY \"+JSON.stringify({method,offscreen,before,immediate,after:await geometry()}));\n  assert.ok(await pin.evaluate(inNav));\n  const poll=async()=>{"
+      ]
+    ],
+    "posthash": "b7ce6a41376673b554a29f32c36dd4f2e503cf10d96691437d09b8a0400cff1a"
+  }
+]
