@@ -1,0 +1,28 @@
+name: Studio guarded navigation exact held-response controls
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['work-guard-held-v4.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ['chromium','webkit']
+    name: exact-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-work-guard-held-webkit-v4.sh "$PWD/run-work-guard-held-webkit-v4.sh" focused "$PWD/webkit-blob-engine.cjs" "$PWD/work-guard-held-v4.json"
+          else
+            bash bootstrap-work-guard-held-chromium-v4.sh "$PWD/run-work-guard-held-chromium-v4.sh" focused "$PWD/work-guard-held-v4.json"
+          fi
