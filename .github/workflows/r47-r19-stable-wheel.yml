@@ -1,0 +1,33 @@
+name: Studio exact stable wheel regression qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['bootstrap-r47-r19-stable-wheel-browser.sh']
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-r47-r19-stable-wheel-browser.sh "$PWD/run-r47-r19-stable-wheel-browser.sh" stable-wheel
+  webkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-r47-r19-stable-wheel-webkit.sh "$PWD/run-r47-r19-stable-wheel-webkit.sh" stable-wheel "$PWD/webkit-blob-engine.cjs"
+  desktop-wheel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-r47-r19-stable-desktop-webkit.sh "$PWD/run-r47-r19-stable-desktop-webkit.sh" desktop-wheel "$PWD/webkit-desktop-resource-wheel.cjs"
