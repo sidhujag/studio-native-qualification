@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$WORK/source"
-test "$(git rev-parse HEAD)" = d9a73b5f0b5f4f96168ad37d67856afa5083f1f1
-test "$(git rev-parse 'HEAD^{tree}')" = 2f9b1b98f17d72e133bd2103f6a6a1f2931b1f60
+test "$(git rev-parse HEAD)" = 4f7a25842855b42937cbdedb1fd818ab0a9123c1
+test "$(git rev-parse 'HEAD^{tree}')" = 78fd14961fd1e6f6d9624e18b0505ef914ea445c
 test -z "$(git status --porcelain)"
 export CHROME_PATH="$(node -e 'const m=require("@sparticuz/chromium"); (m.default||m).executablePath().then(console.log)')"
 "$CHROME_PATH" --version

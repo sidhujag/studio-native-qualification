@@ -18,10 +18,10 @@ mkdir deps
 npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund @sparticuz/chromium@152.0.0 playwright-core@1.62.1
 git init source
 git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
-git -C source fetch --no-tags --depth=1 origin d9a73b5f0b5f4f96168ad37d67856afa5083f1f1
+git -C source fetch --no-tags --depth=1 origin 4f7a25842855b42937cbdedb1fd818ab0a9123c1
 git -C source checkout --detach FETCH_HEAD
-test "$(git -C source rev-parse HEAD)" = d9a73b5f0b5f4f96168ad37d67856afa5083f1f1
-test "$(git -C source rev-parse 'HEAD^{tree}')" = 2f9b1b98f17d72e133bd2103f6a6a1f2931b1f60
+test "$(git -C source rev-parse HEAD)" = 4f7a25842855b42937cbdedb1fd818ab0a9123c1
+test "$(git -C source rev-parse 'HEAD^{tree}')" = 78fd14961fd1e6f6d9624e18b0505ef914ea445c
 test -z "$(git -C source status --porcelain)"
 cp "$1" "$work/run-browser.sh"
 chmod 0700 "$HOME"
