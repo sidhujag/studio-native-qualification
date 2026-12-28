@@ -1,0 +1,13 @@
+[
+  {
+    "path": "tests/cloud_portal.cjs",
+    "preimage": "7df2bd1731390a8ec6e05b62e15a93972c84c3ac",
+    "changes": [
+      [
+        "  assert.ok(await button.evaluate(el=>{\n    const strip=el.querySelector(\".decision-who span\"),box=strip.getBoundingClientRect(),\n      review=el.querySelector(\".decision-review\").getBoundingClientRect(),face=el.querySelector(\".avatar\");\n    return box.width>=4*parseFloat(getComputedStyle(strip).fontSize)&&box.bottom<=review.top&&\n      face.scrollHeight<=face.clientHeight+1&&face.scrollWidth<=face.clientWidth+1&&el.scrollWidth<=el.clientWidth+1;\n  }));",
+        "  const d=await button.evaluate(el=>{\n    const strip=el.querySelector(\".decision-who span\"),box=strip.getBoundingClientRect(),\n      review=el.querySelector(\".decision-review\").getBoundingClientRect(),face=el.querySelector(\".avatar\"),\n      font=parseFloat(getComputedStyle(strip).fontSize),cs=getComputedStyle(el);\n    return {ok:box.width>=4*font&&box.bottom<=review.top&&\n      face.scrollHeight<=face.clientHeight+1&&face.scrollWidth<=face.clientWidth+1&&el.scrollWidth<=el.clientWidth+1,\n      strip:box.toJSON(),review:review.toJSON(),face:face.getBoundingClientRect().toJSON(),\n      faceScroll:[face.scrollHeight,face.clientHeight,face.scrollWidth,face.clientWidth],\n      button:el.getBoundingClientRect().toJSON(),buttonScroll:[el.scrollWidth,el.clientWidth],font,buttonFont:cs.fontSize,\n      container:cs.containerType,rows:cs.gridTemplateRows,cols:cs.gridTemplateColumns,\n      stripArea:getComputedStyle(strip).gridArea,reviewArea:getComputedStyle(el.querySelector(\".decision-review\")).gridArea,\n      who:getComputedStyle(el.querySelector(\".decision-who\")).display,viewport:[innerWidth,innerHeight]};\n  });\n  console.log(\"TRIPLE_DECISION \"+JSON.stringify({width,...d}));assert.ok(d.ok,JSON.stringify(d));"
+      ]
+    ],
+    "posthash": "7242db553541c3c27a5e56fc12e2b5fd713dfb9a93f6c1f110da6a601857773a"
+  }
+]
