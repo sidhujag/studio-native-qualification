@@ -20,10 +20,10 @@ export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
 node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps webkit
 git init source
 git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
-git -C source fetch --no-tags --depth=1 origin b6ce2a42f494f041b63b730917fc486d9195913b
+git -C source fetch --no-tags --depth=1 origin 2dc6457374c84673652e2bc6d6b2189a88fe3cb1
 git -C source checkout --detach FETCH_HEAD
-test "$(git -C source rev-parse HEAD)" = b6ce2a42f494f041b63b730917fc486d9195913b
-test "$(git -C source rev-parse 'HEAD^{tree}')" = 24e7024fcb3f416e5f349f71d973bd3aa96d2a56
+test "$(git -C source rev-parse HEAD)" = 2dc6457374c84673652e2bc6d6b2189a88fe3cb1
+test "$(git -C source rev-parse 'HEAD^{tree}')" = 0eed6a49df4a009fdedc2160a75695df2532ee52
 test -z "$(git -C source status --porcelain)"
 cp "$1" "$work/run-browser.sh"
 cp "$3" "$work/engine.cjs"
