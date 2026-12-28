@@ -1,0 +1,29 @@
+name: Studio R87 original Resources small wheel and native scroll-end diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r87-resources-wheel.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [resources-wheel]
+        engine: [chromium,webkit]
+    name: ${{ matrix.mode }}-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-r87-resources-wheel-webkit.sh "$PWD/run-r87-resources-wheel-webkit.sh" focused "$PWD/webkit-apps-engine.cjs" "$PWD/r87-resources-wheel.json"
+          else
+            bash bootstrap-r87-resources-wheel-chromium.sh "$PWD/run-r87-resources-wheel-chromium.sh" focused "$PWD/r87-resources-wheel.json"
+          fi
