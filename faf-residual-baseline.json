@@ -1,0 +1,32 @@
+[
+  {
+    "path": "tests/apps_shell.cjs",
+    "preimage": "8fb5597d512721314d96f4f9a830526ccde14efe",
+    "changes": [
+      [
+        "for(const role of [\"owner\",\"participant\"])for(const width of [320,1180])for(const mode of [\"wait\",\"Back\",\"Expand app\",\"Close Apps\",\"depart\"])\ntest(\"Accepted app preference keeps actual newer focus · \"+role+\" \"+width+\" \"+mode,async t=>{",
+        "for(const delivery of [\"direct\",\"lost\"])for(const role of [\"owner\",\"participant\"])for(const width of [320,1180])for(const mode of [\"wait\",\"Back\",\"Expand app\",\"Close Apps\",\"depart\"])\ntest((delivery===\"lost\"?\"Lost accepted app preference keeps actual newer focus · \":\"Accepted app preference keeps actual newer focus · \")+role+\" \"+width+\" \"+mode,async t=>{"
+      ],
+      [
+        " state.hook=async d=>{if(d.action!==\"preferences\")return null;saves.push(d);started.resolve();await held.promise;app.enabled=d.enabled;return {item:app};};\n const response=p.waitForResponse(r=>r.url().includes(\"op=apps\")&&r.request().method()===\"POST\"&&r.request().postDataJSON()?.action===\"preferences\");",
+        " if(delivery===\"lost\")await p.route(\"**/api/studio?op=apps\",async route=>{\n   const d=route.request().postDataJSON();\n   if(d.action===\"preferences\"){saves.push(d);app.enabled=d.enabled;return route.abort(\"failed\");}\n   if(d.action===\"catalog\"&&d.query===app.id&&saves.length===1){started.resolve(d);await held.promise;}\n   return route.fallback();\n });else state.hook=async d=>{if(d.action!==\"preferences\")return null;saves.push(d);started.resolve();await held.promise;app.enabled=d.enabled;return {item:app};};\n const response=p.waitForResponse(r=>{if(!r.url().includes(\"op=apps\")||r.request().method()!==\"POST\")return false;const d=r.request().postDataJSON();return delivery===\"lost\"?d?.action===\"catalog\"&&d.query===app.id:d?.action===\"preferences\";});"
+      ],
+      [
+        " await enable.focus();await p.keyboard.press(\"Enter\");await started.promise;\n const status=panel.getByRole(\"status\").filter({hasText:\"Saving\"});await status.waitFor();",
+        " await enable.focus();await p.keyboard.press(\"Enter\");const startedRead=await started.promise;\n if(delivery===\"lost\"){assert.equal(startedRead.action,\"catalog\");assert.equal(startedRead.query,app.id);assert.equal(app.enabled,true);}\n const status=panel.getByRole(\"status\").filter({hasText:delivery===\"lost\"?\"Checking the current setting\":\"Saving\"});await status.waitFor();"
+      ]
+    ],
+    "posthash": "3a6361ce0d20a100cc3cf6259b89e5f8e4ddcb494722295b52d0e2028aa300b8"
+  },
+  {
+    "path": "tests/cloud_portal.cjs",
+    "preimage": "7df2bd1731390a8ec6e05b62e15a93972c84c3ac",
+    "changes": [
+      [
+        "  for(const [width,height] of [[320,640],[820,360],[568,300],[480,300]]){\n    await p.setViewportSize({width,height});",
+        "  for(const [width,height] of [[320,640],[390,640],[820,360],[619,300],[568,300],[501,300],[500,300],[480,300]]){\n    await p.setViewportSize({width,height});"
+      ]
+    ],
+    "posthash": "a0b21148515b2a38dd0b2ac56918e46da376a74ee2e132d2a5f7f0594877713e"
+  }
+]

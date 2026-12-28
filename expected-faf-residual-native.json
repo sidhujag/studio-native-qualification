@@ -1,0 +1,78 @@
+{
+  "head": "fafdb5861ee364a10c732ac44dc564fa1ddef5dc",
+  "tree": "5ce2f799162d80a7356e9987370439a614fe85e6",
+  "patches": {
+    "baseline": [
+      {
+        "path": "tests/test_agent_recall.py",
+        "preimage": "9d9395d19eae1f99b1dc298a827888e35de8bb42",
+        "changes": [
+          [
+            "    def test_legacy_rank_cursor_requires_restart_but_exact_page_receipt_reopens(self):",
+            "    def test_unicode_identifier_recovers_the_readable_note_after_unrelated_short_span(self):\n        a=self.agent\n        text=\"IT budget approved。\"+\"Neutral background。\"*70+\"\\nUnrelated small sentence.\"\n        key=a.remember(text)\n        for query in (\"IT budget\",\"it budget\",\"IT\",\"it_budget\",\"budget\"):\n            with self.subTest(query=query),a.store() as db:\n                selector=dict(query=query,cursor=\"\",open=[])\n                found,pin=agent_recall.capture_page(db,a,selector)\n                row,=found[\"items\"]\n                self.assertEqual(row[\"id\"],key)\n                self.assertTrue(row[\"excerpt\"])\n                self.assertIn(\"IT budget approved。\",row[\"text\"])\n                self.assertNotIn(\"Unrelated small sentence.\",row[\"text\"])\n                self.assertLessEqual(len(row[\"text\"].encode()),1000)\n                self.assertEqual(agent_recall.restore_page(db,a,selector,pin),found)\n        self.assertEqual(a.recall(\"notabudget\"),[])\n\n    def test_legacy_rank_cursor_requires_restart_but_exact_page_receipt_reopens(self):"
+          ]
+        ],
+        "posthash": "4bc906ed2564dbb2a42f23c5268583da63e0b0c49bb41c7684085cfd62b0dd3e"
+      },
+      {
+        "path": "tests/test_agent_history_note_sentences.py",
+        "preimage": "aa5ab8d71d680ff45d01812d6e0f0b654ac14c08",
+        "changes": [
+          [
+            "    def test_prior_visible_and_unpunctuated_whole_sentence_behavior_stays(self):",
+            "    def test_identifier_mixed_unicode_and_unrelated_readable_line(self):\n        a=Agent.create(self.location(\"mixed\"),\"Reader\")\n        cases=((\"IT budget\",\"IT budget approved。\",\"Neutral background。\"),\n               (\"HTTP status\",\"HTTP status verificato！\",\"Dettaglio neutro！\"),\n               (\"US schedule\",\"US schedule परीक्षण पूरा हुआ।\",\"सामान्य विवरण।\"),\n               (\"OR branch\",\"OR branch هل اكتمل؟\",\"وصف محايد؟\"))\n        for query,chosen,neutral in cases:\n            with self.subTest(query=query):\n                note=chosen+neutral*90+\"\\nUnrelated small sentence.\"\n                self.assertGreater(len(note.encode()),1000)\n                key=self.command(\"mixed\",\"remember\",note)[\"memory\"]\n                for q in (query,query.casefold()):\n                    selector=dict(query=q,cursor=\"\",open=[])\n                    with a.store() as db:\n                        found,pin=agent_recall.capture_page(db,a,selector)\n                        row=next((r for r in found[\"items\"] if r[\"id\"]==key),None)\n                        self.assertIsNotNone(row,found);self.assertIn(chosen,row[\"text\"])\n                        self.assertTrue(row[\"excerpt\"]);self.assertLessEqual(len(row[\"text\"].encode()),1000)\n                        self.assertEqual(agent_recall.restore_page(db,a,selector,pin),found)\n                        self.assertEqual(agent_recall.exact_record(db,key,a)[\"text\"],note)\n\n    def test_prior_visible_and_unpunctuated_whole_sentence_behavior_stays(self):"
+          ]
+        ],
+        "posthash": "907a09f3cab4362e700fe0c804222f616fbbd3ca89fcb473fed144032ce3bf42"
+      }
+    ],
+    "fixed": [
+      {
+        "path": "studio/agent_recall.py",
+        "preimage": "17eaaa43afcecada111dbb11bf5e67b6ffd5b610",
+        "changes": [
+          [
+            "    if direct_note and not excerpt and any(stop in text for stop in _NOTE_STOPS):\n        # Only recover a previously omitted, single-field note. Do not\n        # reinterpret an already visible excerpt or a multi-field receipt.",
+            "    if (direct_note and (not excerpt or terms and not client_terms._match_score(excerpt,terms,identifiers))\n            and any(stop in text for stop in _NOTE_STOPS)):\n        # Recover a previously omitted single-field note, including a short\n        # unrelated span selected after an oversized match was skipped.\n        # Never reinterpret an already ranked excerpt or multi-field receipt."
+          ]
+        ],
+        "posthash": "93beeeb4ff8389c818629a56376fc8d16150708e0668873a0adaffb1f88523c4"
+      },
+      {
+        "path": "tests/test_agent_recall.py",
+        "preimage": "9d9395d19eae1f99b1dc298a827888e35de8bb42",
+        "changes": [
+          [
+            "    def test_legacy_rank_cursor_requires_restart_but_exact_page_receipt_reopens(self):",
+            "    def test_unicode_identifier_recovers_the_readable_note_after_unrelated_short_span(self):\n        a=self.agent\n        text=\"IT budget approved。\"+\"Neutral background。\"*70+\"\\nUnrelated small sentence.\"\n        key=a.remember(text)\n        for query in (\"IT budget\",\"it budget\",\"IT\",\"it_budget\",\"budget\"):\n            with self.subTest(query=query),a.store() as db:\n                selector=dict(query=query,cursor=\"\",open=[])\n                found,pin=agent_recall.capture_page(db,a,selector)\n                row,=found[\"items\"]\n                self.assertEqual(row[\"id\"],key)\n                self.assertTrue(row[\"excerpt\"])\n                self.assertIn(\"IT budget approved。\",row[\"text\"])\n                self.assertNotIn(\"Unrelated small sentence.\",row[\"text\"])\n                self.assertLessEqual(len(row[\"text\"].encode()),1000)\n                self.assertEqual(agent_recall.restore_page(db,a,selector,pin),found)\n        self.assertEqual(a.recall(\"notabudget\"),[])\n\n    def test_legacy_rank_cursor_requires_restart_but_exact_page_receipt_reopens(self):"
+          ]
+        ],
+        "posthash": "4bc906ed2564dbb2a42f23c5268583da63e0b0c49bb41c7684085cfd62b0dd3e"
+      },
+      {
+        "path": "tests/test_agent_history_note_sentences.py",
+        "preimage": "aa5ab8d71d680ff45d01812d6e0f0b654ac14c08",
+        "changes": [
+          [
+            "    def test_prior_visible_and_unpunctuated_whole_sentence_behavior_stays(self):",
+            "    def test_identifier_mixed_unicode_and_unrelated_readable_line(self):\n        a=Agent.create(self.location(\"mixed\"),\"Reader\")\n        cases=((\"IT budget\",\"IT budget approved。\",\"Neutral background。\"),\n               (\"HTTP status\",\"HTTP status verificato！\",\"Dettaglio neutro！\"),\n               (\"US schedule\",\"US schedule परीक्षण पूरा हुआ।\",\"सामान्य विवरण।\"),\n               (\"OR branch\",\"OR branch هل اكتمل؟\",\"وصف محايد؟\"))\n        for query,chosen,neutral in cases:\n            with self.subTest(query=query):\n                note=chosen+neutral*90+\"\\nUnrelated small sentence.\"\n                self.assertGreater(len(note.encode()),1000)\n                key=self.command(\"mixed\",\"remember\",note)[\"memory\"]\n                for q in (query,query.casefold()):\n                    selector=dict(query=q,cursor=\"\",open=[])\n                    with a.store() as db:\n                        found,pin=agent_recall.capture_page(db,a,selector)\n                        row=next((r for r in found[\"items\"] if r[\"id\"]==key),None)\n                        self.assertIsNotNone(row,found);self.assertIn(chosen,row[\"text\"])\n                        self.assertTrue(row[\"excerpt\"]);self.assertLessEqual(len(row[\"text\"].encode()),1000)\n                        self.assertEqual(agent_recall.restore_page(db,a,selector,pin),found)\n                        self.assertEqual(agent_recall.exact_record(db,key,a)[\"text\"],note)\n\n    def test_prior_visible_and_unpunctuated_whole_sentence_behavior_stays(self):"
+          ]
+        ],
+        "posthash": "907a09f3cab4362e700fe0c804222f616fbbd3ca89fcb473fed144032ce3bf42"
+      }
+    ],
+    "live": [
+      {
+        "path": "portal/team-board.css",
+        "preimage": "4ac5581ee616e3d5b88a47e2af3eb69fad569e73",
+        "changes": [
+          [
+            "  @media(any-pointer:coarse){\n    .team-overview #account{grid-column:1/-1;line-height:1.2}",
+            "  @media(any-pointer:coarse){\n    .team-overview .mast-layout{row-gap:3px}\n    .team-overview #account{grid-column:1/-1;line-height:1.2}"
+          ]
+        ],
+        "posthash": "d2bc7ff810fb88df90d4bd200434cab82636586ee97715060c2976bde373393b"
+      }
+    ]
+  }
+}

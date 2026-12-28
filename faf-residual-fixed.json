@@ -1,0 +1,67 @@
+[
+  {
+    "path": "portal/apps.js",
+    "preimage": "55d7b0414d6a0124080d494a295e2d27337eadf1",
+    "changes": [
+      [
+        "    const refusal=v.preferenceRefusal?.token===serial?v.preferenceRefusal.info:null;\n    delete v.preferenceRefusal;\n    paint(true,!refusal||document.hasFocus()&&host.root.contains(document.activeElement),refusal);",
+        "    const refusal=v.preferenceRefusal?.token===serial?v.preferenceRefusal.info:null;\n    const retainFocus=!!refusal||v.preferenceRead?.token===serial;\n    delete v.preferenceRefusal;delete v.preferenceRead;\n    paint(true,!retainFocus||document.hasFocus()&&host.root.contains(document.activeElement),refusal,retainFocus);"
+      ],
+      [
+        "if(reconcile&&current()?.app?.id===app.id)await currentAccess(token,true);",
+        "if(reconcile&&current()?.app?.id===app.id)await recheckPreference();"
+      ],
+      [
+        "if(current()?.app?.id===app.id)await currentAccess(token,true);",
+        "if(current()?.app?.id===app.id)await recheckPreference();",
+        2
+      ],
+      [
+        "    const ownsInfo=()=>heldFocus&&document.hasFocus()&&document.activeElement===info;",
+        "    const ownsInfo=()=>heldFocus&&document.hasFocus()&&document.activeElement===info;\n    const recheckPreference=async()=>{\n      const read={token};\n      if(live(token)&&current()===view)view.preferenceRead=read;\n      try{await currentAccess(token,true);}\n      finally{if(view.preferenceRead===read)delete view.preferenceRead;}\n    };"
+      ]
+    ],
+    "posthash": "d47662ab25a5d53d291822c7e41cf699ab3147dd12bee1623b3b8e8b85bf9d92"
+  },
+  {
+    "path": "portal/team-board.css",
+    "preimage": "4ac5581ee616e3d5b88a47e2af3eb69fad569e73",
+    "changes": [
+      [
+        "  @media(any-pointer:coarse){\n    .team-overview #account{grid-column:1/-1;line-height:1.2}",
+        "  @media(any-pointer:coarse){\n    .team-overview .mast-layout{row-gap:3px}\n    .team-overview #account{grid-column:1/-1;line-height:1.2}"
+      ]
+    ],
+    "posthash": "d2bc7ff810fb88df90d4bd200434cab82636586ee97715060c2976bde373393b"
+  },
+  {
+    "path": "tests/apps_shell.cjs",
+    "preimage": "8fb5597d512721314d96f4f9a830526ccde14efe",
+    "changes": [
+      [
+        "for(const role of [\"owner\",\"participant\"])for(const width of [320,1180])for(const mode of [\"wait\",\"Back\",\"Expand app\",\"Close Apps\",\"depart\"])\ntest(\"Accepted app preference keeps actual newer focus · \"+role+\" \"+width+\" \"+mode,async t=>{",
+        "for(const delivery of [\"direct\",\"lost\"])for(const role of [\"owner\",\"participant\"])for(const width of [320,1180])for(const mode of [\"wait\",\"Back\",\"Expand app\",\"Close Apps\",\"depart\"])\ntest((delivery===\"lost\"?\"Lost accepted app preference keeps actual newer focus · \":\"Accepted app preference keeps actual newer focus · \")+role+\" \"+width+\" \"+mode,async t=>{"
+      ],
+      [
+        " state.hook=async d=>{if(d.action!==\"preferences\")return null;saves.push(d);started.resolve();await held.promise;app.enabled=d.enabled;return {item:app};};\n const response=p.waitForResponse(r=>r.url().includes(\"op=apps\")&&r.request().method()===\"POST\"&&r.request().postDataJSON()?.action===\"preferences\");",
+        " if(delivery===\"lost\")await p.route(\"**/api/studio?op=apps\",async route=>{\n   const d=route.request().postDataJSON();\n   if(d.action===\"preferences\"){saves.push(d);app.enabled=d.enabled;return route.abort(\"failed\");}\n   if(d.action===\"catalog\"&&d.query===app.id&&saves.length===1){started.resolve(d);await held.promise;}\n   return route.fallback();\n });else state.hook=async d=>{if(d.action!==\"preferences\")return null;saves.push(d);started.resolve();await held.promise;app.enabled=d.enabled;return {item:app};};\n const response=p.waitForResponse(r=>{if(!r.url().includes(\"op=apps\")||r.request().method()!==\"POST\")return false;const d=r.request().postDataJSON();return delivery===\"lost\"?d?.action===\"catalog\"&&d.query===app.id:d?.action===\"preferences\";});"
+      ],
+      [
+        " await enable.focus();await p.keyboard.press(\"Enter\");await started.promise;\n const status=panel.getByRole(\"status\").filter({hasText:\"Saving\"});await status.waitFor();",
+        " await enable.focus();await p.keyboard.press(\"Enter\");const startedRead=await started.promise;\n if(delivery===\"lost\"){assert.equal(startedRead.action,\"catalog\");assert.equal(startedRead.query,app.id);assert.equal(app.enabled,true);}\n const status=panel.getByRole(\"status\").filter({hasText:delivery===\"lost\"?\"Checking the current setting\":\"Saving\"});await status.waitFor();"
+      ]
+    ],
+    "posthash": "3a6361ce0d20a100cc3cf6259b89e5f8e4ddcb494722295b52d0e2028aa300b8"
+  },
+  {
+    "path": "tests/cloud_portal.cjs",
+    "preimage": "7df2bd1731390a8ec6e05b62e15a93972c84c3ac",
+    "changes": [
+      [
+        "  for(const [width,height] of [[320,640],[820,360],[568,300],[480,300]]){\n    await p.setViewportSize({width,height});",
+        "  for(const [width,height] of [[320,640],[390,640],[820,360],[619,300],[568,300],[501,300],[500,300],[480,300]]){\n    await p.setViewportSize({width,height});"
+      ]
+    ],
+    "posthash": "a0b21148515b2a38dd0b2ac56918e46da376a74ee2e132d2a5f7f0594877713e"
+  }
+]

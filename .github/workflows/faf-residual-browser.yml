@@ -1,0 +1,29 @@
+name: Studio finalist residual Home and committed-lost preference qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['faf-residual-fixed.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [baseline, fixed]
+        engine: [chromium, webkit]
+    name: ${{ matrix.mode }}-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-faf-residual-${{ matrix.mode }}-webkit.sh "$PWD/run-faf-residual-${{ matrix.mode }}-webkit.sh" focused "$PWD/webkit-apps-engine.cjs" "$PWD/faf-residual-${{ matrix.mode }}.json"
+          else
+            bash bootstrap-faf-residual-${{ matrix.mode }}-chromium.sh "$PWD/run-faf-residual-${{ matrix.mode }}-chromium.sh" focused "$PWD/faf-residual-${{ matrix.mode }}.json"
+          fi
