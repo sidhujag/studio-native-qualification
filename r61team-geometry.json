@@ -1,0 +1,13 @@
+[
+  {
+    "path": "tests/cloud_portal.cjs",
+    "preimage": "19a2364a5924dea7469dce8ead51ba656cefa731",
+    "changes": [
+      [
+        "for(const width of [320,1180])test(\"Departments · filters and profiles use the roster’s names at \"",
+        "for(const [width,fs] of [[390,16],[390,32],[320,16],[320,32]])\ntest(\"R61 mounted Team exact enlarged Search hint \"+width+\"/\"+fs,async t=>{\n const {p,ready,members,posts}=await boardDesk(t,width);\n members.push({id:\"design\",name:\"Rosa Design\",sector:\"Design\",manager_id:\"coordinator\",role:\"Designer\"},{id:\"research\",name:\"Rosa Research\",sector:\"Research\",manager_id:\"coordinator\",role:\"Researcher\"});\n await p.setViewportSize({width,height:300});await ready();await p.locator(\"#team-people\").click();\n const field=p.locator(\"#find\"),select=p.locator(\"#filters select\");await select.waitFor();\n await p.locator(\"#roster-query\").evaluate((el,fs)=>{el.style.fontSize=fs+\"px\";el.style.fontFamily=\"Noto Sans, sans-serif\"},fs);\n await field.scrollIntoViewIfNeeded();\n const g=await p.evaluate(()=>{const e=document.querySelector(\"#find\"),s=document.querySelector(\"#filters select\"),cs=getComputedStyle(e),ph=getComputedStyle(e,\"::placeholder\"),cv=document.createElement(\"canvas\").getContext(\"2d\");cv.font=[ph.fontStyle,ph.fontWeight,ph.fontSize,ph.fontFamily].join(\" \");const box=e.getBoundingClientRect(),sel=s.getBoundingClientRect();return {hint:e.placeholder,label:s.selectedOptions[0].textContent,font:ph.fontSize,fontFamily:ph.fontFamily,available:e.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),ink:cv.measureText(e.placeholder).width,box:[box.x,box.y,box.width,box.height],sel:[sel.x,sel.y,sel.width,sel.height],overflow:document.documentElement.scrollWidth-innerWidth};});\n console.log(\"TEAM_HINT_GEOMETRY\",JSON.stringify(g));assert.equal(g.hint,\"Search\");assert.equal(g.label,\"All departments\");assert.ok(g.overflow<=0);\n if(width===390&&fs===32){const png=await field.screenshot();console.log(\"TEAM_HINT_PNG \"+png.toString(\"base64\"));}\n await field.click();await field.pressSequentially(\"Sam\");assert.deepEqual(await p.locator(\"#people strong\").allTextContents(),[\"Sam\"]);\n await select.selectOption(\"engineering\");assert.deepEqual(await p.locator(\"#people strong\").allTextContents(),[\"Sam\"]);await field.fill(\"\");\n assert.ok(posts.every(post=>post.op===\"apps\"));\n if(width===390&&fs===32){assert.equal(g.font,\"32px\");assert.ok(g.available>=g.ink,JSON.stringify(g));}\n});\n\nfor(const width of [320,1180])test(\"Departments · filters and profiles use the roster’s names at \""
+      ]
+    ],
+    "postoid": "565277cee6eff1206974e70e09f78826fce744ee"
+  }
+]

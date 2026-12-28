@@ -1,0 +1,29 @@
+name: Studio R61 geometry and paired real Team hint
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r61team-geometry.json']
+permissions:
+  contents: read
+jobs:
+  geometry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [r60team,r61team,r61participants]
+        engine: [chromium,webkit]
+    name: ${{ matrix.mode }}-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-${{ matrix.mode }}-geometry-webkit.sh "$PWD/run-${{ matrix.mode }}-geometry-webkit.sh" focused "$PWD/webkit-apps-engine.cjs" "$PWD/${{ matrix.mode }}-geometry.json"
+          else
+            bash bootstrap-${{ matrix.mode }}-geometry-chromium.sh "$PWD/run-${{ matrix.mode }}-geometry-chromium.sh" focused "$PWD/${{ matrix.mode }}-geometry.json"
+          fi
