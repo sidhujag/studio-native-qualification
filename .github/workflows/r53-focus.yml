@@ -1,0 +1,29 @@
+name: Studio R53 native Team retirement and retained resource focus
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r53-focus-fixed.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [baseline, fixed]
+        engine: [chromium, webkit]
+    name: ${{ matrix.mode }}-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-r53-focus-${{ matrix.mode }}-webkit.sh "$PWD/run-r53-focus-${{ matrix.mode }}-webkit.sh" focused "$PWD/webkit-blob-engine.cjs" "$PWD/r53-focus-${{ matrix.mode }}.json"
+          else
+            bash bootstrap-r53-focus-${{ matrix.mode }}-chromium.sh "$PWD/run-r53-focus-${{ matrix.mode }}-chromium.sh" focused "$PWD/r53-focus-${{ matrix.mode }}.json"
+          fi

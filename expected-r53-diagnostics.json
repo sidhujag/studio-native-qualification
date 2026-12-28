@@ -1,0 +1,80 @@
+{
+  "head": "741d57d3cc6a69c17cc9eac8354eebb31937b6c9",
+  "tree": "733789ce89faefb5bec6e059baadde89582f8c3c",
+  "patches": {
+    "replay-baseline": [
+      {
+        "path": "tests/test_agent_chat.py",
+        "preimage": "dd51dc5407aa5d4545173bf7700c59c4b6413ae6",
+        "changes": [
+          [
+            "    def test_archive_survives_owner_removal_and_roster_retirement(self):",
+            "    def test_retired_group_author_preserves_current_recipient_raw_replay(self):\n        room=self.create(); self.join(room,self.ada,self.bob); self.join(room,self.ada,self.cam,'cam')\n        def drain(client):\n            result=[]\n            for page in client.event_pages(limit=2):\n                result.extend(page['events']); client.acknowledge_events(page['cursor'])\n            return result\n        drain(self.bob)\n        old=self.cam.chat.get(room)\n        first=self.cam.chat.post(old,'Passive result from Cam.',operation='retiring-passive')['event_id']\n        asked=self.cam.chat.post(self.cam.chat.get(room),'Check the result?',operation='retiring-request',mentions=[self.ids['Bob']])['event_id']\n        pending=next(m for m in self.bob.inbox()['result']['messages'] if m['id']==asked)\n        with self.team.db() as db:\n            store.retire(db,self.team.now,store.member(db,self.ids['Cam']),'Retired.',False,owner=True)\n            audit=org_chat.history(db,self.team.now,'group:'+str(room),owner=True)['items']\n            self.assertEqual(next(e for e in audit if e['id']==first)['body'],'Passive result from Cam.')\n        self.assertRaises(ValueError,self.cam.events,after=0)\n        self.assertRaises(ValueError,self.cam.chat.post,old,'No longer authorized.',operation='retiring-denied')\n        self.assertNotIn(asked,[m['id'] for m in self.bob.inbox()['result']['messages']])\n        self.assertRaises(ValueError,self.bob.reply,asked,'Stale answer.',source=pending['source'])\n        latest=self.ada.chat.post(self.ada.chat.get(room),'Subsequent ordinary message.',operation='retiring-later')['event_id']\n        received=drain(self.bob); relevant=[e for e in received if e['id'] in (first,latest)]\n        self.assertEqual([(e['id'],e['sender'],e['name'],e['kind'],e['thread'],e['text']) for e in relevant],[(first,self.ids['Cam'],'Cam','group','group:'+str(room),'Passive result from Cam.'),(latest,self.ids['Ada'],'Ada','group','group:'+str(room),'Subsequent ordinary message.')])\n        self.assertEqual(drain(self.bob),[])\n        self.assertEqual(set(self.bob.event_stamps([first,latest])),{first,latest})\n        self.bob.chat.leave(self.bob.chat.get(room),operation='retiring-recipient-leaves')\n        self.assertEqual(self.bob.event_stamps([first,latest]),{})\n\n    def test_archive_survives_owner_removal_and_roster_retirement(self):"
+          ]
+        ],
+        "posthash": "e5732e3f95a3f547bf98bbb7518ac14860591f8f684c54190a23b67eff92e938"
+      }
+    ],
+    "replay-fixed": [
+      {
+        "path": "tests/test_agent_chat.py",
+        "preimage": "dd51dc5407aa5d4545173bf7700c59c4b6413ae6",
+        "changes": [
+          [
+            "    def test_archive_survives_owner_removal_and_roster_retirement(self):",
+            "    def test_retired_group_author_preserves_current_recipient_raw_replay(self):\n        room=self.create(); self.join(room,self.ada,self.bob); self.join(room,self.ada,self.cam,'cam')\n        def drain(client):\n            result=[]\n            for page in client.event_pages(limit=2):\n                result.extend(page['events']); client.acknowledge_events(page['cursor'])\n            return result\n        drain(self.bob)\n        old=self.cam.chat.get(room)\n        first=self.cam.chat.post(old,'Passive result from Cam.',operation='retiring-passive')['event_id']\n        asked=self.cam.chat.post(self.cam.chat.get(room),'Check the result?',operation='retiring-request',mentions=[self.ids['Bob']])['event_id']\n        pending=next(m for m in self.bob.inbox()['result']['messages'] if m['id']==asked)\n        with self.team.db() as db:\n            store.retire(db,self.team.now,store.member(db,self.ids['Cam']),'Retired.',False,owner=True)\n            audit=org_chat.history(db,self.team.now,'group:'+str(room),owner=True)['items']\n            self.assertEqual(next(e for e in audit if e['id']==first)['body'],'Passive result from Cam.')\n        self.assertRaises(ValueError,self.cam.events,after=0)\n        self.assertRaises(ValueError,self.cam.chat.post,old,'No longer authorized.',operation='retiring-denied')\n        self.assertNotIn(asked,[m['id'] for m in self.bob.inbox()['result']['messages']])\n        self.assertRaises(ValueError,self.bob.reply,asked,'Stale answer.',source=pending['source'])\n        latest=self.ada.chat.post(self.ada.chat.get(room),'Subsequent ordinary message.',operation='retiring-later')['event_id']\n        received=drain(self.bob); relevant=[e for e in received if e['id'] in (first,latest)]\n        self.assertEqual([(e['id'],e['sender'],e['name'],e['kind'],e['thread'],e['text']) for e in relevant],[(first,self.ids['Cam'],'Cam','group','group:'+str(room),'Passive result from Cam.'),(latest,self.ids['Ada'],'Ada','group','group:'+str(room),'Subsequent ordinary message.')])\n        self.assertEqual(drain(self.bob),[])\n        self.assertEqual(set(self.bob.event_stamps([first,latest])),{first,latest})\n        self.bob.chat.leave(self.bob.chat.get(room),operation='retiring-recipient-leaves')\n        self.assertEqual(self.bob.event_stamps([first,latest]),{})\n\n    def test_archive_survives_owner_removal_and_roster_retirement(self):"
+          ]
+        ],
+        "posthash": "e5732e3f95a3f547bf98bbb7518ac14860591f8f684c54190a23b67eff92e938"
+      },
+      {
+        "path": "studio/org_people_view.py",
+        "preimage": "061c68e0078249472a8ea33946cef77ed5266653",
+        "changes": [
+          [
+            "def _visible(db, now, ids, rooms, names, *, committed=False):",
+            "def former_names(db, ids):\n    if not ids:\n        return {}\n    return dict(db.execute(\"\"\"SELECT id,name FROM org_members m WHERE id=ANY(%s::text[])\n        AND active=0 AND NOT EXISTS(SELECT 1 FROM org_reading WHERE member_id=m.id)\"\"\",(sorted(ids),)))\n\n\ndef _visible(db, now, ids, rooms, names, *, committed=False):"
+          ],
+          [
+            "    names.update(org_people.names(db,{r[\"member_id\"] for r in rows}-names.keys()))\n    candidates = {key:at for key,author,thread,at in rows\n                  if thread in rooms and key>rooms[thread].after and author in names}\n    for key in org_chat._held(db,now,candidates):\n        candidates.pop(key,None)\n    return candidates",
+            "    rows=[row for row in rows if row[\"thread\"] in rooms and row[\"id\"]>rooms[row[\"thread\"]].after]\n    held=org_chat._held(db,now,[row[\"id\"] for row in rows])\n    rows=[row for row in rows if row[\"id\"] not in held]\n    names.update(org_people.names(db,{r[\"member_id\"] for r in rows}-names.keys()))\n    names.update(former_names(db,{r[\"member_id\"] for r in rows}-names.keys()))\n    return {key:at for key,author,thread,at in rows if author in names}"
+          ]
+        ],
+        "posthash": "4faa3089c6154c3232c84c5fbd357ccac30cf38a56611755c56279b917713516"
+      },
+      {
+        "path": "studio/org_agent_history.py",
+        "preimage": "e7fbfbc06e98199096adf29e658a47b225740780",
+        "changes": [
+          [
+            "        names.update(org_people.names(db, {m[\"member_id\"] for m in visible.values()} - names.keys()))\n        superseded=org_chat_sources.replaced",
+            "        names.update(org_people.names(db, {m[\"member_id\"] for m in visible.values()} - names.keys()))\n        from . import org_people_view\n        group_names=org_people_view.former_names(db,{m[\"member_id\"] for m in visible.values()\n                    if m[\"thread\"].startswith(\"group:\")}-names.keys())\n        superseded=org_chat_sources.replaced"
+          ],
+          [
+            "            if not msg or sender not in names:\n                continue\n            if params.get(\"visit\"):",
+            "            if not msg:\n                continue\n            author_name=names.get(sender) or (group_names.get(sender) if msg[\"thread\"].startswith(\"group:\") else None)\n            if author_name is None:\n                continue\n            if params.get(\"visit\"):"
+          ],
+          [
+            "                        name=names[sender], title=msg[\"title\"], text=msg[\"body\"])",
+            "                        name=author_name, title=msg[\"title\"], text=msg[\"body\"])"
+          ]
+        ],
+        "posthash": "e6235c2c33ffc88f839401dadd663242a3ddf65a61ee6355352143cd177b4201"
+      }
+    ],
+    "library": [
+      {
+        "path": "tests/test_org_agent_library.py",
+        "preimage": "fb8bbb200ea9b34043f0dc7ac9fc7d55ba5c6b25",
+        "changes": [
+          [
+            "    def note(self, db, body, **kw):",
+            "    def test_native_public_density_measurement(self):\n        from contextlib import contextmanager\n        from statistics import median\n        from time import perf_counter_ns\n        from studio import pg_org\n        from tests.native_pg_metrics import plan_blocks\n        query='Rare zircon checklist'\n        with self.p.db() as db:\n            exact=self.note(db,'A genuine public baseline.',title=query,source='Build log')\n            masked=self.note(db,'Read https://docs.example.org/input?code=hiddenopal instead.',title='Noise baseline',source='Build log')\n            private=self.note(db,'Rare zircon checklist hiddenopal',title='Private fixture',member_id=self.actor,shared=False)\n        original=pg_org.Database.stream\n        traces=[]\n        @contextmanager\n        def tracked(db,sql,params=None):\n            if 'FROM org_notes n WHERE' not in str(sql):\n                with original(db,sql,params) as rows: yield rows\n                return\n            plan=db.execute('EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) '+sql,params).fetchone()[0][0]['Plan']\n            ids=[]\n            with original(db,sql,params) as rows:\n                class Rows:\n                    def fetchmany(self,n):\n                        b=rows.fetchmany(n);ids.extend(x['id'] for x in b);return b\n                    def __iter__(self):return self\n                    def __next__(self):\n                        row=next(rows);ids.append(row['id']);return row\n                yield Rows()\n            traces.append((ids,plan_blocks(plan),plan))\n        private_ids={private}; public_ids={exact,masked}\n        def check(stage):\n            for topic,expected in [(query,[exact]),('hiddenopal',[]),('absentmarkerxq',[])]:\n                times=[]\n                for _ in range(4):\n                    start=perf_counter_ns(); result=self.page(topic,limit=1)['notes'];times.append((perf_counter_ns()-start)/1e6)\n                    self.assertEqual([r['id'] for r in result],expected)\n                traces.clear()\n                with patch.object(pg_org.Database,'stream',tracked): measured=self.page(topic,limit=1)['notes']\n                self.assertEqual(measured,result)\n                self.assertEqual(len(traces),1);ids,blocks,plan=traces[0]\n                self.assertFalse(private_ids.intersection(ids));self.assertTrue(public_ids.issubset(ids))\n                print('NOTE_DENSITY',stage,topic,'rows',len(ids),'blocks',blocks,'ms',median(times[1:]),'plan',plan,flush=True)\n            traces.clear()\n            start=perf_counter_ns()\n            with patch.object(pg_org.Database,'stream',tracked):\n                self.assertEqual([r['id'] for r in self.page(f'knowledge:{exact}',limit=1)['notes']],[exact])\n            self.assertEqual(traces,[])\n            print('NOTE_ID',stage,'ms',(perf_counter_ns()-start)/1e6,flush=True)\n        check('baseline')\n        for stage,target,shared in [('private-1000',1000,False),('private-12000',12000,False),('public-1000',1000,True),('public-12000',12000,True)]:\n            start=1000 if target==12000 else 0\n            with self.p.db() as db:\n                for i in range(start,target):\n                    body=('Public independent package observation. '*56)+str(i)\n                    ident=self.note(db,body,title=f'Noise {stage.split(\"-\")[0]} {i}',source='Build log',shared=shared,**({} if shared else {'member_id':self.actor}))\n                    (public_ids if shared else private_ids).add(ident)\n                db.execute('ANALYZE org_notes')\n            check(stage)\n\n    def note(self, db, body, **kw):"
+          ]
+        ],
+        "posthash": "3a6d7bd5e1d82ed1d236778a9c0e358fa666ba892958d29e7ac7638ba54808bc"
+      }
+    ],
+    "media": []
+  }
+}
