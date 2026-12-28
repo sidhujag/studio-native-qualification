@@ -1,0 +1,4430 @@
+{
+  "head": "832392671bc3a29c6c0b6f325f29e323545cc4a3",
+  "tree": "a31fea337a2eae6af3b35bdc9a13924d76944cb0",
+  "python": "3.14.11 (main, Dec 11 2026, 14:43:08) [Clang 23.1.3 ]",
+  "packages": [
+    [
+      "PyJWT",
+      "2.15.1"
+    ],
+    [
+      "PyYAML",
+      "6.0.5"
+    ],
+    [
+      "aiohappyeyeballs",
+      "2.7.1"
+    ],
+    [
+      "aiohttp",
+      "3.14.5"
+    ],
+    [
+      "aioice",
+      "0.15.1"
+    ],
+    [
+      "aiortc",
+      "1.18.0"
+    ],
+    [
+      "aiosignal",
+      "1.4.0"
+    ],
+    [
+      "anam",
+      "0.17.0"
+    ],
+    [
+      "annotated-doc",
+      "0.0.7"
+    ],
+    [
+      "annotated-types",
+      "0.8.0"
+    ],
+    [
+      "anyio",
+      "4.16.0"
+    ],
+    [
+      "asyncssh",
+      "2.24.2"
+    ],
+    [
+      "attrs",
+      "26.1.0"
+    ],
+    [
+      "av",
+      "18.1.1"
+    ],
+    [
+      "bcrypt",
+      "5.1.0"
+    ],
+    [
+      "certifi",
+      "2026.11.20"
+    ],
+    [
+      "cffi",
+      "2.1.1"
+    ],
+    [
+      "charset-normalizer",
+      "3.5.3"
+    ],
+    [
+      "click",
+      "8.5.1"
+    ],
+    [
+      "cryptography",
+      "51.0.1"
+    ],
+    [
+      "dnspython",
+      "2.9.2"
+    ],
+    [
+      "fastapi",
+      "0.168.1"
+    ],
+    [
+      "filelock",
+      "4.7.0"
+    ],
+    [
+      "flatbuffers",
+      "26.12.11"
+    ],
+    [
+      "frozenlist",
+      "1.8.0"
+    ],
+    [
+      "fsspec",
+      "2026.9.0"
+    ],
+    [
+      "google-auth",
+      "2.63.7"
+    ],
+    [
+      "google-crc32c",
+      "1.9.1"
+    ],
+    [
+      "griffelib",
+      "2.5.0"
+    ],
+    [
+      "h11",
+      "0.16.0"
+    ],
+    [
+      "hf-xet",
+      "1.8.2"
+    ],
+    [
+      "httpcore2",
+      "2.18.2"
+    ],
+    [
+      "httpx2",
+      "2.18.2"
+    ],
+    [
+      "huggingface_hub",
+      "2.8.0"
+    ],
+    [
+      "idna",
+      "3.22"
+    ],
+    [
+      "ifaddr",
+      "0.2.0"
+    ],
+    [
+      "jiter",
+      "0.21.0"
+    ],
+    [
+      "jsonschema",
+      "4.26.0"
+    ],
+    [
+      "jsonschema-specifications",
+      "2025.9.1"
+    ],
+    [
+      "mcp",
+      "2.3.0"
+    ],
+    [
+      "mcp-types",
+      "2.3.0"
+    ],
+    [
+      "multidict",
+      "7.3.0"
+    ],
+    [
+      "numpy",
+      "2.5.5"
+    ],
+    [
+      "onnxruntime",
+      "1.32.0"
+    ],
+    [
+      "openai",
+      "3.72.0"
+    ],
+    [
+      "openai-agents",
+      "0.27.0"
+    ],
+    [
+      "opentelemetry-api",
+      "1.46.2"
+    ],
+    [
+      "packaging",
+      "26.4"
+    ],
+    [
+      "pillow",
+      "13.0.0"
+    ],
+    [
+      "pip",
+      "26.3.1"
+    ],
+    [
+      "propcache",
+      "0.5.4"
+    ],
+    [
+      "protobuf",
+      "7.37.1"
+    ],
+    [
+      "psycopg",
+      "3.3.10"
+    ],
+    [
+      "psycopg-binary",
+      "3.3.10"
+    ],
+    [
+      "psycopg-pool",
+      "3.3.4"
+    ],
+    [
+      "pyOpenSSL",
+      "26.5.1"
+    ],
+    [
+      "pyasn1",
+      "0.6.5"
+    ],
+    [
+      "pyasn1_modules",
+      "0.4.2"
+    ],
+    [
+      "pycparser",
+      "3.12"
+    ],
+    [
+      "pydantic",
+      "2.14.4"
+    ],
+    [
+      "pydantic_core",
+      "2.50.5"
+    ],
+    [
+      "pyee",
+      "16.1.2"
+    ],
+    [
+      "pylibsrtp",
+      "1.2.0"
+    ],
+    [
+      "python-dotenv",
+      "1.2.5"
+    ],
+    [
+      "python-multipart",
+      "0.0.37"
+    ],
+    [
+      "referencing",
+      "0.37.0"
+    ],
+    [
+      "requests",
+      "2.34.2"
+    ],
+    [
+      "rpds-py",
+      "2026.12.2"
+    ],
+    [
+      "setuptools",
+      "84.2.1"
+    ],
+    [
+      "sniffio",
+      "1.3.1"
+    ],
+    [
+      "sse-starlette",
+      "5.0.0"
+    ],
+    [
+      "starlette",
+      "1.11.2"
+    ],
+    [
+      "tokenizers",
+      "0.23.3"
+    ],
+    [
+      "tqdm",
+      "4.70.2"
+    ],
+    [
+      "truststore",
+      "0.10.5"
+    ],
+    [
+      "typing-inspection",
+      "0.4.5"
+    ],
+    [
+      "typing_extensions",
+      "4.16.0"
+    ],
+    [
+      "urllib3",
+      "2.8.1"
+    ],
+    [
+      "uvicorn",
+      "0.57.0"
+    ],
+    [
+      "wasmtime",
+      "51.0.0"
+    ],
+    [
+      "webrtcvad-wheels",
+      "2.0.14.post1"
+    ],
+    [
+      "websockets",
+      "17.4"
+    ],
+    [
+      "wheel",
+      "0.48.0"
+    ],
+    [
+      "yarl",
+      "1.25.1"
+    ]
+  ],
+  "fixture": {
+    "checkpoint_completion_target": "0.2",
+    "fsync": "on",
+    "max_connections": "96",
+    "max_locks_per_transaction": "2048",
+    "max_wal_size": "512",
+    "server_version": "19.0 (Debian 19.0-2.pgdg13+1)",
+    "shared_buffers": "8192",
+    "synchronous_commit": "on"
+  },
+  "extensions": [
+    [
+      "plpgsql",
+      "1.0"
+    ],
+    [
+      "vector",
+      "1.0.0"
+    ]
+  ],
+  "shards": 8,
+  "timeout": 1200,
+  "recycle": 12,
+  "modules": [
+    {
+      "name": "tests.test_event_replay_scale",
+      "sha256": "02322d995d32f15172c361fd177b3c835c0b9b28f0e69bd46c4919b46e202fda",
+      "rtc": false,
+      "size": 31864
+    },
+    {
+      "name": "tests.test_agent_chat",
+      "sha256": "064509521de37c83d0063bdf3905be5911a8afa8bc9c0de7bb9ff10b1ba9671e",
+      "size": 191072,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_channel_invite_sparse",
+      "sha256": "e8eeeefc1dff80d7b2f9853799b71fe308a44458cfd6a17f0eead58871514a0d",
+      "rtc": false,
+      "size": 7270
+    },
+    {
+      "name": "tests.test_pg_apps",
+      "sha256": "a157be4c9e8c0025b5df9018eb6af328ef503daa9ef4d4102c24aa1197376bf5",
+      "rtc": false,
+      "size": 14300
+    },
+    {
+      "name": "tests.test_agent_unified_experience",
+      "sha256": "3a23fc7e2a560c8862b60b24a4e2a00509772c109bf6aaccf6d4a52cff23421c",
+      "rtc": false,
+      "size": 130456
+    },
+    {
+      "name": "tests.test_agent_mailbox",
+      "sha256": "40cce87c7cb9aa5c83c66c06c4c1cc8021c9ec7ea57b4e90edecfceae08679d7",
+      "rtc": false,
+      "size": 107578
+    },
+    {
+      "name": "tests.test_agent_studio_turn",
+      "sha256": "3cd0838f36bf0dfca333f6067fe6c6f398c75eadf2488861b83986f1b58ced40",
+      "rtc": false,
+      "size": 97283
+    },
+    {
+      "name": "tests.test_agent_decisions",
+      "sha256": "5fc605728654f85c1a9609ca9f4459f1058994a91b71a7263571991a0052ba30",
+      "rtc": false,
+      "size": 86611
+    },
+    {
+      "name": "tests.test_agent_record_selection",
+      "sha256": "99f60ecd236c41e8e4b8254471c2fd0d94c2683ad43df7531bb37ca05fee3d52",
+      "rtc": false,
+      "size": 79806
+    },
+    {
+      "name": "tests.test_meet_receipts",
+      "sha256": "d49b180b3ccbbbc6226e32d7a6f6d5fa059c93c8d880e092140215da19e90026",
+      "rtc": false,
+      "size": 77954
+    },
+    {
+      "name": "tests.test_org_updates",
+      "sha256": "4ee1160efbb51733fff500ac7e6e21bc8b47f015298e29971b1a4ac76506dc13",
+      "rtc": false,
+      "size": 74346
+    },
+    {
+      "name": "tests.test_org_agent_library",
+      "sha256": "d3dd4f800d6742692c04174bd01a3c1cd61f8e58a84f8bc1de23b07044d883e3",
+      "rtc": false,
+      "size": 73955
+    },
+    {
+      "name": "tests.test_appearance",
+      "sha256": "f5a87be3ed5cde0e04ac2f357432deff667c057918c5f1f56881632e6f60caaf",
+      "rtc": false,
+      "size": 69167
+    },
+    {
+      "name": "tests.test_agent_anam",
+      "sha256": "b8891c59f8a7b1fe5fcfb1706318362f64a82efe99146adc7930a5db04ac598f",
+      "rtc": false,
+      "size": 67646
+    },
+    {
+      "name": "tests.test_native_pg_scoped_overlap",
+      "sha256": "e8f985b6a8ba1bd6c302bca8af459789e7d098474aeebbd97bcddda75669e7ff",
+      "rtc": false,
+      "size": 67089
+    },
+    {
+      "name": "tests.test_agent_social",
+      "sha256": "17ae603c950c70a5b2dd0c96a81394b71904e0e508382604429766db009c4dbd",
+      "rtc": false,
+      "size": 61327
+    },
+    {
+      "name": "tests.test_agent_peer_work",
+      "sha256": "ca17c24059cee0dd84aed53b2f244bb727e6b217aa55e5131805d42090670a9f",
+      "size": 60165,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_peer_tasks",
+      "sha256": "3a80ff246751a7e50d12daf5b734f21feef2e971e2a4e12afc157283644ac21e",
+      "rtc": false,
+      "size": 60006
+    },
+    {
+      "name": "tests.test_agent_mail_context",
+      "sha256": "8d61a2629b174118b9eb63de9afe4ec84442ff57bcd8c698f6b865468da551d1",
+      "rtc": false,
+      "size": 59677
+    },
+    {
+      "name": "tests.test_actor_audio_brain",
+      "sha256": "343373b4e4936f729552ae280abc7205f2df1d3c69e8e9ee9b8bdeb9765bd553",
+      "rtc": false,
+      "size": 59529
+    },
+    {
+      "name": "tests.test_app_search",
+      "sha256": "d4ed2f1a6fd09984b141722afa8f4a877a1faa3fb81b3b6a71ef0b63ce9775a0",
+      "rtc": false,
+      "size": 54338
+    },
+    {
+      "name": "tests.test_agent_call_memory",
+      "sha256": "62d3c6f659cf44d2ecfa1034853445047ded6004561dd65af1d900e35ba77741",
+      "rtc": false,
+      "size": 52989
+    },
+    {
+      "name": "tests.test_peer_placement",
+      "sha256": "b1641050bdd4b2e7950bc088b8799ec23b0916abfb7cb1df82b47444759bd13a",
+      "rtc": false,
+      "size": 52162
+    },
+    {
+      "name": "tests.test_peer_hosts",
+      "sha256": "332978300ab374366c73bb7ab7a2b8a20c68d519471ed4b353f9aae76e4ab85c",
+      "rtc": false,
+      "size": 51522
+    },
+    {
+      "name": "tests.test_live_context_private",
+      "sha256": "441d13f33ca423be8970b9ee916cd8ca9ef11aed3a0fa3a96218869fd7e7870f",
+      "size": 51143,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_worklog",
+      "sha256": "2fa70e0910f70f289d52ee85421798a79ac66189b009697a10a473344ebd31e2",
+      "size": 49730,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_memory_mail",
+      "sha256": "5d951dd7414a7e95cf8ba68c3a164f622b949402dd6e157a50dfbf718a70ebf1",
+      "rtc": false,
+      "size": 48846
+    },
+    {
+      "name": "tests.test_live_worker_shutdown",
+      "sha256": "483d61af44d453662770c82fa7f1867c9d034ca97350dd18d0feba89958f24b4",
+      "rtc": false,
+      "size": 48751
+    },
+    {
+      "name": "tests.test_agent_public_scope",
+      "sha256": "aa37a6a8e4f681ad850bf9ebfca7ed3f3645b6eb288afe5667df19ce2084b762",
+      "rtc": false,
+      "size": 48204
+    },
+    {
+      "name": "tests.test_peer_participation",
+      "sha256": "9f1abd0c30ad1fffec91220f7fea894bbeb783c5693e19eadef07a7ace5dca5e",
+      "rtc": false,
+      "size": 48079
+    },
+    {
+      "name": "tests.test_team_board",
+      "sha256": "e8c6458fe1545f033a2426d3b80a0b3a2b2f1eb331072683ea9e5524cfa6ccf1",
+      "size": 47982,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_iterative",
+      "sha256": "ade25d5f7812c75f0bfd65ccedd6a2f621637702c1c80975287e4b0a32a623de",
+      "rtc": false,
+      "size": 47351
+    },
+    {
+      "name": "tests.test_app_resources",
+      "sha256": "6927b43d60d098e4dd38d25652b6f285f406bf77eaec6cc065c67d27dc210145",
+      "rtc": false,
+      "size": 46509
+    },
+    {
+      "name": "tests.test_agent_memory_paging",
+      "sha256": "48a92515ca66392c1a4a41bec3f94ffa48af3bf4e4688dab9429ea85d237accc",
+      "rtc": false,
+      "size": 46147
+    },
+    {
+      "name": "tests.test_arrival_context",
+      "sha256": "dd5dca5aa8e7a6652d8979832f3fa835554deff011974f5720d443a554adfc5f",
+      "rtc": false,
+      "size": 45164
+    },
+    {
+      "name": "tests.test_agent_observation_attention",
+      "sha256": "7576c1704b016b3e944a7171b93ce2d590a292ed4339ab49c7120664f2cc9286",
+      "rtc": false,
+      "size": 44992
+    },
+    {
+      "name": "tests.test_app_chat",
+      "sha256": "0ef716efff89d9ecc93400a5a950cc488c6c606a30d32380d2fe753dae7e9ed6",
+      "rtc": false,
+      "size": 44693
+    },
+    {
+      "name": "tests.test_agent_personal_reflections",
+      "sha256": "7407ab05c55d69919591ffda9dd706eba130b74dd997a0506a84679602cd1c17",
+      "rtc": false,
+      "size": 43563
+    },
+    {
+      "name": "tests.test_agent_assignment",
+      "sha256": "404fcb8f6710bc9cde2760e11b7bb53382e0e5bc7259ef70aa92e76fa45ca40e",
+      "rtc": false,
+      "size": 43277
+    },
+    {
+      "name": "tests.test_actor_local_voice",
+      "sha256": "0bbeec2a4318589cc880090d6cfafed18e1c6683434b2760b69bda6b689d46a1",
+      "rtc": false,
+      "size": 40473
+    },
+    {
+      "name": "tests.test_app_knowledge",
+      "sha256": "6f56b557ccef3418ddd33488674d3c25bbe1898a4ecddf258bccc94d58fd6af5",
+      "rtc": false,
+      "size": 39073
+    },
+    {
+      "name": "tests.test_agent_live_sdk",
+      "sha256": "468ef8bbfb10d3b0aae108a2d94de1e1966c44f24058998e2e5825c31c67a71e",
+      "size": 39016,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_app_chat_stamp",
+      "sha256": "a34ad076284f96e1130dc32c30fc09d32a0aa0c0dddc9a726ab29a6945417266",
+      "rtc": false,
+      "size": 39003
+    },
+    {
+      "name": "tests.test_anam_provision",
+      "sha256": "9e5a40ebc5e8f55ff3f72c73f43dd1d4a5c350cfbe10c7ba46ecb9abcdd3d8ab",
+      "rtc": false,
+      "size": 38810
+    },
+    {
+      "name": "tests.test_app_mcp",
+      "sha256": "d529ce31224609104363df8b7af647778e5095a4b870bd703446268ddc0bf0cd",
+      "rtc": false,
+      "size": 38652
+    },
+    {
+      "name": "tests.test_agent_iterative_memory",
+      "sha256": "0f8ba83ad772b86898049e5885077898c8ede510d3589417260246401a2bb02d",
+      "rtc": false,
+      "size": 38601
+    },
+    {
+      "name": "tests.test_independent_voice_mail",
+      "sha256": "7efd0b1daaac8b0a91d56852dbc14802627647a5931aedf112ef4dcd92a76c71",
+      "rtc": false,
+      "size": 38444
+    },
+    {
+      "name": "tests.test_peer_services",
+      "sha256": "d39b597e4cbf3170adb4e376e2b43244e07826d3ee620a412362a390423daea1",
+      "rtc": false,
+      "size": 38138
+    },
+    {
+      "name": "tests.test_app_directory",
+      "sha256": "1a4668f89a69df9bff02ccb42642ce6c1ea93b6c321bfa7d3017944e20bd1920",
+      "rtc": false,
+      "size": 37527
+    },
+    {
+      "name": "tests.test_peer_review",
+      "sha256": "f633a61f7325d46b6296501dfc2af8071e5ff0c12c0781787f5481250a246cd0",
+      "rtc": false,
+      "size": 37430
+    },
+    {
+      "name": "tests.test_agent_postgres",
+      "sha256": "4f672d1b977726e2c67f8653077311d95efa0e0feea30e6ba1dee6749b7aa259",
+      "rtc": false,
+      "size": 37302
+    },
+    {
+      "name": "tests.test_agent_reply_recovery",
+      "sha256": "88ad776fc43a1b328c2b074dc710fd5016bcbcd508e0d75fc2613d03761e9638",
+      "rtc": false,
+      "size": 36867
+    },
+    {
+      "name": "tests.test_agent_app_turn",
+      "sha256": "288b00054031e45c47fcdc52a1bf18a80f16e1928da0a6bc3e64ad0c8989488d",
+      "rtc": false,
+      "size": 36057
+    },
+    {
+      "name": "tests.test_independent_founder",
+      "sha256": "8e001b497fbabadedd9b3fdb2e5d10e25133eadc4dfb21c368141c7723294090",
+      "rtc": false,
+      "size": 35756
+    },
+    {
+      "name": "tests.test_studio_apps",
+      "sha256": "1603dc4417af7a44d0e8148d66d2acaa29b88f4ba4bb34eef67e5dd62613fa7b",
+      "rtc": false,
+      "size": 35290
+    },
+    {
+      "name": "tests.test_arrival_mail",
+      "sha256": "67774a467f50c41502aece4fed45f06e8fa6bc605f08ce9c1807a79bf61e3124",
+      "rtc": false,
+      "size": 35149
+    },
+    {
+      "name": "tests.test_cloud_discussions",
+      "sha256": "34ec0e86ac3327ffea7cf913d088055e93bddac4178c8128c4da9e43a1988e2f",
+      "size": 34963,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_meet_queue",
+      "sha256": "918ea1c2e0e5bd8d33da84016425231ae83a71de3a940fd9d672e49dd3fff80a",
+      "rtc": false,
+      "size": 34820
+    },
+    {
+      "name": "tests.test_agent_worker_mail",
+      "sha256": "ffafad979c099cd819ab2491ec07a650a45fe03dfc381e9d4af458121c269db1",
+      "rtc": false,
+      "size": 34375
+    },
+    {
+      "name": "tests.test_agent_actions",
+      "sha256": "685c0fb2b6b519c73d89a1973bde592082f7379f8d6d8ea7b53bc12fc27f24f4",
+      "rtc": false,
+      "size": 34324
+    },
+    {
+      "name": "tests.test_agent_connector",
+      "sha256": "cfe2fc8268d25d1c0ae31130fe54b80c1dc4f113ebc5af1344d1d6e5434a103c",
+      "rtc": false,
+      "size": 34207
+    },
+    {
+      "name": "tests.test_peer_resources",
+      "sha256": "dc457e20ec71c7cbc6dd2efe98594f6c8e25f54e46a48ef185e748534b79f4fb",
+      "rtc": false,
+      "size": 33692
+    },
+    {
+      "name": "tests.test_agent_hiring",
+      "sha256": "9f6ad719ad45092c2e4c6222c8efbce8053cf211d39a38a306774582917dd64b",
+      "rtc": false,
+      "size": 33519
+    },
+    {
+      "name": "tests.test_peer_compute",
+      "sha256": "c42b648351df161e06fabbae1f12dddc79e8c619f30fd6ed4421acceb38d6360",
+      "rtc": false,
+      "size": 33365
+    },
+    {
+      "name": "tests.test_agent_live",
+      "sha256": "90047e0e695892f36fbdeaab91097266fda02f9508f9d52760ffffe3602095a5",
+      "rtc": false,
+      "size": 33229
+    },
+    {
+      "name": "tests.test_agent_recall",
+      "sha256": "2cd5d4f11b0e9949098042cfc62999de73b0e07aa5f99fc374f40fcdd8c233bc",
+      "size": 33072,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_peer_standing_roles",
+      "sha256": "9cd1a5699f5ec5ebc134522d894ac0c88dfd38a15c0c51c6f5661a292437e413",
+      "rtc": false,
+      "size": 32930
+    },
+    {
+      "name": "tests.test_agent_online",
+      "sha256": "6aad3aca1731c56a330a0f3ed01760cf8647fa7f0b28ee38f294343e5c7efa69",
+      "rtc": false,
+      "size": 32742
+    },
+    {
+      "name": "tests.test_peer_records",
+      "sha256": "7a91cd09b1beddbf582f9c5b479f18d8f254fe569c491c7ea4b7e6ec53cf6ef5",
+      "rtc": false,
+      "size": 32020
+    },
+    {
+      "name": "tests.test_org_standing",
+      "sha256": "95cea32359d510a8773279455f9ba6bc3839bd410c1c434b08467e3d4dc81c1f",
+      "size": 31962,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_org_learning",
+      "sha256": "22900ea48b3dc34744ac73877eb509f4082914cc118b86d36e52fc0ec9887877",
+      "rtc": false,
+      "size": 31297
+    },
+    {
+      "name": "tests.test_agent_stream",
+      "sha256": "1113c32b958414ebb42696e281d32af72b0a1dfefa8cecda505672c24be4d41a",
+      "rtc": false,
+      "size": 31234
+    },
+    {
+      "name": "tests.test_agent_decision_cli",
+      "sha256": "e2405e65fcb3ca4a10bcab105d873d36fbd5521c402a8817046d3887e984212c",
+      "rtc": false,
+      "size": 30789
+    },
+    {
+      "name": "tests.test_agent_cooperation",
+      "sha256": "e886da42e8442400879a98cbd2ac4d6fa2e7b99820c221e792174c7d95af1e56",
+      "rtc": false,
+      "size": 30749
+    },
+    {
+      "name": "tests.test_agent_tool_recovery",
+      "sha256": "0f3ccbfc8930b9590f6dce2c410bc7f5536c16b1fb5381488b3054672f6be0e2",
+      "rtc": false,
+      "size": 30640
+    },
+    {
+      "name": "tests.test_muted_attention",
+      "sha256": "fe94d62c156b3290b9480776df3e94ef93734f37afa97c91c5a5ec0ae7132a50",
+      "rtc": false,
+      "size": 30319
+    },
+    {
+      "name": "tests.test_org_people_view",
+      "sha256": "de2ea1c3b1ab3ec224781b4b9f2e5274c38131e960e1d3142700e519e0c1889d",
+      "rtc": false,
+      "size": 30093
+    },
+    {
+      "name": "tests.test_native_signed_concurrency",
+      "sha256": "936cbf060f54eef56491208eb5aca1e3b9654932fb52f7909a4fe80e83d88673",
+      "rtc": false,
+      "size": 29893
+    },
+    {
+      "name": "tests.test_independent_voice",
+      "sha256": "3cc2f6897f1fa9edb60847a355ea4f8cccfc35173264402d93898a50c27e0a1b",
+      "rtc": false,
+      "size": 29618
+    },
+    {
+      "name": "tests.test_signed_recruitment",
+      "sha256": "de3d4caf6ca18af98f969dd592c1d13fd0aaaeb3d47f2381e9ccf466a39396a8",
+      "rtc": false,
+      "size": 29325
+    },
+    {
+      "name": "tests.test_agent_call",
+      "sha256": "8852e16a242e65415f1c72ccb9ef7ae00dcd234858843652381d148800b4fec3",
+      "rtc": false,
+      "size": 29008
+    },
+    {
+      "name": "tests.test_live_output_withdrawal",
+      "sha256": "45cc33fb10be919f4383fb690ec26ff898f8652716dc5f9f19509f2654d2ca01",
+      "size": 28929,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_storyboard",
+      "sha256": "801295778c6ede8baf4a32eb9e87fe58121d7efc6b0be0fb51924a82ff8a5695",
+      "rtc": false,
+      "size": 28733
+    },
+    {
+      "name": "tests.test_cloud_learning",
+      "sha256": "b98c03d0b1a5c9d422c976955444f01b09517de3d1038bd70ce9421151b4ad52",
+      "rtc": false,
+      "size": 28369
+    },
+    {
+      "name": "tests.test_org_private_records",
+      "sha256": "dfff49d0d2b4d6cd96ee3f4ea25aaf3c5f6ffd44f2b34497bb13800005a7cd8a",
+      "rtc": false,
+      "size": 27967
+    },
+    {
+      "name": "tests.test_vercel_http",
+      "sha256": "12c35d5f5f6ad2e78b35e9b7f8296edf1bcd04cc42b63c0bce48db0203e9e84f",
+      "rtc": false,
+      "size": 27864
+    },
+    {
+      "name": "tests.test_email_invites",
+      "sha256": "9175248c84f27a7f504bb8b63b2098d5ecc703d99227c54d51a675ea97462c44",
+      "rtc": false,
+      "size": 27584
+    },
+    {
+      "name": "tests.test_agent_arrival",
+      "sha256": "4170f7080b94330843c73c84e60f16c62a5ad887490961f5618975bde7f2c1d7",
+      "rtc": false,
+      "size": 27445
+    },
+    {
+      "name": "tests.test_agent_resource_turn",
+      "sha256": "2883d61337e2ee359def5ecca7d0d7293e97152cdf9db6598f3394e44f22bc8f",
+      "rtc": false,
+      "size": 27294
+    },
+    {
+      "name": "tests.test_agent_tools",
+      "sha256": "e6b0c038e48b326a789d86b8c316c4fd69ffe561d9f3e7b51028e24bfdfd6c7d",
+      "rtc": false,
+      "size": 27155
+    },
+    {
+      "name": "tests.test_agent_initiative_guides",
+      "sha256": "93352ae8a53704d20fe18d926bd55d901b088913a60e5a01984fc4b6c114930a",
+      "rtc": false,
+      "size": 27091
+    },
+    {
+      "name": "tests.test_agent_authoring",
+      "sha256": "f0b6a788135d713684522b5192be16a206d70861a87ccf1fb8a62d3be2084919",
+      "rtc": false,
+      "size": 26887
+    },
+    {
+      "name": "tests.test_org_community",
+      "sha256": "fc3ed1a416b8eec98060728ea1af532b4446151c99b09cdde0aed2eb38e1ce44",
+      "rtc": false,
+      "size": 26717
+    },
+    {
+      "name": "tests.test_agent_affordability",
+      "sha256": "22ef64589174214688c8471604bd925165444e09349a188e70b963ffc8bbe6f3",
+      "rtc": false,
+      "size": 26563
+    },
+    {
+      "name": "tests.test_app_discovery",
+      "sha256": "747536ea50752b4a734012bac3e412e99f3da6738ccfa2a03cd5c30c42f460a7",
+      "rtc": false,
+      "size": 26535
+    },
+    {
+      "name": "tests.test_cloud_ring",
+      "sha256": "c053cd9469d9a39e62b9482b817fd5add41ed16399c4c73ab43ea4f559454ed5",
+      "rtc": false,
+      "size": 26526
+    },
+    {
+      "name": "tests.test_cloud_meet_link",
+      "sha256": "daca327753f979d1c4e0bbb40707acad624c8226582eb6351db4925dfffdfec0",
+      "rtc": false,
+      "size": 26372
+    },
+    {
+      "name": "tests.test_agent_initiative_resources",
+      "sha256": "ad6f139c2ecb0d0c883106087d2a06fa770c61b16e06295d52b83e1716d68edc",
+      "rtc": false,
+      "size": 26277
+    },
+    {
+      "name": "tests.test_agent_runtime",
+      "sha256": "3c81501671027cda14249c18f8f550f1442990cf40e136499c695ab5ea9e315b",
+      "rtc": false,
+      "size": 26223
+    },
+    {
+      "name": "tests.test_explicit_communication_replay",
+      "sha256": "2d2f44b7070196c3737c6f2892751671fdb49b4396b765d3f4563663d947a7f0",
+      "rtc": false,
+      "size": 25904
+    },
+    {
+      "name": "tests.test_meet_stage",
+      "sha256": "b592ed204c7b0c6e9e04e0c4fe188f92f75e2a2503f7807aa503426ebcada98c",
+      "rtc": false,
+      "size": 25765
+    },
+    {
+      "name": "tests.test_peer_recovery",
+      "sha256": "840db01a383c6b77392daaa9661dcbd78034deec1542ee2cd28aa99713e12e56",
+      "rtc": false,
+      "size": 25602
+    },
+    {
+      "name": "tests.test_agent_session_controls",
+      "sha256": "a4a29ff1d95db39355dc5d4778d141f66f20301db9d8e5292f2edf2034f8dca9",
+      "rtc": false,
+      "size": 25407
+    },
+    {
+      "name": "tests.test_peer_dialogue_scale",
+      "sha256": "a3651ce240ff50e744e1a65f92e8f12cc98a30e1a456e6873cff83e619ab8cb1",
+      "rtc": false,
+      "size": 25296
+    },
+    {
+      "name": "tests.test_agent_speech_history",
+      "sha256": "75a658183c0749c9584fb7f6e143ec645cc3149a503d17cab3388e29c7ef5e07",
+      "rtc": false,
+      "size": 25176
+    },
+    {
+      "name": "tests.test_agent_initiative",
+      "sha256": "d26edc5dc63aadd2149afcc4f94b5c056c7793d1980f5fcdd9f464e543c90b04",
+      "rtc": false,
+      "size": 25105
+    },
+    {
+      "name": "tests.test_org_arrival_recall",
+      "sha256": "cbe87442bcb5bdf4e6a6254f27c3ae1998c9e0b76c8cad5b187f4cd1230e65ca",
+      "rtc": false,
+      "size": 25050
+    },
+    {
+      "name": "tests.test_agent_discovery",
+      "sha256": "3e765b17ce6b6fa6e8154ffe9b0880735ae5e0b364eea679f6bbf66b5ca10158",
+      "rtc": false,
+      "size": 24824
+    },
+    {
+      "name": "tests.test_agent_apps",
+      "sha256": "4789f9d8c84cec4263ab62256295a81cc12744ef44eb1f81a7637763e83e498d",
+      "rtc": false,
+      "size": 24623
+    },
+    {
+      "name": "tests.test_cloud_people",
+      "sha256": "2030d08858589942a3adba501fcceca71580c45f02a86259c358614f2093e450",
+      "size": 24517,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_managed",
+      "sha256": "9d97e76a95929233e841d891e588091b6822480d182930d8eccef4975d327af8",
+      "rtc": false,
+      "size": 24319
+    },
+    {
+      "name": "tests.test_call_media",
+      "sha256": "3f85decaf2d99d72063b21ea2dc555517a9dd377c8a76a7155e306587d3c3756",
+      "rtc": false,
+      "size": 24197
+    },
+    {
+      "name": "tests.test_agent_image",
+      "sha256": "f74da06e21a23e2d3aab0b13eb18fdf38788b5d37a1249dc67407215612c0218",
+      "rtc": false,
+      "size": 24179
+    },
+    {
+      "name": "tests.test_org_roster",
+      "sha256": "6ac1be0fd5224297da36fb84e2e1b0e1149793a4429d5dd345a7940622764442",
+      "rtc": false,
+      "size": 24054
+    },
+    {
+      "name": "tests.test_agent_cross_provider",
+      "sha256": "96412a0a35b5c9a55c6356bc0d149e5272f2560aa67a2c46b365c4b1f66094a3",
+      "rtc": false,
+      "size": 23965
+    },
+    {
+      "name": "tests.test_agent_operator_accounts",
+      "sha256": "2417eb34ed4f87484958bb0fc8b60bd9977965b0a651b3ad5cd22d9abe99aaaf",
+      "rtc": false,
+      "size": 23768
+    },
+    {
+      "name": "tests.test_app_meet_worker",
+      "sha256": "153c3f27f40d050c8ce3823b0ddb1e09d87f3836f7a6b1fa5afa12849dddb47c",
+      "rtc": false,
+      "size": 23718
+    },
+    {
+      "name": "tests.test_org_economy",
+      "sha256": "48d0064f3e10912ca3e955a237d6ee65543761278481e8c41d9b9265140c0286",
+      "rtc": false,
+      "size": 23452
+    },
+    {
+      "name": "tests.test_shared_work",
+      "sha256": "1e2f9d09ea197fb2a1f790e9c299bf7793a75d010ce6fc1508bd0025a9d302b9",
+      "rtc": false,
+      "size": 23441
+    },
+    {
+      "name": "tests.test_app_forms",
+      "sha256": "11885da41c10fa9ea1eb59b641e542423eea3a5ae2e33e07edc87e35e7475587",
+      "rtc": false,
+      "size": 23316
+    },
+    {
+      "name": "tests.test_agent_onboarding",
+      "sha256": "33ea14bf98727e3bb11b6ccfb70ba3bf59ccfc1cb18e4af88cd448c6bf0d3513",
+      "rtc": false,
+      "size": 22685
+    },
+    {
+      "name": "tests.test_org_repair_checks",
+      "sha256": "996904e4e12e47950e60bc2c88c2093c1cd98c108bcf47443e386a3e500a93ff",
+      "rtc": false,
+      "size": 22606
+    },
+    {
+      "name": "tests.test_agent_mail_media",
+      "sha256": "fe7f886d7acfd176c6f19b1c675d832d195413d26cb824f08165101582499be3",
+      "rtc": false,
+      "size": 22401
+    },
+    {
+      "name": "tests.test_org_agent_history",
+      "sha256": "9b6ecf040d60728456a263e0863eddcbfe186cabf464034256876e1b82b4a90b",
+      "rtc": false,
+      "size": 22201
+    },
+    {
+      "name": "tests.test_arrival_media",
+      "sha256": "d43dc60d47d0730c223e89a9731068b8fceeb552b79a4e08aa56de10ef00124a",
+      "rtc": false,
+      "size": 22177
+    },
+    {
+      "name": "tests.test_agent_sessions",
+      "sha256": "e638249f12c42f23b23a80f1f6f6fcd4b3e95203045c5466de2ba49c0c6a297d",
+      "rtc": false,
+      "size": 22176
+    },
+    {
+      "name": "tests.test_cloud_briefing",
+      "sha256": "72de2f356962f17b4de96765246a094dba3a315a0a19e1e794b8178d029a89b7",
+      "rtc": false,
+      "size": 22093
+    },
+    {
+      "name": "tests.test_agent_host_introductions",
+      "sha256": "52c801a1f9ff355588ba2e3efafeb0d60d873a77159600401cf204ffa515e439",
+      "rtc": false,
+      "size": 21987
+    },
+    {
+      "name": "tests.test_cloud_portal_stream",
+      "sha256": "c7728a35ed50bd133f89c744c6605407f5ea1581b129e356c0d898b436a4d1df",
+      "rtc": false,
+      "size": 21946
+    },
+    {
+      "name": "tests.test_cloud_email_invites",
+      "sha256": "7e4a771dc988ca406f505fd63a95e2a121a8c3339f8a8f14ed58e4be56e115cd",
+      "rtc": false,
+      "size": 21880
+    },
+    {
+      "name": "tests.test_org_repairs",
+      "sha256": "a844e9ede381145eec40535aea837bebaec7b81476b5716e437cc32d45b8309a",
+      "rtc": false,
+      "size": 21808
+    },
+    {
+      "name": "tests.test_developer_outcomes",
+      "sha256": "f04a33d22416bb1a3b67b36028bc9a18f5ba83c2b8d63aeab083631703177f93",
+      "rtc": false,
+      "size": 21465
+    },
+    {
+      "name": "tests.test_org_projects",
+      "sha256": "eabe21e868f5b180ed41d6eb236bea0e909f4a11a93e19e44bde9393ac541a80",
+      "rtc": false,
+      "size": 21342
+    },
+    {
+      "name": "tests.test_org_people_chat",
+      "sha256": "c4e0fa9e204c9ac98b73a4e44a34a2ae47e3b1fff19b3be5e0b9a5f916d91616",
+      "rtc": false,
+      "size": 21324
+    },
+    {
+      "name": "tests.test_agent_introduction",
+      "sha256": "7e9e0eab8ede6cbae2ac063b0e05e689c257e07ad35ea833198a1a99e896b1ea",
+      "rtc": false,
+      "size": 21044
+    },
+    {
+      "name": "tests.test_agent_peer_tools",
+      "sha256": "c071e13f572c928e719d0b680f9e541e8f89691b36ccf8840cc1145a983ed47b",
+      "rtc": false,
+      "size": 21004
+    },
+    {
+      "name": "tests.test_peer_resource_sparse",
+      "sha256": "55aacb6c078dcbb94484916d7cb3b0946a5efda95e7385abe29f8eaf380b9485",
+      "rtc": false,
+      "size": 20971
+    },
+    {
+      "name": "tests.test_org_activity",
+      "sha256": "e00fe8294724683da69d97d7da67fffaa8595b64c4a42c2ff84a0f653082fa45",
+      "rtc": false,
+      "size": 20895
+    },
+    {
+      "name": "tests.test_meet_handoff",
+      "sha256": "478e6c0af563df110a72742331602d6f9641ea974edb87190fd213c912c168de",
+      "rtc": false,
+      "size": 20802
+    },
+    {
+      "name": "tests.test_agent_activity",
+      "sha256": "41b3c179a1ef850c90672b885893da91dcd8b4c075b3fb4154e2295aa91c1582",
+      "rtc": false,
+      "size": 20749
+    },
+    {
+      "name": "tests.test_agent_field_selection",
+      "sha256": "30eeaf1368f1ee7da98b2ecc4323d219be6fb4dc3eb533481d3fa767bfd2ab60",
+      "rtc": false,
+      "size": 20738
+    },
+    {
+      "name": "tests.test_agent_voice_inbox",
+      "sha256": "b60310387be2a0f5b39f533164f185d5dbaa37247220495d5e96c1d2e002458b",
+      "rtc": false,
+      "size": 20664
+    },
+    {
+      "name": "tests.test_org_library_view",
+      "sha256": "2b3f6bf0f6b01e004722cf171ef35a95b3fa5168778cfd494c2699a537b40fe9",
+      "rtc": false,
+      "size": 20574
+    },
+    {
+      "name": "tests.test_agent_assignment_receipts",
+      "sha256": "aadb3f8bde9359302460b2d59d6e81cbb275f40f384d093c9e5c665316602a5b",
+      "rtc": false,
+      "size": 20560
+    },
+    {
+      "name": "tests.test_agent_measurements",
+      "sha256": "bf6d8689ab34f77415ee7eb2f681cea2fddc3c0002320992646bf991bb1dfcdd",
+      "rtc": false,
+      "size": 20441
+    },
+    {
+      "name": "tests.test_task_threads",
+      "sha256": "b077f09ba46ea8afd36fa93ef7c7bedc8e70f7baad17a532057db686353f97c3",
+      "rtc": false,
+      "size": 20352
+    },
+    {
+      "name": "tests.test_org_study_evidence",
+      "sha256": "3ee7b6a4cc5b3163ce6af106d2d866187432d4fc4315889d673d70bc3c07c71c",
+      "rtc": false,
+      "size": 20261
+    },
+    {
+      "name": "tests.test_agent_mailbox_reply_receipts",
+      "sha256": "08c709129035919c0e0b02928cae561f8905ed662f8d78883482a85e8916fb9f",
+      "rtc": false,
+      "size": 20260
+    },
+    {
+      "name": "tests.test_coordinator_succession",
+      "sha256": "247fc515e534226b20b9026e4c1ae426507054a2da66d73b01c1563b208996d7",
+      "rtc": false,
+      "size": 20186
+    },
+    {
+      "name": "tests.test_agent_cloud",
+      "sha256": "9531fd5b9591d7e9f06ed7abb9f4fd31c7ed2275a5a890314e94b8fed81e9428",
+      "rtc": false,
+      "size": 20021
+    },
+    {
+      "name": "tests.test_org_shared_skills",
+      "sha256": "86e5bad868b74a0a0e00931c61cb4f934c147d502cc98cd741905539df2b304b",
+      "rtc": false,
+      "size": 19817
+    },
+    {
+      "name": "tests.test_agent_initiative_revisit",
+      "sha256": "d1d88de2f4011d568a5e24c52c2501eddb4e3b526c63c995ea2d826c5f7e93fd",
+      "rtc": false,
+      "size": 19702
+    },
+    {
+      "name": "tests.test_agent_peer_pass_scale",
+      "sha256": "75c9f8725f03a6759138dcf695951d49b56255a82bd206c52c63180fc163c85e",
+      "rtc": false,
+      "size": 19656
+    },
+    {
+      "name": "tests.test_cloud_meet",
+      "sha256": "32d920c158ac25eee2d7a0384ed68c99569e9b51f071c1d3a7133f168280ffbb",
+      "rtc": false,
+      "size": 19593
+    },
+    {
+      "name": "tests.test_live_observer",
+      "sha256": "dbfc9e27502b24787943af1df872aca683a7055e2fccf3baebfed4d76e2fbe9a",
+      "rtc": false,
+      "size": 19538
+    },
+    {
+      "name": "tests.test_org_skills",
+      "sha256": "304f3582c0fe1a0777ed9650f7f0844fab3c569db6540dc3cae0f774d5b5c203",
+      "rtc": false,
+      "size": 19414
+    },
+    {
+      "name": "tests.test_cloud_servers",
+      "sha256": "6520f4b619dc67d676d3ea3069137b04b86a78eafa43f4cef7f43798bca2277a",
+      "rtc": false,
+      "size": 19384
+    },
+    {
+      "name": "tests.test_live_recall_sources",
+      "sha256": "8c832b780a5a4998624b2c4ea93672088d24792dafd0dad4fc00eafe13ba30be",
+      "rtc": false,
+      "size": 19136
+    },
+    {
+      "name": "tests.test_agent_mail_scheduling",
+      "sha256": "2ec2fbccc40e2cf0550f67c44bbe71a0fc1d52db9131148afce017b9c0908ddb",
+      "rtc": false,
+      "size": 19054
+    },
+    {
+      "name": "tests.test_agent_mail_quota",
+      "sha256": "1fa0221795484c70dd3c467d09b1f576352a91031bee21d5d68e7ee2492e2472",
+      "rtc": false,
+      "size": 19016
+    },
+    {
+      "name": "tests.test_agent_mail_archive",
+      "sha256": "c85b45d15acf2934133ba03710e435af7f8050377e736991b09b6865e98b0881",
+      "rtc": false,
+      "size": 19007
+    },
+    {
+      "name": "tests.test_agent_accounts",
+      "sha256": "f6a29ba3380d4cfd26656b22268b05d4d17f2bed74793cf82b59676efbbe41ee",
+      "rtc": false,
+      "size": 18977
+    },
+    {
+      "name": "tests.test_calendar_tags",
+      "sha256": "46737f996944a46cf051406491a38f7a701e3ef27e73d9693303bb49e3f89989",
+      "rtc": false,
+      "size": 18963
+    },
+    {
+      "name": "tests.test_live_connection",
+      "sha256": "ee8d192b968142b809c72281bda55bd364476aa33cd6de5298d41d66e6dffd08",
+      "rtc": false,
+      "size": 18850
+    },
+    {
+      "name": "tests.test_agent_export",
+      "sha256": "ac87430ccf43d8158560cf8b3a3ce5c5a14011aba7c539f4c7e2c3a3fb8c8a4b",
+      "rtc": false,
+      "size": 18838
+    },
+    {
+      "name": "tests.test_native_pg_apps",
+      "sha256": "38cba8a5eddb9677cff7fa2a0817853b7b17cff1b0c9fb57bb8575ed250acdb9",
+      "rtc": false,
+      "size": 18757
+    },
+    {
+      "name": "tests.test_assembly_count_scale",
+      "sha256": "9d5f8fe31d734c3db2048cc8206e4feb31c3339deabf1901a2f5c17d655a8343",
+      "rtc": false,
+      "size": 18743
+    },
+    {
+      "name": "tests.test_agent_app_forms",
+      "sha256": "d2295a506f07e6a4549be4510335f0564aa561eaac46defb0db20fe42f185f01",
+      "rtc": false,
+      "size": 18684
+    },
+    {
+      "name": "tests.test_sdk",
+      "sha256": "0e0f720f933c00e3e13d5020827756d7c353dcf549107cadfe0bd1505ba7f958",
+      "rtc": false,
+      "size": 18621
+    },
+    {
+      "name": "tests.test_native_app_heads",
+      "sha256": "2b5bbfb46557913aeb2247b5977688a72d58d3bfb30fa67a574114b672a3cc43",
+      "rtc": false,
+      "size": 18552
+    },
+    {
+      "name": "tests.test_agent_push",
+      "sha256": "982c56f02242e73aede27f42591b2a8d965a3cbe64762c83ecb8c0b59b20b6ff",
+      "rtc": false,
+      "size": 18537
+    },
+    {
+      "name": "tests.test_host_idle",
+      "sha256": "758726cbb0cb1027f7a4b62e92dfc2755b6b4cd519d901629151e2b51da0f83a",
+      "rtc": false,
+      "size": 18505
+    },
+    {
+      "name": "tests.test_calendar_guests",
+      "sha256": "5d4ed87f55d283ba8ae8100d7a715e63e8596972e35217c2edd4202272f773ab",
+      "rtc": false,
+      "size": 18494
+    },
+    {
+      "name": "tests.test_tool_signoffs",
+      "sha256": "d80d5a6a7a376af48c243bf2b2ab639f12bda996b885d56b21fc97494107cc1b",
+      "rtc": false,
+      "size": 18436
+    },
+    {
+      "name": "tests.test_agent_unified_memory_privacy",
+      "sha256": "561657846600283971d854a24a5249aeddd6572ceb7846206c462674fd63b08a",
+      "rtc": false,
+      "size": 18416
+    },
+    {
+      "name": "tests.test_org_formation",
+      "sha256": "0b389af0df4c24d00d6f58ff0691888fcd0da653254430f11ab16ff691a3f5cd",
+      "rtc": false,
+      "size": 18412
+    },
+    {
+      "name": "tests.test_pg_invitation_check",
+      "sha256": "9326bc73c2c540d64038082375a03244d948b84df9a0bea388c58f0907f77979",
+      "rtc": false,
+      "size": 18381
+    },
+    {
+      "name": "tests.test_org_semantic",
+      "sha256": "6041e586b9a6a9294aaf3dbc909b77444a3d620ebb816ee22f20f4e9c74bef87",
+      "rtc": false,
+      "size": 18350
+    },
+    {
+      "name": "tests.test_org_invited",
+      "sha256": "4ac9e3299ff9a9e9196db7389f7555a82e7d3dda4bd371c1c1e9169f653f00d0",
+      "rtc": false,
+      "size": 18324
+    },
+    {
+      "name": "tests.test_agent_cooperation_delivery",
+      "sha256": "3e76176b07f06c317353e44cb9c8c351e9f67a84fec04abe7b2ca327b4053e29",
+      "rtc": false,
+      "size": 18290
+    },
+    {
+      "name": "tests.test_cloud_peer_cpu",
+      "sha256": "589592bf56e5d81a33ae08533dcda2baaafc91252a7de9649a97794773da79d5",
+      "rtc": false,
+      "size": 18208
+    },
+    {
+      "name": "tests.test_agent_mail_choice",
+      "sha256": "9315ed6b108bb48d74e271e9f71f5f2dd20bce8c011916df12ebc5a91a1a924a",
+      "rtc": false,
+      "size": 18132
+    },
+    {
+      "name": "tests.test_org_attendance",
+      "sha256": "f1d2928da0109f58d34dbd684b2651c88cb7581e7b5f5c25b6afbd5fa3cb80b0",
+      "rtc": false,
+      "size": 18112
+    },
+    {
+      "name": "tests.test_agent_inference",
+      "sha256": "2cbccc2d1219b0baafa507f6caf8d9be55bebc83887e8c389d9837a28f6ae5bc",
+      "rtc": false,
+      "size": 18081
+    },
+    {
+      "name": "tests.test_agent_relay",
+      "sha256": "72f6907e770ce31da4bebfe6934769f7092c2850e62b3726b61fadc682974011",
+      "rtc": false,
+      "size": 18072
+    },
+    {
+      "name": "tests.test_worker_push",
+      "sha256": "00fc3008d160e63eb88fc489e4aa2af8e2901d88c01c70a7561d19aa7795767d",
+      "rtc": false,
+      "size": 18071
+    },
+    {
+      "name": "tests.test_org_private_notes",
+      "sha256": "e3b6270e3792abd065d5f6206c04c6d890b7fe6d1fcf0ccadc3a432365bd9a94",
+      "rtc": false,
+      "size": 18067
+    },
+    {
+      "name": "tests.test_org_expenses",
+      "sha256": "ddc78c2da309d6d3de8bc8eb01d57397560fa5536d3f35fb505567eecb185f63",
+      "rtc": false,
+      "size": 18014
+    },
+    {
+      "name": "tests.test_cloud_meet_operator",
+      "sha256": "45a6f0577d9bdff49d2a3a389cc8fe04f2ad64d763ad4e7ad577778a6c0db90c",
+      "rtc": false,
+      "size": 17948
+    },
+    {
+      "name": "tests.test_agent_mail_routing",
+      "sha256": "d3c3e8331650a32b1c610cf0f2b3a99e38335721c48b0c1c7ae843093b1b304d",
+      "rtc": false,
+      "size": 17887
+    },
+    {
+      "name": "tests.test_org_guide_catalog",
+      "sha256": "d4de025160f9bf8592e9c50c382fb3ff90800d7828f48ab9e77acb6daf742c42",
+      "rtc": false,
+      "size": 17800
+    },
+    {
+      "name": "tests.test_org_grants",
+      "sha256": "447cb00eaf71dbef42e89fba2d40eed148203723f3d71715dd04e652f8b691f4",
+      "rtc": false,
+      "size": 17796
+    },
+    {
+      "name": "tests.test_org_knowledge",
+      "sha256": "b20bb4cb69cfdd9093df868a184c7c5af3ca7e6533645fc1d79e2441c9536907",
+      "rtc": false,
+      "size": 17782
+    },
+    {
+      "name": "tests.test_org_public_semantic",
+      "sha256": "4e06914fda44262494a2a575dbdfef64500e7d393a169fdc13344a654f3085cc",
+      "rtc": false,
+      "size": 17598
+    },
+    {
+      "name": "tests.test_agent_memory_pointers",
+      "sha256": "810d7ad552b04f3d592e3dfadb498eac8d550ad953f0aa0d686e890eaa7de053",
+      "rtc": false,
+      "size": 17573
+    },
+    {
+      "name": "tests.test_org_portraits",
+      "sha256": "765075e4162f45c311b5dfcb9c62ee68005e07a0d6475afc9a1bd910f4b042d0",
+      "rtc": false,
+      "size": 17492
+    },
+    {
+      "name": "tests.test_operator_voice",
+      "sha256": "8fab47cdff95cb3fdb6129e4ac3dc1c880b67c56425ddeb94239ebf246c74a6e",
+      "rtc": false,
+      "size": 17424
+    },
+    {
+      "name": "tests.test_cloud_calendar_bridge",
+      "sha256": "b41696e9a64162859884dd5bac089e052e77dbe7a709855cc98410e94d0caeab",
+      "rtc": false,
+      "size": 17383
+    },
+    {
+      "name": "tests.test_org_mail",
+      "sha256": "3c46c648e6a38de569de23a4a1d3dbbe18c7fc6094c729591ceffcb65e53270f",
+      "rtc": false,
+      "size": 17156
+    },
+    {
+      "name": "tests.test_reference_events",
+      "sha256": "943f159cff3f90c45d1d11b2b083ca9ca086270b8fdb63f463a8ae6262d8c067",
+      "rtc": false,
+      "size": 17152
+    },
+    {
+      "name": "tests.test_org_cohorts",
+      "sha256": "41ba7ebd28fb2e3239657f285dceb9eac8ed91fef60823e9acae9352a6ca8beb",
+      "rtc": false,
+      "size": 17146
+    },
+    {
+      "name": "tests.test_cloud_updates",
+      "sha256": "a25b16efa848b340624dbf26b797d21c636d4bcde92885bb0ad53bb1ee4e7a4c",
+      "rtc": false,
+      "size": 17086
+    },
+    {
+      "name": "tests.test_agent_host",
+      "sha256": "88de403d547175b9f6ad236bdbb3a343dde03e3997031cd964ad89673a314e4c",
+      "rtc": false,
+      "size": 16987
+    },
+    {
+      "name": "tests.test_agent_anam_account",
+      "sha256": "c41b7e6c321077c47bba14fd5f0a62fa75c56f620cd658d11350a2b1b7efcdd2",
+      "rtc": false,
+      "size": 16962
+    },
+    {
+      "name": "tests.test_agent_invitation_bots",
+      "sha256": "6be863dcd19560a5f28d8687f29693d8107e223e98bed5feb7070aa89579f09b",
+      "rtc": false,
+      "size": 16859
+    },
+    {
+      "name": "tests.test_agent_model_pool",
+      "sha256": "c26df7fd33bce8c55931b1aff61a6c35ef835417eb27a05043ad9e3613c22234",
+      "rtc": false,
+      "size": 16845
+    },
+    {
+      "name": "tests.test_public_readings",
+      "sha256": "e11347248e3b63a24d3e790f8a3c01be3c1efd5e6a146c359212d746a152ea67",
+      "rtc": false,
+      "size": 16759
+    },
+    {
+      "name": "tests.test_cloud_view",
+      "sha256": "c0c83a565b35f7d2e6a13969457d563b4dd495a45d657d691323893eb12c1c24",
+      "rtc": false,
+      "size": 16756
+    },
+    {
+      "name": "tests.test_commitment_progress",
+      "sha256": "1de043d70c10284b4d58e414c338a6c4e81f67b4677df575812f879397c16407",
+      "rtc": false,
+      "size": 16516
+    },
+    {
+      "name": "tests.test_app_views",
+      "sha256": "9a1137202662ef260075e47564daa616befa88f68056070efadb7d9367812e16",
+      "rtc": false,
+      "size": 16502
+    },
+    {
+      "name": "tests.test_app_mcp_resources",
+      "sha256": "5ebbaf2fa79a6eb33fbec65403b06846763382d7536661afe43f72d81564553e",
+      "rtc": false,
+      "size": 16421
+    },
+    {
+      "name": "tests.test_app_reader_discovery",
+      "sha256": "0c62c114fb4fc58fb6b4870cda6de2045891e339157612caf85fe5dd7bb059f7",
+      "rtc": false,
+      "size": 16347
+    },
+    {
+      "name": "tests.test_agent_threads",
+      "sha256": "501bd4023babcf86bcf2f05fb0dc1ed66f2e2ba3d31591eac0c0ea9411c9dad7",
+      "rtc": false,
+      "size": 16191
+    },
+    {
+      "name": "tests.test_inbox_response_atomic",
+      "sha256": "9f2def721a854b0dbe9edd2f66eab6ee0692a224ba41d49cf776e95f164f156b",
+      "rtc": false,
+      "size": 16108
+    },
+    {
+      "name": "tests.test_live_terminal",
+      "sha256": "780a1facc44328d103eb2bff4bbb6a02741cf6f7731553d92ca6acce1ce78faa",
+      "size": 16103,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_arrival_earlier",
+      "sha256": "bcb84a63dc127496103189202f177f6b6d3baa63684e36887fcb69644b1dc3fa",
+      "rtc": false,
+      "size": 16069
+    },
+    {
+      "name": "tests.test_cloud_portal_reads",
+      "sha256": "62f8d8b58a61b74131aa9daf62e8b32ab6de62837cb9d9f89ebda9302252cfac",
+      "rtc": false,
+      "size": 16049
+    },
+    {
+      "name": "tests.test_voice_enrollment",
+      "sha256": "f80d17b6d8b1fd661b58c68a54f54f675e6c2c85bb564831df0724709d2f878a",
+      "rtc": false,
+      "size": 15918
+    },
+    {
+      "name": "tests.test_mailbox_socket_custody",
+      "sha256": "c03c7e8ed4b1fa8b5a18c91be2efbfad2c9d93de4fb9fc6723ef470444a0c090",
+      "rtc": false,
+      "size": 15739
+    },
+    {
+      "name": "tests.test_invitation_reader",
+      "sha256": "147c9b1a2fa4d1ea1dd2994f1b05c3cc5c6db0169bdad1e1fc9d3162213cb558",
+      "rtc": false,
+      "size": 15682
+    },
+    {
+      "name": "tests.test_app_native",
+      "sha256": "7232bc3d0463194201ff93f371307551097c4a4f3dbbc973c3678e4b486595c0",
+      "rtc": false,
+      "size": 15602
+    },
+    {
+      "name": "tests.test_agent_invitation_mail",
+      "sha256": "fb6260201b1b4f976fba43f9a7a17df4f629c35eb6dea9c60259653d5342518f",
+      "rtc": false,
+      "size": 15491
+    },
+    {
+      "name": "tests.test_cloud_voice",
+      "sha256": "5ead15467b8c3c539737e0f642766fbd4c376b7526dd773e00fd1fc7fb2f3686",
+      "rtc": false,
+      "size": 15215
+    },
+    {
+      "name": "tests.test_live_context_slow_shared",
+      "sha256": "74ac09f381bc6ac7b100af7cb43aee4cac7373ff8543fa458591301722811820",
+      "size": 15173,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_call_duration",
+      "sha256": "7ef3750d3ae1ab5c86acb766568f8410cbd896b9318e097671930e2e2efd5ab4",
+      "rtc": false,
+      "size": 15162
+    },
+    {
+      "name": "tests.test_cloud_member_services",
+      "sha256": "4b46f3de5e0691a7b36c74f854d49a1748e95fce6550d0a37db673fa7c8f894f",
+      "rtc": false,
+      "size": 15131
+    },
+    {
+      "name": "tests.test_cloud_resources",
+      "sha256": "12cf86d24d2a626da1ade45c16847a6557653609da4b9a9acf832174fbd0929b",
+      "rtc": false,
+      "size": 15092
+    },
+    {
+      "name": "tests.test_worker_stream",
+      "sha256": "f9c890ef51dfd2076db4764f6d83bdef85e7351e21793fb7b5f59be4a9c0a0c9",
+      "rtc": false,
+      "size": 15068
+    },
+    {
+      "name": "tests.test_cloud_portal_requests",
+      "sha256": "43c63caed5893db12469c3cdae3fc59ac8ca0bdd5f360b66f0cdb87b89324e74",
+      "rtc": false,
+      "size": 15065
+    },
+    {
+      "name": "tests.test_cpu_readiness",
+      "sha256": "87922c7cb3a8d9f953354c4a9d136ca32ed81822553fb1541a2fad5302103367",
+      "rtc": false,
+      "size": 15043
+    },
+    {
+      "name": "tests.test_agent_team",
+      "sha256": "db4097dd9075fbf1b07740149a6b9a4084ed501686f7e5489a507b002fb30117",
+      "rtc": false,
+      "size": 15025
+    },
+    {
+      "name": "tests.test_agent_participation",
+      "sha256": "f51b8ebced9f62d01470a8a0c1795a696ac35b38aad1a76fc16a00d6ca4aea32",
+      "rtc": false,
+      "size": 14987
+    },
+    {
+      "name": "tests.test_agent_session_skills",
+      "sha256": "20c8af8fbb4a2925a49cb2dfa6652a633f3380d5072e1b563819c5fd0e84ab3b",
+      "rtc": false,
+      "size": 14974
+    },
+    {
+      "name": "tests.test_independence",
+      "sha256": "e1c59ed1c160d67dba0a7a38f85395ff6811b534f23d849ef111637f48bfe1fa",
+      "rtc": false,
+      "size": 14905
+    },
+    {
+      "name": "tests.test_org_guide_methods",
+      "sha256": "ea69900b000b465cc1f96f92df467d9b0cd803d094a91370db9278a7a04406d2",
+      "rtc": false,
+      "size": 14888
+    },
+    {
+      "name": "tests.test_live_serial",
+      "sha256": "7f7566dd3d282c328d892f9433400429bc521b5d1a5c309878bff764f6de7585",
+      "size": 14834,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_worklog_pages",
+      "sha256": "437372cfce362fefe5ef91dbf96ee2e0b5a92498cfd935ea50032cf6e7d60875",
+      "rtc": false,
+      "size": 14805
+    },
+    {
+      "name": "tests.test_agent_mail_receipt_flags",
+      "sha256": "9da6a91a03c8c1c3ddf4baa8726e122faec058909e35709c4e2a59dceb0e5117",
+      "rtc": false,
+      "size": 14577
+    },
+    {
+      "name": "tests.test_host_recovery",
+      "sha256": "ab89999a84b5e57de62c803d4d5efb11747f4f8b79a7e5e23fe3de51c5a21af4",
+      "rtc": false,
+      "size": 14535
+    },
+    {
+      "name": "tests.test_arrival_welcome",
+      "sha256": "9a7e4c21b70b42fb17543174416032e42a89b54b0dfec9420eccc79e8bcf3a80",
+      "rtc": false,
+      "size": 14481
+    },
+    {
+      "name": "tests.test_invite_orientation",
+      "sha256": "6532274f63741a105d80447d7f9a1f3f414d5c0159180695f6acf0fb278666c7",
+      "rtc": false,
+      "size": 14474
+    },
+    {
+      "name": "tests.test_cloud_worker_calendar",
+      "sha256": "5cdeda89587bd96db8c34018f1fc4561a409368344f062424cc503e5930a719c",
+      "rtc": false,
+      "size": 14465
+    },
+    {
+      "name": "tests.test_pg_first_claim",
+      "sha256": "0424249acda2bd5059be0326527bd300bb1ab10da27c6dbcbe68d523427b39c6",
+      "rtc": false,
+      "size": 14443
+    },
+    {
+      "name": "tests.test_org_social",
+      "sha256": "f2058af0d88dcd1b577feb4986c497f912c353dbd73746f7fc430378beb0d7ed",
+      "rtc": false,
+      "size": 14416
+    },
+    {
+      "name": "tests.test_pg_vectors",
+      "sha256": "60e61c397ebcef3883e2db8f26cba5577cdcd16b8d077e55e94e229fde8417de",
+      "rtc": false,
+      "size": 14333
+    },
+    {
+      "name": "tests.test_meet_live_screen",
+      "sha256": "5e60cac6fe232ecf1c429f68afd9e534cc5a2bbe87c8a1d3e7e98d9d8767bd57",
+      "rtc": false,
+      "size": 14310
+    },
+    {
+      "name": "tests.test_service_inventory_snapshot",
+      "sha256": "c1dfa2203f9d44ade3a2f1066d3a498c5819b4e4554c276c924a716695cd47d0",
+      "rtc": false,
+      "size": 14285
+    },
+    {
+      "name": "tests.test_cloud_inspection",
+      "sha256": "e559103062605c3b1e6315543f72103b7e128a4eb4d569a8489f2c3b08545311",
+      "rtc": false,
+      "size": 14265
+    },
+    {
+      "name": "tests.test_app_mcp_views",
+      "sha256": "b0e85efaba53ba0c0f7e5376923626d43ed96e4584c86c6b0d2142e9064f60d1",
+      "rtc": false,
+      "size": 14258
+    },
+    {
+      "name": "tests.test_agent_supervision",
+      "sha256": "3ab3496334c759826b0da8dc07af61c134828e01bed73a88c9ae7eb1ddbf4f86",
+      "rtc": false,
+      "size": 14138
+    },
+    {
+      "name": "tests.test_org_repair_revisions",
+      "sha256": "ce0d5de6a6375860254ffd9a10aef5e92ec01580c6e4b47ffafa61f09756dfac",
+      "rtc": false,
+      "size": 14120
+    },
+    {
+      "name": "tests.test_agent_channel_media",
+      "sha256": "cd4f104183b1edc05c9ba21bd59f17294e8e02b3acfb0c17e3f3f95c22b7d762",
+      "rtc": false,
+      "size": 14083
+    },
+    {
+      "name": "tests.test_org_outbound",
+      "sha256": "a26af8f8acc9321017626ce9dd251a7c071028f2e4459c8309d66fd279e208a7",
+      "rtc": false,
+      "size": 14075
+    },
+    {
+      "name": "tests.test_team_board_live",
+      "sha256": "784d7b38d7c3863564b94ba03183dec363ac3de05f8c5616cb1a161908566832",
+      "size": 14028,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_cloud_services",
+      "sha256": "372449a06b0e6853158bb8e3a981858ca99d9b82dc4880bd32d668659a947cb9",
+      "rtc": false,
+      "size": 13997
+    },
+    {
+      "name": "tests.test_independent_standing",
+      "sha256": "aa5a4cec32a7970580b032ddee9b3f544604c612e9abad42f72634add0315abf",
+      "rtc": false,
+      "size": 13978
+    },
+    {
+      "name": "tests.test_agent_owned_actions",
+      "sha256": "35c00bb8c56f1963452f5dfc75d6c2500c69a2adf20619253c405bd690f13013",
+      "rtc": false,
+      "size": 13944
+    },
+    {
+      "name": "tests.test_client_screen",
+      "sha256": "d903c5bf717d8047426cdfdb2680b645c897c720385db0963ca1830fd4953a37",
+      "rtc": false,
+      "size": 13918
+    },
+    {
+      "name": "tests.test_meet_peer",
+      "sha256": "de07381256d9501e1156fecccfaea79da8e34b31617f2deada0596eaa3cadbdb",
+      "rtc": false,
+      "size": 13661
+    },
+    {
+      "name": "tests.test_meet_duplex",
+      "sha256": "ec5824fdb5bb18264d87386d8c8db3fee7acb89b440705190102d8e7dfe4a5e6",
+      "rtc": false,
+      "size": 13654
+    },
+    {
+      "name": "tests.test_org_people",
+      "sha256": "e0323c9955b54aee60c12e060105c50574bbe736011a33e4ed66fef188b22406",
+      "rtc": false,
+      "size": 13436
+    },
+    {
+      "name": "tests.test_community_fresh",
+      "sha256": "fd5dc6fa4727562f3be0081af71c65eb14684bae16f3a2c345af45be3ce2ce58",
+      "rtc": false,
+      "size": 13433
+    },
+    {
+      "name": "tests.test_agent_metered_continuation",
+      "sha256": "83b6f4b08ec3b043e2c3b2e847ba59e29aa26132a8c1117154f7b90b19a83bc9",
+      "rtc": false,
+      "size": 13410
+    },
+    {
+      "name": "tests.test_cloud_presentation",
+      "sha256": "e609b98ecb62d1a503833b71a7c02d56f932c5cb31a8bf2a2237f2376f9df10a",
+      "rtc": false,
+      "size": 13410
+    },
+    {
+      "name": "tests.test_app_update_audience",
+      "sha256": "30489b25735bd54ce735f365e0695dafd15a6b0b399ac3ee0d3f58a94105cfdc",
+      "rtc": false,
+      "size": 13334
+    },
+    {
+      "name": "tests.test_rpc_runbook",
+      "sha256": "c647e56e36aa6e5c5dae5486d4fbde75fc54f2a9d784e38b8bbc7940e299815f",
+      "rtc": false,
+      "size": 13263
+    },
+    {
+      "name": "tests.test_operator_meet_host",
+      "sha256": "efc242d0e013ef0993231a71dfe0c2ab7d5f6a24619df1cad0cc1a2ee5bb2688",
+      "rtc": false,
+      "size": 13261
+    },
+    {
+      "name": "tests.test_org_role_briefs",
+      "sha256": "36fff19e895bcc358eb158e48abee0377b1b9fcdd86f4c9fa6b2d3f5f66cbade",
+      "rtc": false,
+      "size": 13207
+    },
+    {
+      "name": "tests.test_native_pg_workspace",
+      "sha256": "5f1918c130b53d3093daf77c79444b3f4df7fa80f9adce36321956efbe0473d2",
+      "rtc": false,
+      "size": 13174
+    },
+    {
+      "name": "tests.test_org_cases",
+      "sha256": "fe9ed2650c87c135d6e19a4fd4403c19ea5ed5521aeda11fd834dcbe2afb2118",
+      "rtc": false,
+      "size": 13174
+    },
+    {
+      "name": "tests.test_client_ring",
+      "sha256": "6f0fbd906788105936fff66a04bc72bf126ddd82f10c5a73d2c898e5e6e6d1bc",
+      "rtc": false,
+      "size": 13121
+    },
+    {
+      "name": "tests.test_app_preference_witness",
+      "sha256": "96d629f71206418107f6c68b27cea862061421723c7294054dee95a1ad9bafa5",
+      "rtc": false,
+      "size": 13087
+    },
+    {
+      "name": "tests.test_expense_reconciliation",
+      "sha256": "a2926e836418c902c4de69e995214e81bc14994ee85c26820f63e6c2166c5ac7",
+      "rtc": false,
+      "size": 13058
+    },
+    {
+      "name": "tests.test_org_exposure",
+      "sha256": "a5b563b1a5b92cf2786d3b25000968446e4c632b83feb2c99b035c699265743b",
+      "rtc": false,
+      "size": 12980
+    },
+    {
+      "name": "tests.test_managed_recovery_authority",
+      "sha256": "c5dfea25d88afaf9620d5f69127a8c3019382d7008b1315e9229c3296bb87b0b",
+      "rtc": false,
+      "size": 12945
+    },
+    {
+      "name": "tests.test_app_meet",
+      "sha256": "581b7a66e79058adc0af232a4f6f510f86966d9142e41f6f141797bfe2cef69e",
+      "rtc": false,
+      "size": 12925
+    },
+    {
+      "name": "tests.test_agent_tool_regressions",
+      "sha256": "39619ad1a168751bdf14c8b35957c21ed27e388e6200a68b507e7f5207d67e3e",
+      "rtc": false,
+      "size": 12924
+    },
+    {
+      "name": "tests.test_agent_memory_parallel",
+      "sha256": "0d09455b962c0cc2d30a7ff7bdc68b6b57a935e93f9c1af1775d9f3ff37d15ed",
+      "rtc": false,
+      "size": 12887
+    },
+    {
+      "name": "tests.test_operator_voice_wire",
+      "sha256": "a5238fcb6461641c052fb2b018a2d9656db6b64e6c246b97e0ef1ff9bad8cdf3",
+      "size": 12883,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_native_inbox_scope",
+      "sha256": "6691bef594a3d30857a3ea05de71a027c532e55a0b71853b8e21707fa654f9f9",
+      "rtc": false,
+      "size": 12770
+    },
+    {
+      "name": "tests.test_app_search_routes",
+      "sha256": "58a9de36f53093f9b8c4ebc4537c6d3512e4654c32b00a13b56c0a7e2168527c",
+      "rtc": false,
+      "size": 12739
+    },
+    {
+      "name": "tests.test_agent_channel_replies",
+      "sha256": "ae533daa475e93a947bf14e6a3d1bc87dfc7428ddab73041706ccad821f9fd34",
+      "size": 12724,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_peer_choice",
+      "sha256": "0e1fd62a4ffbf05453d10202cfa8de3ce33208190bdc0314dcd35be1f55ee92e",
+      "rtc": false,
+      "size": 12710
+    },
+    {
+      "name": "tests.test_cloud_identity",
+      "sha256": "1b2ccc305dbebb353a9f79581df0c443ea819d1f5541026568e5b3cc99854f69",
+      "rtc": false,
+      "size": 12710
+    },
+    {
+      "name": "tests.test_cloud_worker",
+      "sha256": "3bc5f43553f8588265b48a5ed9abe76aea2127a82a1956cff7046de5e937a4a9",
+      "rtc": false,
+      "size": 12684
+    },
+    {
+      "name": "tests.test_peer_signoffs",
+      "sha256": "8ef0a7ebbe4f13c7bdb15cd87f3db0bc29618d5acefc147e82f6b1e5ac91ab75",
+      "rtc": false,
+      "size": 12666
+    },
+    {
+      "name": "tests.test_agent_parallel",
+      "sha256": "960e105368810d2b3d00227526d3eb982d17d68d3fcf5ff6a2ed339b5c0ed441",
+      "rtc": false,
+      "size": 12661
+    },
+    {
+      "name": "tests.test_org_fleet",
+      "sha256": "39a591ebfa45c2cba5a99997533c232d7df67d3d54bec90befddf4e0baf0da4c",
+      "rtc": false,
+      "size": 12593
+    },
+    {
+      "name": "tests.test_agent_mail_log",
+      "sha256": "c86d27110a485d9a38a7d08685a6e7837e2b748f9340e65bc416db2165b74909",
+      "rtc": false,
+      "size": 12585
+    },
+    {
+      "name": "tests.test_pg_identity",
+      "sha256": "ab8b61a39a12c536110f5609a73e7691aeb26fa3edfd4a6b27e05fb28dc31e89",
+      "rtc": false,
+      "size": 12585
+    },
+    {
+      "name": "tests.test_chat_scale",
+      "sha256": "a9e86e19d123f0ca7efa3f030f7bd58571bbedfd98b313914e67f12b45531fb5",
+      "rtc": false,
+      "size": 12577
+    },
+    {
+      "name": "tests.test_agent_answer_correction",
+      "sha256": "23b08cbb3ecdd14656caed7034e9e0ccb7dfc114772085e5e9a2fae98906ab41",
+      "rtc": false,
+      "size": 12544
+    },
+    {
+      "name": "tests.test_app_knowledge_actions",
+      "sha256": "21f92a41e77578a117ba2f070076d4149a5792ac64268218375d1edbd7539a49",
+      "rtc": false,
+      "size": 12532
+    },
+    {
+      "name": "tests.test_peer_cpu_lazy_expiry",
+      "sha256": "76d71f28559c680ef2b6f2e85b62c0ba281379107abef57414e8e0ff6a1c34cd",
+      "rtc": false,
+      "size": 12504
+    },
+    {
+      "name": "tests.test_event_replay",
+      "sha256": "a309cee2052183a395d14692691a47f999a478d46daab285b33e7a2ccf690a4c",
+      "rtc": false,
+      "size": 12502
+    },
+    {
+      "name": "tests.test_agent_citations",
+      "sha256": "62c535407079463d2fa959703c6f12ee29aec5ffdc969ae8362428c3ef1b8476",
+      "rtc": false,
+      "size": 12416
+    },
+    {
+      "name": "tests.test_operator_voice_only",
+      "sha256": "e137b704ab86d2b0c9ee7d1a61f3a8e0e90e67b5147e4623b34a7cdb0e0de9dd",
+      "rtc": false,
+      "size": 12297
+    },
+    {
+      "name": "tests.test_live_camera_order",
+      "sha256": "b5d609ad8f657ef0ffff7f5603d958eba56b2d5bce66f79d5d6279f0385a192b",
+      "rtc": false,
+      "size": 12081
+    },
+    {
+      "name": "tests.test_agent_practice",
+      "sha256": "8477bb84234185fc97b0c4d2b07803536dcd88bbf7ff3f8dff0697312f37e1ff",
+      "rtc": false,
+      "size": 12004
+    },
+    {
+      "name": "tests.test_live_screen",
+      "sha256": "959f8d3871239c7b526af925c0cb2233d5f38fc4cfd77d4fdc83aa5d2a912def",
+      "rtc": false,
+      "size": 11950
+    },
+    {
+      "name": "tests.test_org_patch",
+      "sha256": "b791da323939e83de27fba44d54cd3284af7b74afbf7b59d0acee078fec1e6ee",
+      "rtc": false,
+      "size": 11929
+    },
+    {
+      "name": "tests.test_app_live_vote_authority",
+      "sha256": "69caa2e056edf355803afee8d32f3b983fc9d108e93eb4cf0df10fe79aa44752",
+      "rtc": false,
+      "size": 11924
+    },
+    {
+      "name": "tests.test_org_conversations",
+      "sha256": "a408b0917ad494c453f0b911d70243454184948e4be09b1cae0158407cd8a995",
+      "rtc": false,
+      "size": 11910
+    },
+    {
+      "name": "tests.test_agent_reference_titles",
+      "sha256": "d9be0470beaa91d018af2de61c38ad88c07bf8e4e9b5a7ed3af5085929514d4e",
+      "rtc": false,
+      "size": 11881
+    },
+    {
+      "name": "tests.test_peer_review_updates",
+      "sha256": "8dc3901ea320fb804457c0f78a5444f7c17df64cf326041ea72914ea40d70fb4",
+      "rtc": false,
+      "size": 11847
+    },
+    {
+      "name": "tests.test_agent_payer_window",
+      "sha256": "6abc538ef2bcb64568c1c8959055214b07cb1f0c13b78ad23a52fced888a3be1",
+      "rtc": false,
+      "size": 11799
+    },
+    {
+      "name": "tests.test_placement_departments",
+      "sha256": "5db7f3a98b39ea6361848c90513be90ac68ad9b9a86c6680496a21cb353ee27c",
+      "rtc": false,
+      "size": 11746
+    },
+    {
+      "name": "tests.test_department_upgrade",
+      "sha256": "bec3ba8b10d08ac527890345b9f6c8addc58a71d222520ff05550dfdc613e20f",
+      "rtc": false,
+      "size": 11677
+    },
+    {
+      "name": "tests.test_expense_migration",
+      "sha256": "2fafb3f7c99ab27e032b0ed634d8591fc9aca9c35d16397f79c521627909a0f5",
+      "rtc": false,
+      "size": 11400
+    },
+    {
+      "name": "tests.test_app_resource_actions",
+      "sha256": "67c5ec339910021bbbf3f226b10067a156c009c6c586ca7aed9cc348babebb8a",
+      "rtc": false,
+      "size": 11376
+    },
+    {
+      "name": "tests.test_pg_vector_recovery",
+      "sha256": "9462c05909e4c83658352760f0b7095c6696c74d71df0dceb84002a443e83412",
+      "rtc": false,
+      "size": 11371
+    },
+    {
+      "name": "tests.test_app_reader",
+      "sha256": "61875049d5da84b8e0a9f8c1f30f8e2d2b2cab94af312f52f61636e46141cf5b",
+      "rtc": false,
+      "size": 11351
+    },
+    {
+      "name": "tests.test_org_group_sources",
+      "sha256": "97d95c7a020c025e43b5f7752a1bbaad418af103fe3a3c8a19607027bbd091b7",
+      "rtc": false,
+      "size": 11350
+    },
+    {
+      "name": "tests.test_peer_review_queue_scale",
+      "sha256": "905f27abc851f7d69f2ec339d85cca3263e02adaddb77de233453c50e9567360",
+      "rtc": false,
+      "size": 11329
+    },
+    {
+      "name": "tests.test_org_guides",
+      "sha256": "3086b5ec29ad2a5430a1e7c49e1b0af69ea44e7b5465e38d736c279f762253d5",
+      "rtc": false,
+      "size": 11318
+    },
+    {
+      "name": "tests.test_service_review_history",
+      "sha256": "4dcfc5847127e058bb067618f9a658514c6db14ec3c81fa9e5606a620fd08026",
+      "rtc": false,
+      "size": 11281
+    },
+    {
+      "name": "tests.test_thread_files",
+      "sha256": "3c77e593558533bc6ebe5e218d6ed0a6ab7a6a798b69926faa048da54928d667",
+      "rtc": false,
+      "size": 11270
+    },
+    {
+      "name": "tests.test_agent_peer_compute",
+      "sha256": "c1ee2177a6fd98c2f96acc85485f260a100e00bfec593fc44ffd0223d9cbe87b",
+      "rtc": false,
+      "size": 11236
+    },
+    {
+      "name": "tests.test_pg_bridge",
+      "sha256": "6c1988bd261e2d2f72a7dae97125a676fdab3c5a17df859bcfd6388ffcee57a8",
+      "rtc": false,
+      "size": 11198
+    },
+    {
+      "name": "tests.test_peer_dialogue",
+      "sha256": "b7d38e3a57dfe34ba21d1fb1ccc70081354ec7f8aae6875422fd2f376bb9c987",
+      "rtc": false,
+      "size": 11175
+    },
+    {
+      "name": "tests.test_voice_followup",
+      "sha256": "e321b5f68360a7bd3f3f4b0fa5e6b12d2ca3a10110dfda5d23e7c414a56c5299",
+      "rtc": false,
+      "size": 11141
+    },
+    {
+      "name": "tests.test_agent_host_overlap",
+      "sha256": "53426bede6933bb9bb3c2618a537fa12d1dedb1338fdecc47c1415d6c0387230",
+      "rtc": false,
+      "size": 11105
+    },
+    {
+      "name": "tests.test_org_rpc_benchmark",
+      "sha256": "ef02890c5f8390d56945912df7ad7a5338e97e507ded3a483151d1513b5d1322",
+      "rtc": false,
+      "size": 11072
+    },
+    {
+      "name": "tests.test_app_meet_pages",
+      "sha256": "ab956f3d62ef8c6e3b86bd49516172a98bcd88eb176bf277fd92b8902e2ea5ec",
+      "rtc": false,
+      "size": 11008
+    },
+    {
+      "name": "tests.test_renderer_grant_boundary",
+      "sha256": "16a91ea759c7e0a4a4716752261d365331b767d5705cd44b8e430704b0ac6ea4",
+      "rtc": false,
+      "size": 10983
+    },
+    {
+      "name": "tests.test_handoff_recent_scale",
+      "sha256": "2be713e32ac2d373b862a34f79baa70084b2455b6f8f39a69b5325bfd295a529",
+      "rtc": false,
+      "size": 10967
+    },
+    {
+      "name": "tests.test_agent_personas",
+      "sha256": "024100f84ce2c5017d816fea7e3942bb44a5b5b4b7384da5e05f9724cb4d9dbd",
+      "rtc": false,
+      "size": 10926
+    },
+    {
+      "name": "tests.test_agent_worker",
+      "sha256": "16b0ea1cb16251422ecb57d259d3a6aae38791967df825642745ea55ad6dc415",
+      "rtc": false,
+      "size": 10895
+    },
+    {
+      "name": "tests.test_org_personal",
+      "sha256": "70191a97b4188082df290a617c45a42c67859477e5ecc9a329755b3961b8381e",
+      "rtc": false,
+      "size": 10881
+    },
+    {
+      "name": "tests.test_pg_fixture_safety",
+      "sha256": "a65c1029df13eb060c9c35394e7b230c9fd764d9de887b47439bed5782ad517e",
+      "rtc": false,
+      "size": 10865
+    },
+    {
+      "name": "tests.test_pg_encoder",
+      "sha256": "b6216e40375ed588a869f2adb24371cf9b91be593897273806c07bf451bbecfc",
+      "rtc": false,
+      "size": 10859
+    },
+    {
+      "name": "tests.test_org_guide_sources",
+      "sha256": "0b923f88ff4941825b4e9d76709ae41f1f38433f8b7c1a56d6dfff429943ceb5",
+      "rtc": false,
+      "size": 10853
+    },
+    {
+      "name": "tests.test_agent_tool_discovery_scale",
+      "sha256": "9686e56910c521eb05ca1fc70dbd79a04643fd2ddf19a547343a8f29721f733c",
+      "rtc": false,
+      "size": 10825
+    },
+    {
+      "name": "tests.test_library_citations",
+      "sha256": "5881afcb8be5e53bd849449815ee3aeb0db8db5acce93ea6c8479906f0c0ee01",
+      "rtc": false,
+      "size": 10785
+    },
+    {
+      "name": "tests.test_peer_revisions",
+      "sha256": "f26958fcd21086b6402705331f24320b8058b3f81973a14c244ebf3ec6654623",
+      "rtc": false,
+      "size": 10769
+    },
+    {
+      "name": "tests.test_app_meet_actions",
+      "sha256": "4e9aaad2f96486354cda56f05f387ee65bfd5b420620b7d9b28fed607e0776bb",
+      "rtc": false,
+      "size": 10757
+    },
+    {
+      "name": "tests.test_agent_ongoing",
+      "sha256": "b835f3dcfcaec7ff39c3d1d9a99e7097a9116fb9564292801a7d10f0100dd9da",
+      "rtc": false,
+      "size": 10628
+    },
+    {
+      "name": "tests.test_agent_history",
+      "sha256": "5ccd729c748fbd6ea6d07ba2b0807f9405a5cc829590d68a13c71a25af71f207",
+      "rtc": false,
+      "size": 10622
+    },
+    {
+      "name": "tests.test_agent_lessons",
+      "sha256": "a610cef2fb19110e1cfe3931cf3565b62a57b066ed3208918d9f4ce563e289ba",
+      "rtc": false,
+      "size": 10599
+    },
+    {
+      "name": "tests.test_replication_pilot",
+      "sha256": "8a779837e4cb66037534c9c615f340cfffe9116a45699b9a32f7018ddbd640d6",
+      "rtc": false,
+      "size": 10593
+    },
+    {
+      "name": "tests.test_agent_owner_progress",
+      "sha256": "c366645749f34bca4705e04b4c9545e1f1e3b9bdd3c317ad27cbbd5af9c15cae",
+      "rtc": false,
+      "size": 10560
+    },
+    {
+      "name": "tests.test_agent_typed_replan",
+      "sha256": "f7bb2fdcb22c5ce7f79b6fc27b290c57dea1b4ba1e068c83858f4bed651c85d2",
+      "rtc": false,
+      "size": 10546
+    },
+    {
+      "name": "tests.test_empty_archives",
+      "sha256": "6ff29f54194a00d69a47bf74403d79341b2dd7d1f89e6318940fc00452148c39",
+      "rtc": false,
+      "size": 10521
+    },
+    {
+      "name": "tests.test_agent_resource_numbers",
+      "sha256": "da6cba5adf0f14c3a40af565e5d782aa26cc95b58e86b85fa101c955ee106acc",
+      "rtc": false,
+      "size": 10463
+    },
+    {
+      "name": "tests.test_chat_view_indexes",
+      "sha256": "d791ae602232dbbe48c1abbd624247ce729ed2c953f4b9d4e9b0afcfd7560b66",
+      "rtc": false,
+      "size": 10426
+    },
+    {
+      "name": "tests.test_org_setup",
+      "sha256": "e74bfb369a0731f807cd0a5d7712064c82f74dbef72a2389b68d2b44869d6429",
+      "rtc": false,
+      "size": 10424
+    },
+    {
+      "name": "tests.test_org_evidence",
+      "sha256": "4d6043561f0450a39857686e4ffbae07165a37b15c74c81781d351d3a3332562",
+      "rtc": false,
+      "size": 10420
+    },
+    {
+      "name": "tests.test_cloud_fanout",
+      "sha256": "388f8c572a8d5b0c01a3dfb8367e80bb5b85d6b4fdc13ce65ce14ae3f950f19a",
+      "rtc": false,
+      "size": 10388
+    },
+    {
+      "name": "tests.test_agent_local_unicode",
+      "sha256": "031f829d249f1651365deb6786193ad516b298642b442171d6c491ca8754d656",
+      "rtc": false,
+      "size": 10378
+    },
+    {
+      "name": "tests.test_org_decisions",
+      "sha256": "00b27bb207df29e168164a87a1db5cb7439eea8126b70204b07e977f41ca7cbe",
+      "rtc": false,
+      "size": 10366
+    },
+    {
+      "name": "tests.test_app_meet_consent_follow",
+      "sha256": "6fe57727a81d18d4d0ab1438407b94e50e4ad7fd5ffc663a8b6589f3694d8956",
+      "rtc": false,
+      "size": 10340
+    },
+    {
+      "name": "tests.test_org_conversation_dirty_scale",
+      "sha256": "4ae34da7d86d6fbdd1c638ae92431581ca586445bf0807098833e37ab9d48550",
+      "rtc": false,
+      "size": 10294
+    },
+    {
+      "name": "tests.test_team_board_case_scale",
+      "sha256": "ad8245e222b568fa0a6c24d7c48082ed56a9021664a0c1d3b2397f18891ec493",
+      "rtc": false,
+      "size": 10285
+    },
+    {
+      "name": "tests.test_agent_challenge_recovery",
+      "sha256": "13bb908e6400c0104a6bb8932a1b934ae5a7ca0409723910006b79ab21d40942",
+      "rtc": false,
+      "size": 10211
+    },
+    {
+      "name": "tests.test_peer_cpu_owner_scale",
+      "sha256": "73bac074ac38dc56253c14cb40994b26cc9b91a49fffa57ec7b6f92788679f89",
+      "size": 10188,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_org_people_media",
+      "sha256": "abac38de238193321b57b9a2077d4cd04d4083f9d4ed7b1f4292d5677b00b3b9",
+      "rtc": false,
+      "size": 10164
+    },
+    {
+      "name": "tests.test_meet_prior_attendance_index",
+      "sha256": "9200e5e9237d8d4433f699c969ebc80e0a7eee6bb03b7bea4b48828c9cb0b6b3",
+      "rtc": false,
+      "size": 10127
+    },
+    {
+      "name": "tests.test_team_board_index",
+      "sha256": "2a2b2b798e8c48cf14097336bf408b7770aeec2b2b82494de2069c6603052d6b",
+      "rtc": false,
+      "size": 10126
+    },
+    {
+      "name": "tests.test_agent_history_note_sentences",
+      "sha256": "005a35baa852a31e34d887c74fbc506d4106140bead0f9f43954811c92632167",
+      "size": 10015,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_pg_routes",
+      "sha256": "b860eaa59635d28d5f20a3c3da05dc44d90461829bd652e869cf81a75f524c1b",
+      "rtc": false,
+      "size": 10014
+    },
+    {
+      "name": "tests.test_org_requests",
+      "sha256": "1886577fba46e8862c6ac2235776ee58e9381461b9814b1af4c1e390bda25ae8",
+      "rtc": false,
+      "size": 9985
+    },
+    {
+      "name": "tests.test_agent_activity_scale",
+      "sha256": "d22e1611ca01278b593405518bc8bd7262698678a5b7a56f81cb24ae0c03f439",
+      "rtc": false,
+      "size": 9970
+    },
+    {
+      "name": "tests.test_portable_expenses",
+      "sha256": "1dbcbd4c29c307f7c014ae12e8413f08d41145ec3282ce49da085520c3a4b820",
+      "rtc": false,
+      "size": 9970
+    },
+    {
+      "name": "tests.test_agent_invitation_context",
+      "sha256": "5ceb5b21107450b7c5ae5fca98d9516b5100ef6496c8e2d8bb2cd618321d592d",
+      "rtc": false,
+      "size": 9946
+    },
+    {
+      "name": "tests.test_service_receipts",
+      "sha256": "7cc7cf736091f86313c483c7ad23398a1e8a9c235560664a06d59df25ac14be8",
+      "rtc": false,
+      "size": 9932
+    },
+    {
+      "name": "tests.test_peer_resource_currency",
+      "sha256": "c3e6c299f6baa83071d468e0bb547d8a9e2428bb0ce6a46484269c8ece8d2351",
+      "rtc": false,
+      "size": 9847
+    },
+    {
+      "name": "tests.test_agent_continuation",
+      "sha256": "07115775f179f2065ec07f20c8fcefcec153bc433c0f39f083ce7d289463a87b",
+      "rtc": false,
+      "size": 9821
+    },
+    {
+      "name": "tests.test_agent_live_recovery",
+      "sha256": "f754b40379263064482d485c98bc7242b9adc343d94e5d125f0a8f6c312a28bb",
+      "rtc": false,
+      "size": 9815
+    },
+    {
+      "name": "tests.test_org_voice_window",
+      "sha256": "f414e6c82e9df11a83c8456a07ebc1bb5db7c6bcae63f4d9dae86ec0f671bacc",
+      "rtc": false,
+      "size": 9787
+    },
+    {
+      "name": "tests.test_study_deployment",
+      "sha256": "178f0dcf8b5ddc7db6107405533d3b5558be3c8ba131500a8da05c7af1c4d0c5",
+      "rtc": false,
+      "size": 9737
+    },
+    {
+      "name": "tests.test_agent_image_pg",
+      "sha256": "bb1cc4a6a8fe57487864f12da0ec6e1fdba8577c938afeaa81e4969c72bf142d",
+      "rtc": false,
+      "size": 9720
+    },
+    {
+      "name": "tests.test_agent_measured_handoff",
+      "sha256": "103aa7da26dda50b7fefcf15ac93f9e0fff96e994f2389acfcfe7d3a7a0bd01f",
+      "rtc": false,
+      "size": 9601
+    },
+    {
+      "name": "tests.test_team_board_api",
+      "sha256": "c895a514e0274d733ab72bb5ef36c3b94ad294b75fd6e8f86af82de2bc855e86",
+      "size": 9577,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_org_measure_review",
+      "sha256": "258a9940a9aca537aa3415d1407e3ebce33b9b92c765fff10d54e0b1a8ca55f0",
+      "rtc": false,
+      "size": 9559
+    },
+    {
+      "name": "tests.test_generated_tool_turn",
+      "sha256": "d1680b6cb2717b5ee027556c642892fbf154faa1a69a602f8840e04af93a7cfd",
+      "rtc": false,
+      "size": 9554
+    },
+    {
+      "name": "tests.test_peer_decision_history_scale",
+      "sha256": "ac4cdcc9a73bc8e4d0506fd1aabbe15b09736388aa69127a2ce3c130f0369449",
+      "rtc": false,
+      "size": 9550
+    },
+    {
+      "name": "tests.test_org_compute",
+      "sha256": "0e0f47030dc7b0fda3cd665ceec8854506a61a20960f9f5c8df025cb527978cb",
+      "rtc": false,
+      "size": 9502
+    },
+    {
+      "name": "tests.test_agent_pending_studio_stream",
+      "sha256": "8e6132bb7061a4cba788feadde6503e9da38e2cbe39be2818c4b27deb32129ff",
+      "rtc": false,
+      "size": 9465
+    },
+    {
+      "name": "tests.test_voice_reminder_reply",
+      "sha256": "3e6c285699c725a02c48a26eead4d61827182a36db3b3ce01a5cd69f441a2d9e",
+      "rtc": false,
+      "size": 9459
+    },
+    {
+      "name": "tests.test_agent_live_recall",
+      "sha256": "c84baf2f75e0265b377db7982f59a7640825b209810e9755e0f432c14e48ad4f",
+      "rtc": false,
+      "size": 9438
+    },
+    {
+      "name": "tests.test_org_directory_snapshot",
+      "sha256": "cc5020d172e3da30c7d2798e100d1a977726d901d80aa809a831257b61c9c6d5",
+      "rtc": false,
+      "size": 9424
+    },
+    {
+      "name": "tests.test_reply_queue_scale",
+      "sha256": "ca1f3ef1aadfd288a2bc33202b1547546ddd6877eb3d10f2d945238b753b2f33",
+      "rtc": false,
+      "size": 9361
+    },
+    {
+      "name": "tests.test_org_chat",
+      "sha256": "5179806cc98d52ac64c5b7175a4fa98f323270667b6cfb54eabaf04d25151499",
+      "rtc": false,
+      "size": 9354
+    },
+    {
+      "name": "tests.test_org_study_team",
+      "sha256": "c6a662f91a297780a69b98158134f709ff88e4eb6d04559e1d4a5491d760aeac",
+      "rtc": false,
+      "size": 9336
+    },
+    {
+      "name": "tests.test_org_guide_lookup_scale",
+      "sha256": "ed4bc9a02514d1bcc2498aaf9bcc243d5bf379522e8474f6d52b05c390da78eb",
+      "rtc": false,
+      "size": 9319
+    },
+    {
+      "name": "tests.test_cloud_daemon_external",
+      "sha256": "5b315fe83d9f2a78b42f11ae2239a57db265806f4f9bb192a11a78db2230a5a5",
+      "rtc": false,
+      "size": 9297
+    },
+    {
+      "name": "tests.test_org_groups",
+      "sha256": "180d60e6fae4c12146274193ac002ffeca677b73b612aa10f759b34791edd543",
+      "rtc": false,
+      "size": 9276
+    },
+    {
+      "name": "tests.test_native_archived_evidence_pins",
+      "sha256": "0c3e2454a532c73021c83cff888050e2563fbcfc81a161d66d4de3ac37fa4704",
+      "rtc": false,
+      "size": 9238
+    },
+    {
+      "name": "tests.test_owner_inspection_grant_path",
+      "sha256": "0f140ee4275622bcb8ea965250d35efb7012fa6e396eaf73ac37a2c35c5b2e00",
+      "rtc": false,
+      "size": 9235
+    },
+    {
+      "name": "tests.test_live_worker_admission",
+      "sha256": "b237f6be7df9cd7f98a0f46700848c83d6ea3630727313faeac0126472d8b3b2",
+      "rtc": false,
+      "size": 9222
+    },
+    {
+      "name": "tests.test_org_briefs",
+      "sha256": "bf9fe3ab248de5f1de4474d05b39fb1b84044c7afa6fc52ccb9234dcc373fcac",
+      "rtc": false,
+      "size": 9220
+    },
+    {
+      "name": "tests.test_org_project_sources",
+      "sha256": "6e74d6aec83a4d56fe4296e77245695aa19d85ae1f4102c2830c5598a12eddaf",
+      "rtc": false,
+      "size": 9213
+    },
+    {
+      "name": "tests.test_org_subject_learning",
+      "sha256": "66e4be4be923c966e0fc0609100f2ec938e28255eae7a92f82d6398d37f0aa83",
+      "rtc": false,
+      "size": 9211
+    },
+    {
+      "name": "tests.test_live_authority",
+      "sha256": "02df1ccaefa91f5079751f713de4c97c21fdb91d52e7174ec6278e7c0977d800",
+      "rtc": false,
+      "size": 9157
+    },
+    {
+      "name": "tests.test_org_decision_review",
+      "sha256": "db67c04f9a9cef6561dbbfd137e322008c3dd0cce83927d7be2d9a9d59ca7a6b",
+      "rtc": false,
+      "size": 9145
+    },
+    {
+      "name": "tests.test_org_dialogue",
+      "sha256": "49bec81d687314df472b59081051ed7ffbd8c46d0014f44bed48cfe8971aec91",
+      "rtc": false,
+      "size": 9129
+    },
+    {
+      "name": "tests.test_agent_study_queue",
+      "sha256": "42d30b52474d4bfedeefb80cc7979a2fee1f48671bde40d1a259b49ecb4abd5c",
+      "rtc": false,
+      "size": 9128
+    },
+    {
+      "name": "tests.test_cloud_update_work",
+      "sha256": "939ad62440d7eaac36131b1d0f336706d150be3af84e708e7cadd5c3a629322d",
+      "rtc": false,
+      "size": 9062
+    },
+    {
+      "name": "tests.test_org_lab",
+      "sha256": "a8801c838f3936183bc165e14e7b580dc671acb5ef5c56949d72579a48bbac81",
+      "rtc": false,
+      "size": 9044
+    },
+    {
+      "name": "tests.test_agent_mail_sender",
+      "sha256": "5834d68d9c0bd4f1293a61c9d74b85d203ed408bd1eb322bbeda632ddba4d781",
+      "rtc": false,
+      "size": 9033
+    },
+    {
+      "name": "tests.test_org_model_setup",
+      "sha256": "84ee528adcc6f68e7058aae5f7a92e22b7a8668b240c3c264e14107b88aef58b",
+      "rtc": false,
+      "size": 8986
+    },
+    {
+      "name": "tests.test_group_status_scale",
+      "sha256": "e6d9280e4e130c738f7ee4e8d029c45d1ba780670177cbaf3a9af57bafa5a6c1",
+      "rtc": false,
+      "size": 8959
+    },
+    {
+      "name": "tests.test_peer_task_commitment_pages",
+      "sha256": "bf5c659b5db68bc666d3866a414c8101281683d99fd070e3d909a38a9543570d",
+      "rtc": false,
+      "size": 8951
+    },
+    {
+      "name": "tests.test_agent_attention_recovery",
+      "sha256": "3fba4c672cc0e43e7a9c99327ae09efcdaafb7eb190b73da62e46465376dd277",
+      "rtc": false,
+      "size": 8898
+    },
+    {
+      "name": "tests.test_native_coordination_races",
+      "sha256": "09110e9fa7131ec0ca53cbeb52dea0244a809c9fe91b52dbd991760e24999b6f",
+      "rtc": false,
+      "size": 8867
+    },
+    {
+      "name": "tests.test_meet_rotation",
+      "sha256": "08791faba10b68b0ad48935960281c278e214189a87e5619c988f6a1460c9b39",
+      "rtc": false,
+      "size": 8857
+    },
+    {
+      "name": "tests.test_agent_goal_queue",
+      "sha256": "236be036cc8bc11cbf9ad06d12ea10a4dc10e6cef80482c7bb5245d7559e1d0c",
+      "rtc": false,
+      "size": 8826
+    },
+    {
+      "name": "tests.test_task_link_scale",
+      "sha256": "7ebaf22b6e68fe3b012e61c2916e4113bc0b7ffb3b6d891c1a5d68b153315dbd",
+      "rtc": false,
+      "size": 8812
+    },
+    {
+      "name": "tests.test_peer_task_page_projection",
+      "sha256": "f9ee8f06842ce391eabade951f9aee087c5d500945ebef8fce984792a38f74e5",
+      "rtc": false,
+      "size": 8755
+    },
+    {
+      "name": "tests.test_pg_vault",
+      "sha256": "d0ffcbdcc31da08ed119d158022b84f28d5a5f3195362f31814f57d90affebdc",
+      "rtc": false,
+      "size": 8698
+    },
+    {
+      "name": "tests.test_agent_catalog_recovery",
+      "sha256": "b6115d8450d9e059fe3b4dfd0bacea40a39295714c00033e83925db4672cfc32",
+      "rtc": false,
+      "size": 8685
+    },
+    {
+      "name": "tests.test_agent_ongoing_cli",
+      "sha256": "3298caa3a8c1d126b9282247025e56103457198c257f72a93ff127df896ce090",
+      "rtc": false,
+      "size": 8647
+    },
+    {
+      "name": "tests.test_agent_goal_routing",
+      "sha256": "6ca762ac35445e0ca8db667ba82d41553d461e72a8828fb156029209c5580acc",
+      "rtc": false,
+      "size": 8588
+    },
+    {
+      "name": "tests.test_org_guide_audience",
+      "sha256": "039628d888ea50a54f0d7c263e83acbfd17a2533ee9171096505899cfa7f6d3f",
+      "rtc": false,
+      "size": 8576
+    },
+    {
+      "name": "tests.test_agent_followthrough",
+      "sha256": "4445db7b6196b1e51c263ccfc7ce8ba508b75fdd14f956959864a55ecc554626",
+      "rtc": false,
+      "size": 8543
+    },
+    {
+      "name": "tests.test_org_decision_bulk",
+      "sha256": "fc8b3ca5a8fdf6293f90ed1e25de4a2d31e26a24d8d5a52b6658931e22994f82",
+      "rtc": false,
+      "size": 8542
+    },
+    {
+      "name": "tests.test_agent_memory_setup",
+      "sha256": "50ee83aa0d1551fe71d637dbad65392f017575b8d5e2863a5b9092d84631d294",
+      "rtc": false,
+      "size": 8529
+    },
+    {
+      "name": "tests.test_independent_labels",
+      "sha256": "382fdd02776fa26db30c1de1952a6fa87a472a529dd7c30aa0561999f9ee6aff",
+      "rtc": false,
+      "size": 8525
+    },
+    {
+      "name": "tests.test_agent_peer_pin_scale",
+      "sha256": "5c065c896b0c23761517d74f905bf0511e5907823e584c5b8e289b0691a09327",
+      "rtc": false,
+      "size": 8465
+    },
+    {
+      "name": "tests.test_agent_connection_recovery",
+      "sha256": "de0799f9fe5994c34f87a3488ee674c3ba51b1094ff9f41acd7750a8873aa561",
+      "rtc": false,
+      "size": 8455
+    },
+    {
+      "name": "tests.test_agent_model_post_boundary",
+      "sha256": "ee0b6488d7d9b805974b0ba6a4fc51606b15ef7df07aeb1291a6573079395f75",
+      "rtc": false,
+      "size": 8390
+    },
+    {
+      "name": "tests.test_org_lookup_sources",
+      "sha256": "488ca92d0fdef8f2bbec61c6156fc9bccb073eca65a4f1ed683fa26b1412d9ee",
+      "rtc": false,
+      "size": 8390
+    },
+    {
+      "name": "tests.test_agent_request_limits",
+      "sha256": "8c67f3e483ce322f9af631051e9c79e84a2876dff84e62b7499b00b7b9a76c65",
+      "rtc": false,
+      "size": 8365
+    },
+    {
+      "name": "tests.test_org_management",
+      "sha256": "ddc9641a4eca79a69984eb67de3ce48b9b6a46bf8a39ae01acb4beca8c3bba8a",
+      "rtc": false,
+      "size": 8274
+    },
+    {
+      "name": "tests.test_github_pages",
+      "sha256": "9a11ed05cadf2d49f9ccf7c5897b289a791b291c1d2e64896fc48f5942c71ec7",
+      "rtc": false,
+      "size": 8240
+    },
+    {
+      "name": "tests.test_native_pg_metrics",
+      "sha256": "6d5357fe5f78ef4de5af68e6731e6e19c6ab53169e54945860db75b7008202da",
+      "rtc": false,
+      "size": 8237
+    },
+    {
+      "name": "tests.test_borrowed_fixture",
+      "sha256": "d3e84b0f3ef4356f07063bdb1272d78ec57b091e23fb837df9b62af70408c5b3",
+      "rtc": false,
+      "size": 8212
+    },
+    {
+      "name": "tests.test_app_prewarm",
+      "sha256": "a11663e51495bf62370d3491d39ec4636ff4e957ec860f853a22d54118b26f35",
+      "rtc": false,
+      "size": 8163
+    },
+    {
+      "name": "tests.test_agent_case_costs",
+      "sha256": "957fe03fbc50d0393d41a18f18079c95bef535d6f07acccd330b85cfcc15fac2",
+      "rtc": false,
+      "size": 8158
+    },
+    {
+      "name": "tests.test_org_project_visibility",
+      "sha256": "6f36ec78829b4beb7bacde789e888290094bb60278dbb2c7916c910064f05577",
+      "rtc": false,
+      "size": 8120
+    },
+    {
+      "name": "tests.test_agent_mission_rank_scale",
+      "sha256": "132cd13d44c2d4f8f99f9baf9de8619aee85d99dfb24e30a86c6e9ea83046de4",
+      "rtc": false,
+      "size": 8113
+    },
+    {
+      "name": "tests.test_live_video",
+      "sha256": "a29f25e4039df69b72663fd2cd4c00f34f76eeca10da739112efb546c4ab8e26",
+      "rtc": false,
+      "size": 8113
+    },
+    {
+      "name": "tests.test_owner_grant_usage",
+      "sha256": "56d124836ca54127191f3ca09e07be698da738461450813132629dfd155ec411",
+      "rtc": false,
+      "size": 8091
+    },
+    {
+      "name": "tests.test_agent_inbox",
+      "sha256": "787fff060f94da4b6f0b2e5556691552a7f2849e5ef4bb816dd8c99a0540b341",
+      "rtc": false,
+      "size": 8054
+    },
+    {
+      "name": "tests.test_cloud_people_identity",
+      "sha256": "10eef23f79e7170b8b11295b0f7987e55693f193168938839d093072fff18bd8",
+      "rtc": false,
+      "size": 8048
+    },
+    {
+      "name": "tests.test_agent_composite_marks",
+      "sha256": "1b3907c534182c0edea6c617065baf1155f715d3f4d23842541bb4d1955c5152",
+      "rtc": false,
+      "size": 8004
+    },
+    {
+      "name": "tests.test_service_plane_receipts",
+      "sha256": "bf0b715edab1861350707a977ddcae3e7f4b6acac038b2551fcf2a218fd961dd",
+      "rtc": false,
+      "size": 7915
+    },
+    {
+      "name": "tests.test_org_decision_wait",
+      "sha256": "b8cc653ee9652b67e226bd9d093a9cba42d91c124fbda6e31703ec5fcaa4bea5",
+      "rtc": false,
+      "size": 7908
+    },
+    {
+      "name": "tests.test_native_archived_method_cases",
+      "sha256": "18c02ee1a8c0335c5816239219d56be70513c0069c1ec3acffd956ff1a96b1ea",
+      "rtc": false,
+      "size": 7785
+    },
+    {
+      "name": "tests.test_org_signoffs",
+      "sha256": "3dcee2f3d99cd159dc6b4ca2bb3c94bb6eb808fe2340acab421400dfe8a86a3d",
+      "rtc": false,
+      "size": 7719
+    },
+    {
+      "name": "tests.test_empty_department_leave",
+      "sha256": "c441c059cdc2193fb66be1e88de5c2d8381601e5737df88346aad5a088914e6c",
+      "rtc": false,
+      "size": 7682
+    },
+    {
+      "name": "tests.test_peer_exact_branch",
+      "sha256": "5a44801bf856e3623c085ef6e450f04f6344197dfcc8df617c174f29eabaac86",
+      "rtc": false,
+      "size": 7673
+    },
+    {
+      "name": "tests.test_org_readers",
+      "sha256": "e8e6af93b8ecd79c32b257c6aec415410e53a6a19e07d8060bd958d1b956956b",
+      "rtc": false,
+      "size": 7664
+    },
+    {
+      "name": "tests.test_field_report_scale",
+      "sha256": "4a0d474f301e4aa24a479376069207d64363db0bb8ad5c11fd7f4092b227fd17",
+      "rtc": false,
+      "size": 7611
+    },
+    {
+      "name": "tests.test_meet_dialogue",
+      "sha256": "da1c5704572cbcf8c0f4a5399aeac65fd41201bb38573628f927d516dea2888b",
+      "rtc": false,
+      "size": 7607
+    },
+    {
+      "name": "tests.test_org_outcome_costs",
+      "sha256": "e1fbb1e13ba0ca5cec7099570346523a341721fe3bf1ff4a30bea5b7959d377e",
+      "rtc": false,
+      "size": 7588
+    },
+    {
+      "name": "tests.test_owner_tool_reader_projection",
+      "sha256": "e43a20519e146d9562ceaa6ffaf1f92a0da0a74f8f317e567e6e08c9c00fd98c",
+      "rtc": false,
+      "size": 7570
+    },
+    {
+      "name": "tests.test_signed_library_history_scope",
+      "sha256": "42e3934c5d147f12387924a2253620dec17b272cb1f93760beecb6259432aed5",
+      "rtc": false,
+      "size": 7565
+    },
+    {
+      "name": "tests.test_arrival_semantic",
+      "sha256": "d3ede53bec112968c274dd74a1e87d7da2ffe7c5006aede35a16d006b53721dc",
+      "rtc": false,
+      "size": 7549
+    },
+    {
+      "name": "tests.test_voice_contact_projection_scale",
+      "sha256": "9dc7dbe2a317ed26fcfdb813700e134478698e3e202f1d5c60683e21a6938df2",
+      "rtc": false,
+      "size": 7530
+    },
+    {
+      "name": "tests.test_worker_readiness",
+      "sha256": "661c16f24548bbeeb0400c2609daab0fa4bfb5ed18b4de5483d556d8cf647e05",
+      "rtc": false,
+      "size": 7460
+    },
+    {
+      "name": "tests.test_agent_authoring_history",
+      "sha256": "49c3900e62654442017a79ed51f9928c342de3ffb4dbae46d58576837ee3d54a",
+      "rtc": false,
+      "size": 7457
+    },
+    {
+      "name": "tests.test_host_delivery",
+      "sha256": "9000743f1e8e3c181803fbfaca70d5f9c45eefb8060db5f6be649286f3a4d13a",
+      "rtc": false,
+      "size": 7395
+    },
+    {
+      "name": "tests.test_cloud_query_locks",
+      "sha256": "26cdcb6d8517291296d95796febd7f71c7c04c06ad43f282db974571e6d44250",
+      "rtc": false,
+      "size": 7372
+    },
+    {
+      "name": "tests.test_pg_tls",
+      "sha256": "4dcba919521452f2d4cadc9d57716c54b0fedd131613427bf97de9798402413b",
+      "rtc": false,
+      "size": 7363
+    },
+    {
+      "name": "tests.test_live_recall_batch",
+      "sha256": "d561bcdafd87c381fee6b4daeb34512a6e4627dc5e13cddf44a92bd573e5be30",
+      "rtc": false,
+      "size": 7350
+    },
+    {
+      "name": "tests.test_check_apps",
+      "sha256": "9a1e1ec5f0761186664e3dfbc1ca9204393dca8fc8d59507994b76c3aaa41756",
+      "rtc": false,
+      "size": 7322
+    },
+    {
+      "name": "tests.test_worklog_headline_order",
+      "sha256": "f6e2076765ba65cc8fdbbf4dc813908ecb8b6d6c054cdd6d7bccd624ad319608",
+      "rtc": false,
+      "size": 7302
+    },
+    {
+      "name": "tests.test_org_experiments",
+      "sha256": "c90006dcfb153775d32d3ae0a414942d660df228c28e87359737dd966829bbcf",
+      "rtc": false,
+      "size": 7233
+    },
+    {
+      "name": "tests.test_agent_accounts_postgres",
+      "sha256": "cf1f751f8c8b9a04325d9a8325ad14b3a4694bca1a8a5409113cf17ff600fd0a",
+      "rtc": false,
+      "size": 7204
+    },
+    {
+      "name": "tests.test_client_turn",
+      "sha256": "d88b65b857417e1ef15272ce0ae7c76a7400017f6f0647767ab4156eb65e8e06",
+      "rtc": false,
+      "size": 7165
+    },
+    {
+      "name": "tests.test_chat_corrections",
+      "sha256": "d5e9ba74404548e664c3c3937adf64c5377fcc5b65a62c3f6477e5fc6b3b82f1",
+      "rtc": false,
+      "size": 7158
+    },
+    {
+      "name": "tests.test_agent_fleet_slot_storage",
+      "sha256": "981c645a79f4c75dcda9def37982e17a6c3ab421921d01f1f7e85f8c26d69e3f",
+      "rtc": false,
+      "size": 7134
+    },
+    {
+      "name": "tests.test_peer_task_history_order",
+      "sha256": "26df0532eb636cf0577fab608e67b11e659f2dc64adf1a60f8ee3747ae787ffe",
+      "rtc": false,
+      "size": 7122
+    },
+    {
+      "name": "tests.test_native_contact_scale",
+      "sha256": "0f4fbc8d90f850dadede760728e30f332c1ccaf83f64bb631357d92c7e4d830d",
+      "rtc": false,
+      "size": 7101
+    },
+    {
+      "name": "tests.test_agent_uncapped_workers",
+      "sha256": "86a1bb23b8552b2301e0fa80fdebfa6b2473b620457dc46a5322b38165cd669b",
+      "rtc": false,
+      "size": 7095
+    },
+    {
+      "name": "tests.test_cloud_channel_media",
+      "sha256": "bdc3171251cc7127eedcdc1c5c8371615005deae065e7ac2f6f2713742f33c72",
+      "rtc": false,
+      "size": 7066
+    },
+    {
+      "name": "tests.test_agent_session_receipts",
+      "sha256": "0e549b1d01306518be5871410926f09ee62f88ba58ae1eb72ced47da6e9c4e8b",
+      "rtc": false,
+      "size": 7062
+    },
+    {
+      "name": "tests.test_agent_mission",
+      "sha256": "fa3b5005de99c4ba8415975c8cba70624b6fabe1335f1a43f370c13c6bf5dbf4",
+      "rtc": false,
+      "size": 7039
+    },
+    {
+      "name": "tests.test_agent_replay_backlog",
+      "sha256": "aa92013b21ef82ffa45deab06365c6e03eb6b76a7c1161f382b6b16da8e8dee7",
+      "rtc": false,
+      "size": 6973
+    },
+    {
+      "name": "tests.test_org_owner_updates",
+      "sha256": "7209ac5f381042ff95fe664f3f456169956f514970829876a28e24a57622b2e2",
+      "rtc": false,
+      "size": 6930
+    },
+    {
+      "name": "tests.test_org_dialogue_window",
+      "sha256": "07788592ae57558506623fe80bdb8fee928a80a8beb33ef063145a31168d4f0a",
+      "rtc": false,
+      "size": 6849
+    },
+    {
+      "name": "tests.test_voice_language",
+      "sha256": "f456f4384e0a5a02020a86f219872bbf5e2eee223c50ee7d332f66d525691130",
+      "rtc": false,
+      "size": 6823
+    },
+    {
+      "name": "tests.test_org_initiative",
+      "sha256": "b7f7f4d01b751fe890b9b77df94ffe877b07eb657e7f1703c5e36ce59a52497c",
+      "rtc": false,
+      "size": 6814
+    },
+    {
+      "name": "tests.test_cloud_observations",
+      "sha256": "3e3a36d590416d6a68fbba37f301d58497fde5c61a25d98118b51de02e66933f",
+      "rtc": false,
+      "size": 6803
+    },
+    {
+      "name": "tests.test_agent_usage",
+      "sha256": "818229f62b667d28b7867172be9b6f752862ce43780af09ca35124c4a4289e65",
+      "rtc": false,
+      "size": 6773
+    },
+    {
+      "name": "tests.test_live_media_cutoff",
+      "sha256": "3613ec739e58b37108cbbc872c90cc2828ddb985e3622ca2cecac028c0757933",
+      "rtc": false,
+      "size": 6757
+    },
+    {
+      "name": "tests.test_native_update_journal",
+      "sha256": "5981e3fcf07a42e424fa126d321f6c4f184372cd8e24289f384a59882a3fb58f",
+      "rtc": false,
+      "size": 6744
+    },
+    {
+      "name": "tests.test_peer_build",
+      "sha256": "b6be5bde82c759f9d1ec8d7aa1f4f95769c42581f6e4a90584a5a2c1de71d7f5",
+      "rtc": false,
+      "size": 6707
+    },
+    {
+      "name": "tests.test_agent_inspect_costs",
+      "sha256": "b0a656537acfea2fbbbf3d10005053b8f4e5fb960fc06cd4f9598f1d42d8c9e3",
+      "rtc": false,
+      "size": 6651
+    },
+    {
+      "name": "tests.test_storyboard_review_scale",
+      "sha256": "381dde5a12492c10818cdc0f990ba4fb7effd1c607a5fba1089a15962790d7f0",
+      "rtc": false,
+      "size": 6607
+    },
+    {
+      "name": "tests.test_live_opening",
+      "sha256": "191c5fff3415f8cb864fe72112798c8e0b3369de6b9b7d81b3f9ffd7ada1acc1",
+      "size": 6592,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_group_history_selector_scale",
+      "sha256": "1673e87c70de6d239faa9c61f6d8ffcd64a060edbff651e7d0994e5b08d982c3",
+      "rtc": false,
+      "size": 6582
+    },
+    {
+      "name": "tests.test_public_task_succession",
+      "sha256": "6b8a19bc4f3190e083a02d3a0898d8553b174251d565a9cafb0e1f492efd1042",
+      "rtc": false,
+      "size": 6570
+    },
+    {
+      "name": "tests.test_cloud_readings",
+      "sha256": "a10a2cd717a7900c6582b5f6418abd3cd0cf7c164c4474b8facbc28e5ed8fb54",
+      "rtc": false,
+      "size": 6554
+    },
+    {
+      "name": "tests.test_native_grant_accounting",
+      "sha256": "b5accd0bbc8474fb5ba139906351909a4fb9e361f748501c004afe7b5f31cd3e",
+      "rtc": false,
+      "size": 6529
+    },
+    {
+      "name": "tests.test_project_distribution",
+      "sha256": "18efae1061469daff7eed979e34367a553d7b2467aa64aaf8215102e1c8fff3d",
+      "rtc": false,
+      "size": 6515
+    },
+    {
+      "name": "tests.test_agent_evaluation_summary",
+      "sha256": "85b7d625848211a8a3ebf0835fa5123a75fc07d6350b7a32a3e482917db25d03",
+      "rtc": false,
+      "size": 6482
+    },
+    {
+      "name": "tests.test_org_skill_discovery",
+      "sha256": "3c63ebf85bea50f17a11447a668cc2a742866cc70b48dbb943d3f80e8a56aa24",
+      "rtc": false,
+      "size": 6480
+    },
+    {
+      "name": "tests.test_arrival_endpoint",
+      "sha256": "f15c0640b5742c58580c91f1e8cfd136d243544b54f94ab887a12f1999b37996",
+      "rtc": false,
+      "size": 6473
+    },
+    {
+      "name": "tests.test_coordination_only",
+      "sha256": "70d5e87652a896da5d45901d131f1158ce2737368a932cfc9b5ac436160f326e",
+      "rtc": false,
+      "size": 6441
+    },
+    {
+      "name": "tests.test_meet_organizer",
+      "sha256": "e75508f3c16ad45dec13a94c95914ba56ea766a6b13b51caa74b5dc6b09c620d",
+      "rtc": false,
+      "size": 6406
+    },
+    {
+      "name": "tests.test_autonomous_build_accounting",
+      "sha256": "e6f67cdf2a45375272194954399f98c93ccbbd4888e3abdc755b364412bceb5c",
+      "rtc": false,
+      "size": 6347
+    },
+    {
+      "name": "tests.test_calendar_worker",
+      "sha256": "05ec37af0c6841d43bbf27bed8be9fbc2bdc94e1d13ce61e2c9ac30b6d726454",
+      "rtc": false,
+      "size": 6342
+    },
+    {
+      "name": "tests.test_meet_permissions",
+      "sha256": "ef910335a6678512298fce32a668a1897973c4a8eae0e0fb7c0def4ee5957861",
+      "rtc": false,
+      "size": 6324
+    },
+    {
+      "name": "tests.test_arrival_exact_inbox",
+      "sha256": "52cbf5bd5bd17b1a907dac37f70d4b1be21c96b28d110bab7c6f41f6855dc5bd",
+      "rtc": false,
+      "size": 6304
+    },
+    {
+      "name": "tests.test_meet_provider",
+      "sha256": "fdb5fa4981e0ab5c5c2c6c230772a8fdcc8c931793ba552383dffee971c466ff",
+      "rtc": false,
+      "size": 6300
+    },
+    {
+      "name": "tests.test_agent_transfer_receipt",
+      "sha256": "5935d3ce4168ba7b985db2580230d07da81123cdc81caf2ebc761a80f8e4f9f5",
+      "rtc": false,
+      "size": 6294
+    },
+    {
+      "name": "tests.test_native_pg_media_fence",
+      "sha256": "03f0df598c7106b75891f9f1dcb9db74bdafe9f7232be0d36c5a97849aa6ad90",
+      "rtc": false,
+      "size": 6294
+    },
+    {
+      "name": "tests.test_inbox_card_scope",
+      "sha256": "b631bf5fd7d2781363ee54eca9c826ad7d5c7d24c43b1d411afa57e97aab41e8",
+      "rtc": false,
+      "size": 6277
+    },
+    {
+      "name": "tests.test_org_chat_cleanup",
+      "sha256": "9af17bb79b91fe3d0b42275b9fc9decf2850e36b06a0223eaf9b722ba3be4932",
+      "rtc": false,
+      "size": 6251
+    },
+    {
+      "name": "tests.test_app_resource_sources",
+      "sha256": "26db915a77415fc16de43e9d99282b12ee37fec75b90a11b594bb89c94ca6d47",
+      "rtc": false,
+      "size": 6206
+    },
+    {
+      "name": "tests.test_native_pg_projects",
+      "sha256": "d8038598e9fece12963f35b446de88be5a4c8cbced97f222dbb7067754f3b42d",
+      "rtc": false,
+      "size": 6206
+    },
+    {
+      "name": "tests.test_agent_inference_export_scale",
+      "sha256": "8a2ff33cba6a48df959ba9ef6dfbf877ac5c0f5f35418692aeaa56e516170d96",
+      "rtc": false,
+      "size": 6016
+    },
+    {
+      "name": "tests.test_agent_cli_output_encoding",
+      "sha256": "f6f73e47d57d1b78c895d2163445c3251a887f307b221c15ae95466d828ec72c",
+      "rtc": false,
+      "size": 5998
+    },
+    {
+      "name": "tests.test_meet_speech_order",
+      "sha256": "a1fdef4b586b2aa91283bb60f256daa50c16a81d855be0bc9a179cb6974163aa",
+      "rtc": false,
+      "size": 5965
+    },
+    {
+      "name": "tests.test_thread_link_page",
+      "sha256": "935a1f85ccf5f16ce5f227b7cdbf12889e086f865d3f1c911f9b1fd0fa9fd6a8",
+      "rtc": false,
+      "size": 5957
+    },
+    {
+      "name": "tests.test_worker_host_realtime",
+      "sha256": "6609944e2d06b5366555dceb7368216d013331a2ecf62068c8e510232ad42bc7",
+      "rtc": false,
+      "size": 5948
+    },
+    {
+      "name": "tests.test_paused_event_scope_reuse",
+      "sha256": "9cff7bceabc7e5c5d5566596682c8188a9567e60259d5670443f70ddbc10c931",
+      "rtc": false,
+      "size": 5941
+    },
+    {
+      "name": "tests.test_agent_blank_evidence",
+      "sha256": "9576a6a371fec4479332e0ca40db6aa1d008efc162c53a60676a4cd9c17dce14",
+      "rtc": false,
+      "size": 5915
+    },
+    {
+      "name": "tests.test_storyboard_caption_reuse",
+      "sha256": "093f95f1a96b15aebd1c70385da0d69897103983ca8e54532b954804c74a94f0",
+      "rtc": false,
+      "size": 5862
+    },
+    {
+      "name": "tests.test_role_guidance_commit",
+      "sha256": "335183e28ac64fe291c6ca93b744a2a1a38b45adc9bfff9cc07889156dde5b09",
+      "rtc": false,
+      "size": 5833
+    },
+    {
+      "name": "tests.test_meet_transcript_order",
+      "sha256": "f40398ab4078c3d8582dd26bce7fcceb1a88a4b5f800d3d9468a6d807d38f111",
+      "rtc": false,
+      "size": 5824
+    },
+    {
+      "name": "tests.test_app_meet_follow",
+      "sha256": "93a61f6fc2d94f92eb8e7d4b34f16f4cc0048eea78dfb6552c32c2c0bf78677f",
+      "rtc": false,
+      "size": 5809
+    },
+    {
+      "name": "tests.test_agent_memory_scale",
+      "sha256": "2febfa7260ccda1ac567ea3158d7dec0ac66d7e04890720f966c1f6385525759",
+      "rtc": false,
+      "size": 5801
+    },
+    {
+      "name": "tests.test_org_skill_measurements",
+      "sha256": "ce716d1ef5423fc6b93bec7ec49231336890be9e55ed982e0a848fe76e294e42",
+      "rtc": false,
+      "size": 5725
+    },
+    {
+      "name": "tests.test_library_scope_reuse",
+      "sha256": "fea32a39e2948e728a563e6a9895df9a634a70c6584dadde16897769ea9901d7",
+      "rtc": false,
+      "size": 5719
+    },
+    {
+      "name": "tests.test_signed_task_discussion_scope",
+      "sha256": "78023c4568f4e033a2e650ed56c3ca77af927972583c880f16589be9ab93bbf3",
+      "rtc": false,
+      "size": 5680
+    },
+    {
+      "name": "tests.test_source_ref_line",
+      "sha256": "69ad357eaf7c89ccce4343bbc56d24f66afab2625cd4d94201925fbe1e888bb9",
+      "rtc": false,
+      "size": 5665
+    },
+    {
+      "name": "tests.test_org_review_memory",
+      "sha256": "b1e4c6ee25eca963380b90d4158eafee7ce50994242ea7a002d8232b135c00c0",
+      "rtc": false,
+      "size": 5644
+    },
+    {
+      "name": "tests.test_org_botsinbox",
+      "sha256": "471f771a451a9fd591b3ac3f41f6a70f854010b3585d7c4044ab124d104ac43c",
+      "rtc": false,
+      "size": 5571
+    },
+    {
+      "name": "tests.test_org_method_cases",
+      "sha256": "49c0fe31691546d9a5f85a967b72a6741c3ca120b167485422d0dcbececd9676",
+      "rtc": false,
+      "size": 5561
+    },
+    {
+      "name": "tests.test_org_access",
+      "sha256": "b16417baab8e56fb8ed9b76bc9055e9e838b403ece5c4bea894c37a6f7090880",
+      "rtc": false,
+      "size": 5558
+    },
+    {
+      "name": "tests.test_agent_inspect_loops",
+      "sha256": "a9bca76910c43f1bf3bee6e5d920fc47e7bc29ef2d12a1b92b61358a89cad8a2",
+      "rtc": false,
+      "size": 5557
+    },
+    {
+      "name": "tests.test_private_meet",
+      "sha256": "3a453e969708ba42830acfa24ef10fbb2bd5ed83703d8bb257d45805ecc2bc76",
+      "rtc": false,
+      "size": 5535
+    },
+    {
+      "name": "tests.test_org_study_resume",
+      "sha256": "65d5b87d1e9aec369c4eb28718f2d9fb1361155768f6701f4254e43ad90e6315",
+      "rtc": false,
+      "size": 5515
+    },
+    {
+      "name": "tests.test_peer_review_dependency_updates",
+      "sha256": "03cb6398847a03964b3757bfcb4c4db2c6cc329a8a1275a262a410a5b9f47661",
+      "rtc": false,
+      "size": 5471
+    },
+    {
+      "name": "tests.test_org_pod_records",
+      "sha256": "80a70dcfeb2a17fd11d4ec04b0a14369a47b4247b92ce4dc6ed987d42565c744",
+      "rtc": false,
+      "size": 5462
+    },
+    {
+      "name": "tests.test_channel_invitation_bytes",
+      "sha256": "1a295c9c8b49465441e434e7c4e38a52e9e1b2455ac1f58d247dbf6f020802c8",
+      "rtc": false,
+      "size": 5444
+    },
+    {
+      "name": "tests.test_live_dispatch_cancellation",
+      "sha256": "c12ec91f7812ee0337aea64bbb1922bf9e580dd5d302170b6bd874023ccc8e27",
+      "rtc": false,
+      "size": 5435
+    },
+    {
+      "name": "tests.test_historical_perspective_read",
+      "sha256": "39eb06d23b2122fcb355799167eef497be2ab59be9ac8ad41bca16f273028eb0",
+      "rtc": false,
+      "size": 5398
+    },
+    {
+      "name": "tests.test_recruitment_capacity_scale",
+      "sha256": "79e7ce6124aa5980302d5809a65d23a433ce43cae932c6d7b0bf8987ccdbd769",
+      "rtc": false,
+      "size": 5335
+    },
+    {
+      "name": "tests.test_native_source_current",
+      "sha256": "c3b5bf8658fd4f2c5cd2f36da0ad64eac2456d85ae702a2e8da25645df2d3457",
+      "rtc": false,
+      "size": 5292
+    },
+    {
+      "name": "tests.test_peer_workspace",
+      "sha256": "ea4c73884d705df67889472ccff253801db1897cdd2837dd71961e86c677f760",
+      "rtc": false,
+      "size": 5258
+    },
+    {
+      "name": "tests.test_native_pg_signoffs_cases",
+      "sha256": "f3fa2d0072e598f9c12a0c6a807c832f293009f065449362f3ee8331ea542c70",
+      "rtc": false,
+      "size": 5256
+    },
+    {
+      "name": "tests.test_people_worklog",
+      "sha256": "5cd15a38c5423a1c18df15c13b83f9ebc5de3c911db0667842791739fdb86b4e",
+      "rtc": false,
+      "size": 5244
+    },
+    {
+      "name": "tests.test_pg_vector_repair",
+      "sha256": "ce8d321cc6da44af998cf521293e6b72d8e61bf7de1ee7dd24e22afce20d5f38",
+      "rtc": false,
+      "size": 5236
+    },
+    {
+      "name": "tests.test_pg_vector_sources",
+      "sha256": "fa1c702aa0415e23f7da0ce408475e8a959c3267407a50fa258b0ab2bc6664e3",
+      "rtc": false,
+      "size": 5199
+    },
+    {
+      "name": "tests.test_cloud_repair_checks",
+      "sha256": "1734e6e8ec0d8fb57611a852398107a296e928a58bdd24771d68de67e8a25d7f",
+      "rtc": false,
+      "size": 5148
+    },
+    {
+      "name": "tests.test_calendar_context",
+      "sha256": "cf229ba7a249ec403e2a9e7c7aa6208edf1991b1449dfe9ae679498550b1de40",
+      "rtc": false,
+      "size": 5111
+    },
+    {
+      "name": "tests.test_pg_inspection",
+      "sha256": "d8e206669291d03a80423c755ac20c30199769698f21de0caba978b6be5f55ed",
+      "rtc": false,
+      "size": 5097
+    },
+    {
+      "name": "tests.test_unspent_status",
+      "sha256": "f186942fe6bf3053512e861c764912fb358a3aabfbeae8819c8da717a2f0b13e",
+      "rtc": false,
+      "size": 5086
+    },
+    {
+      "name": "tests.test_app_search_canonical",
+      "sha256": "7207db03119c8b6661d05bb2ce352d1b687c340c2b33429f39e96876a14391fb",
+      "rtc": false,
+      "size": 5066
+    },
+    {
+      "name": "tests.test_org_trial_counts",
+      "sha256": "78048fca5f364fdaf2a63ccf64969cf91aab2bf40820889f944d22e570d42117",
+      "rtc": false,
+      "size": 5032
+    },
+    {
+      "name": "tests.test_agent_client_provider",
+      "sha256": "72f2120d093c44818f147dcfca03aae7c7ce4c7ce010b875fde9287839957f48",
+      "rtc": false,
+      "size": 4957
+    },
+    {
+      "name": "tests.test_org_trial_rules",
+      "sha256": "8aa76e4c10af0fae77bd0d21a02d5fd721e97e11ebfe8d5a27f55f78c814f75e",
+      "rtc": false,
+      "size": 4889
+    },
+    {
+      "name": "tests.test_agent_note_recall_scale",
+      "sha256": "a1d6b565ccf4de99c5588ff795b504ba030e1acc9b08779e5b95ca01e6c53648",
+      "rtc": false,
+      "size": 4817
+    },
+    {
+      "name": "tests.test_agent_bm25_scale",
+      "sha256": "dc3024c31d25dc2a0a07342b8c417fc33502c4646d1315dd552a339263dbdfa7",
+      "rtc": false,
+      "size": 4809
+    },
+    {
+      "name": "tests.test_project_transport_authority",
+      "sha256": "27b22a708bac27dcaf0f6523aa7614b6c46147436b08ca5ed8872aa4c607b6e0",
+      "rtc": false,
+      "size": 4799
+    },
+    {
+      "name": "tests.test_org_recall",
+      "sha256": "4339dc250dc095d9becc6b38cf8e0e1a3da7403b648e07319f5ef28618f53fdb",
+      "rtc": false,
+      "size": 4789
+    },
+    {
+      "name": "tests.test_cloud_engineering",
+      "sha256": "ca5bfe12fdd8b3a3ee0fcbb442991aff2c2a468d0790ba9ae2cad9876faa1d39",
+      "rtc": false,
+      "size": 4784
+    },
+    {
+      "name": "tests.test_story_captions",
+      "sha256": "3337a0fb77b307f0db097cfd8d594fb1bc64b7c4a2711eb599a2bdc90609c027",
+      "rtc": false,
+      "size": 4780
+    },
+    {
+      "name": "tests.test_agent_cli_person",
+      "sha256": "b696c66434ea79da5812d29fcfd834c3c6a0bfe5401894fbf8248ea825c1fbc8",
+      "rtc": false,
+      "size": 4771
+    },
+    {
+      "name": "tests.test_live_context_arrival",
+      "sha256": "97fc2ec84671eee4f4c310d8d4fc26bdaf7c9c85e3641525780cf84b23f86311",
+      "rtc": false,
+      "size": 4769
+    },
+    {
+      "name": "tests.test_agent_volunteer",
+      "sha256": "f8e75314de4aeba6d2c0542d8ba072666cde6e168c1c2d3333fa5666d08910a2",
+      "rtc": false,
+      "size": 4756
+    },
+    {
+      "name": "tests.test_agent_cli_explicit_goal",
+      "sha256": "7aadbda6b80450e366e808cec08c5b9fac3b745f62990392cdf9c0115fba68a5",
+      "rtc": false,
+      "size": 4742
+    },
+    {
+      "name": "tests.test_agent_usage_disjoint",
+      "sha256": "c6a4ff0bb3cde2f0ea98dcc03757dd8b4cdcb829919f95d4d1787e3ff345c3c8",
+      "rtc": false,
+      "size": 4737
+    },
+    {
+      "name": "tests.test_agent_local_mark_tokens",
+      "sha256": "bf1f03429332e37c2e903e5d4fcae745397d22de1e714f905df299c02d5c772e",
+      "rtc": false,
+      "size": 4733
+    },
+    {
+      "name": "tests.test_app_tool_prewarm",
+      "sha256": "3cf944e1c3e009064f8dda44911e29d13a1e2e6ef369b0eaa1971c6e9c2e6aef",
+      "rtc": false,
+      "size": 4710
+    },
+    {
+      "name": "tests.test_study_choice_applying",
+      "sha256": "0fa6f52febea669c9e24fdadf0abcd232bafdf03b1bb9f5d55445d7b23b06ab4",
+      "rtc": false,
+      "size": 4701
+    },
+    {
+      "name": "tests.test_agent_local_correction_replay",
+      "sha256": "6a4e3aac378c80177db3ed50a20e34d158150c6b14dc5c9574fa36fec9bda883",
+      "rtc": false,
+      "size": 4696
+    },
+    {
+      "name": "tests.test_participant_reply_receipt",
+      "sha256": "c734982797b206b04ea6f7a3ad089987b6a498c24d5ef42176518d2b2426f492",
+      "rtc": false,
+      "size": 4692
+    },
+    {
+      "name": "tests.test_provider_guides",
+      "sha256": "8b5e175f992a61a8d4581c47cba052564434c32dbab71286333fe639cd964314",
+      "rtc": false,
+      "size": 4672
+    },
+    {
+      "name": "tests.test_agent_route_hold_status",
+      "sha256": "91246e1cb102ec39e53b77b37af086a4a6fe96f6d64e29270a75d151e80da4f7",
+      "rtc": false,
+      "size": 4662
+    },
+    {
+      "name": "tests.test_team_board_scale",
+      "sha256": "00e24d900a668fb9948601ba9b16d7f1128a13b9568aac1f551beb200d374c30",
+      "size": 4662,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_peer_task_log_scale",
+      "sha256": "e6ae35074924523e098be4d5359127f52bbc19c1cf85c886bc4e567dc4276dfa",
+      "rtc": false,
+      "size": 4621
+    },
+    {
+      "name": "tests.test_org_review_handoff",
+      "sha256": "4844c04fa7da00bcd81d1d5537eee237a74ec0af49aaf7ecca403b3315e67b9c",
+      "rtc": false,
+      "size": 4620
+    },
+    {
+      "name": "tests.test_live_context_refresh",
+      "sha256": "3b5e6b8e26d21350e751012f45b29cba5cf14631582b63d62cc0a288c99acb00",
+      "rtc": false,
+      "size": 4555
+    },
+    {
+      "name": "tests.test_meet_text",
+      "sha256": "1e8e1623f10e304b0a24256d58aa297d7b85285941939e6d32c403a2904b1f0f",
+      "rtc": false,
+      "size": 4554
+    },
+    {
+      "name": "tests.test_agent_call_context_bytes",
+      "sha256": "41c2a0b19a7f16eee91c8b053cca225f9f87923862385701b0770018c9733b33",
+      "rtc": false,
+      "size": 4533
+    },
+    {
+      "name": "tests.test_agent_reader_boundaries",
+      "sha256": "16342499ca39859b9357aaaa0d862c7151b7c6e4dfee9c16361b140dbc6cbcbb",
+      "rtc": false,
+      "size": 4526
+    },
+    {
+      "name": "tests.test_agent_cli_author",
+      "sha256": "8c40396d6e733d2f93fc9f05e24415aa653f2ca44fbe3577d1371b0005790613",
+      "rtc": false,
+      "size": 4494
+    },
+    {
+      "name": "tests.test_org_allocations",
+      "sha256": "c7d5f5a5f31a62c237ad6b4126fbdc4fe91f75761297141674d95e337fd467d5",
+      "rtc": false,
+      "size": 4472
+    },
+    {
+      "name": "tests.test_storyboard_preview_projection",
+      "sha256": "f918306080f626137d7113b3cbcf4d8443119225f16e7feccbade5ff0741ae5b",
+      "rtc": false,
+      "size": 4469
+    },
+    {
+      "name": "tests.test_session_budgets",
+      "sha256": "5111704f039900df78578285e9529f8021a0ac4bae8bb8e9bc661a896b4e1d21",
+      "rtc": false,
+      "size": 4382
+    },
+    {
+      "name": "tests.test_app_catalog_rank_scale",
+      "sha256": "8c0385b63737bd66530d883ff9679433602920e370c0024c1ce87d416b451799",
+      "rtc": false,
+      "size": 4367
+    },
+    {
+      "name": "tests.test_live_context_resume",
+      "sha256": "7471dca61d1cc8afbb8af5b149a7d262aebe267c171252d62ac8df04e148ca28",
+      "rtc": false,
+      "size": 4351
+    },
+    {
+      "name": "tests.test_activity_fixture",
+      "sha256": "55c148d893f2becd0acd93d4fd629d1f11dfa26204141c1fb38080ce18d539ac",
+      "rtc": false,
+      "size": 4349
+    },
+    {
+      "name": "tests.test_hosted_empty_archives",
+      "sha256": "355e03d0813797750b8b3ac56e10bf10e68815ffc021aabb7a4a866ddfce234e",
+      "rtc": false,
+      "size": 4348
+    },
+    {
+      "name": "tests.test_agent_resource_feedback",
+      "sha256": "4046297f790022f979f8cbbabd7fef9f8bd5ac8af88512bfcef84049719575b0",
+      "rtc": false,
+      "size": 4346
+    },
+    {
+      "name": "tests.test_org_public_evidence",
+      "sha256": "e63dd5f0c27e1598c38371fa6399689e313b7b4e885c028bc65494ec25b3396a",
+      "rtc": false,
+      "size": 4339
+    },
+    {
+      "name": "tests.test_worker_memory",
+      "sha256": "666bf4c93ab80b7f46cc8789c7208caa3e833df3fadd5ed478361dc432a21358",
+      "rtc": false,
+      "size": 4281
+    },
+    {
+      "name": "tests.test_meet_interrupted_receipt",
+      "sha256": "fc6fb11e5be0624d7f157da661cbad4330bbedad1aabd0d17465bca959286ae8",
+      "size": 4249,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_channel_admin_snapshot",
+      "sha256": "987bd99e9a5962f50ca22da9f36d78bd1c2a259e7d3d4532dfb93b33e4e159d2",
+      "rtc": false,
+      "size": 4241
+    },
+    {
+      "name": "tests.test_attention_succession",
+      "sha256": "a972b5039c4f673a83764c279e77868bcd4b84d99920acf4ad9ecf1157cf3564",
+      "rtc": false,
+      "size": 4238
+    },
+    {
+      "name": "tests.test_active_appearance_updates",
+      "sha256": "6d7bf6bd572708671c9774428ebbef3383557c912996d3d8a27bec87adb0b1ca",
+      "rtc": false,
+      "size": 4199
+    },
+    {
+      "name": "tests.test_department_plan_updates",
+      "sha256": "97f81ed4269052c8ff7c4a2bb76781de6330e43849fa6696836d166f57a97ca0",
+      "rtc": false,
+      "size": 4169
+    },
+    {
+      "name": "tests.test_renderer_duration_custody",
+      "sha256": "a40aae84f663476d9078b7ba544a03265d205f55c7c9dec9d0d54b9710a57e1c",
+      "rtc": false,
+      "size": 4162
+    },
+    {
+      "name": "tests.test_org_private_channels",
+      "sha256": "94067ff0f5a3717494922fc3cd417292a5daefccb66f6f14666a5b04bbb05020",
+      "rtc": false,
+      "size": 4160
+    },
+    {
+      "name": "tests.test_agent_unified_reflection",
+      "sha256": "9b0df20e1287d3bd75539aaa96f12b751bbd131f3e514e078ba8e80f623b203e",
+      "rtc": false,
+      "size": 4132
+    },
+    {
+      "name": "tests.test_generic_workspace",
+      "sha256": "8c044e4e1be55d72e595741728d7c09705e7afa0a0f761ffa3beb7043fa60aed",
+      "rtc": false,
+      "size": 4081
+    },
+    {
+      "name": "tests.test_peer_founder",
+      "sha256": "cf11a8402baf8090f93d0ce0267843cee1085e7628d22b3eafd9d061188ab0ea",
+      "rtc": false,
+      "size": 4073
+    },
+    {
+      "name": "tests.test_exact_external",
+      "sha256": "6601fc11fb38fc2b4a043403ecc5bc294b62bd1451f0f7136d6eb7e18eaeb51f",
+      "rtc": false,
+      "size": 4031
+    },
+    {
+      "name": "tests.test_owner_history",
+      "sha256": "74520403c80f4f321f33ac0fc32ab713749ab13fdf1321e98c578640a5f056f1",
+      "rtc": false,
+      "size": 4015
+    },
+    {
+      "name": "tests.test_org_request_sources",
+      "sha256": "7671b7e1f3b3097ddca45db501bce5dd8ab1ef621f1e002eaa52b05f3e7447b1",
+      "rtc": false,
+      "size": 4005
+    },
+    {
+      "name": "tests.test_org_research_scope",
+      "sha256": "c8b4dde9a18f8224f1725c0d725d59c5334951705c6decdb2e85732f42eb4721",
+      "rtc": false,
+      "size": 3988
+    },
+    {
+      "name": "tests.test_cloud_direct_review",
+      "sha256": "8b1080158794c646ca06ab66912a6fcba5361056dec11d9178549b6ab4d09826",
+      "rtc": false,
+      "size": 3961
+    },
+    {
+      "name": "tests.test_public_title_rank_scale",
+      "sha256": "8223381aa1ceb58045b5aa5bca235bbb0872d9789ca025df86184079ecd13c73",
+      "rtc": false,
+      "size": 3943
+    },
+    {
+      "name": "tests.test_agent_recall_preferences",
+      "sha256": "de16c1b61a97ccce3a92f32717ef4259968bab06b6fba465afe839b43a5e1dee",
+      "rtc": false,
+      "size": 3929
+    },
+    {
+      "name": "tests.test_app_install_updates",
+      "sha256": "5926e254f54323c0ed789a785cb5e07d3d9755a204f6da6de647c66413b099f8",
+      "rtc": false,
+      "size": 3926
+    },
+    {
+      "name": "tests.test_placement_task_summary",
+      "sha256": "c29e7104445334f547549cc66de8331fdbcd4b6786a485655ffd99a29d6b9b3e",
+      "rtc": false,
+      "size": 3912
+    },
+    {
+      "name": "tests.test_agent_cli_examples_file",
+      "sha256": "a4f9846bfbae0007caaa41303a19ba39d4db2398f6827aacddfb1dded4c7e1b3",
+      "rtc": false,
+      "size": 3905
+    },
+    {
+      "name": "tests.test_status_context",
+      "sha256": "08dfa31c2a49ff8337d382d205acb6880a110c893545e6025f780fefd41d9ce5",
+      "rtc": false,
+      "size": 3886
+    },
+    {
+      "name": "tests.test_operations",
+      "sha256": "c736e618c33fd685197f3a83c2a49df901bc089191d4fd570a628a3ad431c681",
+      "rtc": false,
+      "size": 3841
+    },
+    {
+      "name": "tests.test_regression_work_description",
+      "sha256": "fec3fbb48de0f3b7232e819b8b8c732b58e77a11a5099e58c4523ccd4bd79a79",
+      "rtc": false,
+      "size": 3783
+    },
+    {
+      "name": "tests.test_pg_workspace",
+      "sha256": "e6e48c0ba9456189da68e8b7f25569b1f69e5d726149d76d5cdb2941ae5de54a",
+      "rtc": false,
+      "size": 3763
+    },
+    {
+      "name": "tests.test_service_replay",
+      "sha256": "5db00ba929e8082949cb0285e633eb79ff032db12f49d8c0f179db9d2c3fdf4f",
+      "rtc": false,
+      "size": 3704
+    },
+    {
+      "name": "tests.test_agent_live_context_private",
+      "sha256": "d60073365db25b808dba3eade11b19b73fc0819ffdc99811042ec46a0c633899",
+      "rtc": false,
+      "size": 3690
+    },
+    {
+      "name": "tests.test_agent_session_skill_scale",
+      "sha256": "885183941219d5edb83c16c8356ed827e61726791f40d0e9dcab6f8d1cc48239",
+      "rtc": false,
+      "size": 3684
+    },
+    {
+      "name": "tests.test_client_session_api",
+      "sha256": "5f97da4d4a9113c63ab4a0117739449c28ad15216c3121d290dc65bae1681ee3",
+      "rtc": false,
+      "size": 3625
+    },
+    {
+      "name": "tests.test_app_directory_fresh",
+      "sha256": "6441630b1f2a1d6657e8e4f4bade9376432e1fae0953e136afb4399a757e8da7",
+      "rtc": false,
+      "size": 3578
+    },
+    {
+      "name": "tests.test_inspection_cost_projection",
+      "sha256": "9368a28b9c47fc6490a1b7d55a35bff9532588cdaad4e8711d669b3436157053",
+      "rtc": false,
+      "size": 3543
+    },
+    {
+      "name": "tests.test_agent_storage_capacity",
+      "sha256": "698fd4f56b0b034aaa522db75a2c79ec0ca4710f454ac0f172bd304a87856896",
+      "rtc": false,
+      "size": 3524
+    },
+    {
+      "name": "tests.test_git_artifacts",
+      "sha256": "d9f3b106bad522454f6e5d3250287bf82063ab5f8cf3433aad4c95fedb7398a5",
+      "rtc": false,
+      "size": 3515
+    },
+    {
+      "name": "tests.test_org_result_visibility",
+      "sha256": "9ec2ea928094998efcbfabe2c1a9ca218a34b248bf5ac034964b84b4fa589827",
+      "rtc": false,
+      "size": 3472
+    },
+    {
+      "name": "tests.test_agent_inspect_ready_scale",
+      "sha256": "195b1bc5e49d0396bf1f61f21e6ea94f760b2c86a05fa96e39a5340b4acd7251",
+      "rtc": false,
+      "size": 3435
+    },
+    {
+      "name": "tests.test_agent_parallel_saturated",
+      "sha256": "7dcb407784f0a706e6953f0c72516b6e2803515d2c74cea9a10b64c24b22cc2f",
+      "rtc": false,
+      "size": 3409
+    },
+    {
+      "name": "tests.test_org_agenda",
+      "sha256": "76f0d52d78cf89eebf14627015f3007eb0993ac282c34160f654432714b85170",
+      "rtc": false,
+      "size": 3405
+    },
+    {
+      "name": "tests.test_org_pods",
+      "sha256": "e00bfebbb53a4acef95a765dfaed2ac31ca7f1e04dbcf1977b720f73267abec7",
+      "rtc": false,
+      "size": 3396
+    },
+    {
+      "name": "tests.test_client_terms",
+      "sha256": "1c08a8a6782f600b8c1a8b5152cc99558e909aef1243a23dd346c75fcc646717",
+      "rtc": false,
+      "size": 3380
+    },
+    {
+      "name": "tests.test_cloud_direct",
+      "sha256": "e21503ceb50b45c7dfcb7b61142d0be52a9e46c2120ca7308ccc921ec3f36a89",
+      "rtc": false,
+      "size": 3379
+    },
+    {
+      "name": "tests.test_live_observer_close",
+      "sha256": "7abbc918ac6205a83a9bf3eb26876170105e20d1faa799aea5cf2fdc8b9ce3ad",
+      "rtc": false,
+      "size": 3371
+    },
+    {
+      "name": "tests.test_org_reply_origins",
+      "sha256": "20ee1c41ee07972e09a2b9a5a8e6acf71a750686cfb61f1368e5827504752584",
+      "rtc": false,
+      "size": 3355
+    },
+    {
+      "name": "tests.test_research_retirement",
+      "sha256": "1a38e5cb50cd8f1e7bfdd8269012ef2cd0fa74b2caf1e1a00fd3e4b5b8f036a7",
+      "rtc": false,
+      "size": 3342
+    },
+    {
+      "name": "tests.test_cloud_source",
+      "sha256": "d685f0082d207f9be5603b8c4a3656a2ad2cab4982118a69c6117f293601d9b8",
+      "rtc": false,
+      "size": 3331
+    },
+    {
+      "name": "tests.test_owner_typed_mentions",
+      "sha256": "2c4e1f7b56840ad14dd85fa03c9330310546aed0c610b261949221f738512ca0",
+      "rtc": false,
+      "size": 3312
+    },
+    {
+      "name": "tests.test_pg_session_reads",
+      "sha256": "961c0af046fc6cac02321cd043136233d5186c779b89711b11be01f2bfdbb1d9",
+      "rtc": false,
+      "size": 3312
+    },
+    {
+      "name": "tests.test_worker_voice_control",
+      "sha256": "a8c1a4c70eb261f387fb950c1843336472bedb4ace963fe2eeb86ce054549a98",
+      "rtc": false,
+      "size": 3291
+    },
+    {
+      "name": "tests.test_org_consent",
+      "sha256": "459cadc0e5c25f4a6f575be8228bca7280ba38d1c13cf681f8c7eae3e4df86b1",
+      "rtc": false,
+      "size": 3286
+    },
+    {
+      "name": "tests.test_client_dialogue",
+      "sha256": "67bd1822760fad6c8a350c6f58f2f3cfc44222effa8da9a10eac21aad611d301",
+      "rtc": false,
+      "size": 3141
+    },
+    {
+      "name": "tests.test_org_guide_source_trials",
+      "sha256": "47d3f80918fee088ec472f9b4a46cc638e20a5571b8f5c4aa9ffd61abbeefa7e",
+      "rtc": false,
+      "size": 3119
+    },
+    {
+      "name": "tests.test_org_trial_approval",
+      "sha256": "dddbdca8d087eba7e725852c698f804dc7bd382e1b9f49a4ddf3069276f6b4e6",
+      "rtc": false,
+      "size": 3113
+    },
+    {
+      "name": "tests.test_guide_metadata_dates",
+      "sha256": "61d43334236439587dec64d8df65b703237dc4ff945071d2fe914b4727fab31e",
+      "rtc": false,
+      "size": 3078
+    },
+    {
+      "name": "tests.test_attention_exact_contacts",
+      "sha256": "17894db0361e589084184ae1da7b08f7904db12773695c1a424a41dd310b3eb3",
+      "rtc": false,
+      "size": 3064
+    },
+    {
+      "name": "tests.test_live_context_opening",
+      "sha256": "70d4fc096571aebf3488eff0efa5e4d7f54b853c07d5179cce20f589305f98f1",
+      "rtc": false,
+      "size": 3014
+    },
+    {
+      "name": "tests.test_native_scoped_task_overlap",
+      "sha256": "895526039666be1eec1edd86deb1d95288bcd8d39494146e951c78c7b5665641",
+      "rtc": false,
+      "size": 3010
+    },
+    {
+      "name": "tests.test_actor_screen_codec",
+      "sha256": "403beca8a28d70c95023055022eb77ed9de9f7b99f5faa451a495a52acaa56ab",
+      "rtc": false,
+      "size": 2960
+    },
+    {
+      "name": "tests.test_regression_case_drafts",
+      "sha256": "67b67eeaf90a30ea1b1d7254630b9b9ff689be871b98d1ca7c0622ed5fa5bec8",
+      "rtc": false,
+      "size": 2930
+    },
+    {
+      "name": "tests.test_cloud_session_services",
+      "sha256": "56021095614c5b969c653f70e844c4ffbc075c1d3068ae86d5ecfc586582c572",
+      "rtc": false,
+      "size": 2918
+    },
+    {
+      "name": "tests.test_catalog_excerpt",
+      "sha256": "48468377257bd3c918abbf746bb73ccad61635738e8691abe141e07068cc69bc",
+      "rtc": false,
+      "size": 2913
+    },
+    {
+      "name": "tests.test_live_caller_capture",
+      "sha256": "4b1acd5ee9f6a499219bbe85d5630f9150f5839864c69c51b5e1e51bd597a981",
+      "size": 2871,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_native_pg_deferred_revision",
+      "sha256": "0f0be92ba21fb01a5e0d09c9b3a826b759e10399b70c53a9aa7dafd9abf8dd66",
+      "rtc": false,
+      "size": 2856
+    },
+    {
+      "name": "tests.test_retired_public_actions",
+      "sha256": "ec613bf012fac10da36cb8487eb01ba6faf2660497a0392294d00a798574def1",
+      "rtc": false,
+      "size": 2800
+    },
+    {
+      "name": "tests.test_agent_excerpt_scale",
+      "sha256": "1a26991b8248c76ff4191adc6ad372e990d96b474c654b78c21b72d5ab7cb18b",
+      "rtc": false,
+      "size": 2778
+    },
+    {
+      "name": "tests.test_host_native_probe",
+      "sha256": "9ce0d294bc8ccfe57526748e44104cd5d643c8825a06d21982f09c6f59fde934",
+      "rtc": false,
+      "size": 2766
+    },
+    {
+      "name": "tests.test_org_coding_arrivals",
+      "sha256": "0802dde73f9a6f230f97c1b67d5ec37bcae9cccbd4fc77cc470f6c745c122e75",
+      "rtc": false,
+      "size": 2752
+    },
+    {
+      "name": "tests.test_org_retirement",
+      "sha256": "73c988fbc8922b12b3c49281cf288a792ea2a7e303ee160b088a2fc9304f9d00",
+      "rtc": false,
+      "size": 2722
+    },
+    {
+      "name": "tests.test_client_contracts",
+      "sha256": "212122ede7c736eb29d91390e5880c05f958057139d9092f1b8bc86bfdcee95e",
+      "rtc": false,
+      "size": 2720
+    },
+    {
+      "name": "tests.test_org_research_routes",
+      "sha256": "3dbde093d429c487f5369313a776b00afef2637636465a3862d8a277d3508b86",
+      "rtc": false,
+      "size": 2713
+    },
+    {
+      "name": "tests.test_native_public_cases_current",
+      "sha256": "c2675fedbda60721ada16ddd3475ee12f64e06b9698864b3809aa8c8f1cf466e",
+      "rtc": false,
+      "size": 2698
+    },
+    {
+      "name": "tests.test_agent_recall_order",
+      "sha256": "eefad9c4ab258b94541d6a4017fadd5645a978dfa593f8b0a0366e3babda5e64",
+      "rtc": false,
+      "size": 2653
+    },
+    {
+      "name": "tests.test_mail_retirement",
+      "sha256": "3c720845bf1113f79a28f5a43189b229c3ee4d730fbb088323c4423279ab4704",
+      "rtc": false,
+      "size": 2451
+    },
+    {
+      "name": "tests.test_native_pg_knowledge",
+      "sha256": "0bc798d39aa1261b37fa4e7de673e5d826cd4f0a67efb67de0e0ede0fe264b22",
+      "rtc": false,
+      "size": 2394
+    },
+    {
+      "name": "tests.test_org_reviews",
+      "sha256": "c61452baf8d269236a4e0e333d0161c4ce1bb45be960a7bea516da00326e540b",
+      "rtc": false,
+      "size": 2332
+    },
+    {
+      "name": "tests.test_cloud_builder",
+      "sha256": "8b97c1a97e56843d15b75c4411ce5f315dbfc8e6271650575fdebb2b98985c74",
+      "rtc": false,
+      "size": 2236
+    },
+    {
+      "name": "tests.test_library_summary_projection",
+      "sha256": "747218ed4dbf669b04ac74e9974ef2496a4823e9d725eb6f3f221aa2131ede32",
+      "rtc": false,
+      "size": 2182
+    },
+    {
+      "name": "tests.test_org_ci_followup",
+      "sha256": "8def1cfb717096561694d150ebc5ae373e1e161d78342db19dead0557fe44211",
+      "rtc": false,
+      "size": 2133
+    },
+    {
+      "name": "tests.test_org_trial_objectives",
+      "sha256": "0fb270bf7020ab0a804269814ad17abadfc29681c080773989ed3e79928affad",
+      "rtc": false,
+      "size": 2051
+    },
+    {
+      "name": "tests.test_cloud_pull",
+      "sha256": "2863818f7016a9b823068f97ab2e1fb544874d386be21a20164fae0ce742dd09",
+      "rtc": false,
+      "size": 2039
+    },
+    {
+      "name": "tests.test_appearance_pg",
+      "sha256": "ba415dab04c288694a144de3d14614f5c2cd46e343b637684c46c07b41ccba8d",
+      "rtc": false,
+      "size": 1915
+    },
+    {
+      "name": "tests.test_meet_appliance",
+      "sha256": "2e05b5f4bcef61a6a7f1e109ef4333a454645a73c1b264abd9876dea1a2c7273",
+      "rtc": false,
+      "size": 1880
+    },
+    {
+      "name": "tests.test_demo_cli_contract",
+      "sha256": "2b6e81f479bee0fa82c8d60d8d7aa95bd4c421014b316e379d067e5652938479",
+      "rtc": false,
+      "size": 1845
+    },
+    {
+      "name": "tests.test_department_sessions",
+      "sha256": "a792ad069b2b23053b374f7d47ad73463a1830c3800cc1cb944617892b128474",
+      "rtc": false,
+      "size": 1798
+    },
+    {
+      "name": "tests.test_org_private_clock",
+      "sha256": "3bbb8ec993bc3bc1313c5bdf1eb71bdd5c13249a648a394e2a6bdfcd716e7a69",
+      "rtc": false,
+      "size": 1768
+    },
+    {
+      "name": "tests.test_cloud_maintenance",
+      "sha256": "1533f93f30fc3af04d9dab8ac7a249bc4be0425d6975b3123e1df088a31fca83",
+      "rtc": false,
+      "size": 1630
+    },
+    {
+      "name": "tests.test_org_inboxes",
+      "sha256": "6492eb76101ddf8538d095d8826d2d746da2e80fd95baa043d7d01282c0f00cb",
+      "rtc": false,
+      "size": 1556
+    },
+    {
+      "name": "tests.test_storyboard_text",
+      "sha256": "b5cb4c894786644b5b4ff6d24e01f76bef1ad0fd7122e710e324a6bd0dcf5d96",
+      "rtc": false,
+      "size": 1502
+    },
+    {
+      "name": "tests.test_agent_group_private_draft",
+      "sha256": "fa71e8d49212aaa0b4484a8b9595befd10297d5ed10f90b103cb477c96f4683f",
+      "rtc": false,
+      "size": 1264
+    },
+    {
+      "name": "tests.test_client_cards",
+      "sha256": "050be126c06fa7ed5a0c322d82619792a00deaba97686eac5d3520f39cc3251c",
+      "rtc": false,
+      "size": 1188
+    },
+    {
+      "name": "tests.test_org_episodes",
+      "sha256": "06be25a8919d82307cb2ca57849790255d85b970f056ff8aad1a54173c29c051",
+      "rtc": false,
+      "size": 1110
+    },
+    {
+      "name": "tests.test_department_funding",
+      "sha256": "5e81156900c06f98593d501bed6e56728772afbdcb814cb147ca111ee21c2c97",
+      "rtc": false,
+      "size": 1062
+    },
+    {
+      "name": "tests.test_org_private_focus",
+      "sha256": "db1463b7e302098be21b600cc4812e4d05415866b3baafea2eab3e26bd2226af",
+      "rtc": false,
+      "size": 1008
+    },
+    {
+      "name": "tests.test_member_schedule",
+      "sha256": "15cd5967e6ed66981806e9a225ddae2a7ce02555216c02e52e33d0df70a55e57",
+      "rtc": false,
+      "size": 889
+    },
+    {
+      "name": "tests.test_cloud_compute",
+      "sha256": "aac13a09c59a1151a93755d5e20b33d72f99532d17f2410a051fa299eed4f4d5",
+      "rtc": false,
+      "size": 705
+    },
+    {
+      "name": "tests.test_agent_anam_transport",
+      "sha256": "9f6cbcf0b50c0766a79bba367356da388d3f286d18107cb5f3991704b13910ff",
+      "size": 57285,
+      "rtc": true
+    },
+    {
+      "name": "tests.test_agent_camera",
+      "sha256": "945a62ada3bd98f97f3498b61a7231cc6fff5f14c814ee3972e6eddf9fa32d17",
+      "rtc": true,
+      "size": 11571
+    },
+    {
+      "name": "tests.test_agent_common_performance",
+      "sha256": "f0ef4bd8b5499d07359c47ec7c6f7522b90085306e9a32507fd446cc514a4fe5",
+      "rtc": true,
+      "size": 8798
+    }
+  ]
+}
