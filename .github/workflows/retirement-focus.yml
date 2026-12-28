@@ -1,0 +1,29 @@
+name: Studio isolated retirement focus paired diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['retirement-focus-diagnostic.json']
+permissions:
+  contents: read
+jobs:
+  retirement:
+    name: retirement-${{ matrix.engine }}-${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ['chromium','webkit']
+        mode: ['baseline','fixed']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-retirement-webkit.sh "$PWD/run-retirement-webkit.sh" '${{ matrix.mode }}' "$PWD/webkit-blob-engine.cjs" "$PWD/retirement-focus-diagnostic.json"
+          else
+            bash bootstrap-retirement-chromium.sh "$PWD/run-retirement-chromium.sh" '${{ matrix.mode }}' "$PWD/retirement-focus-diagnostic.json"
+          fi

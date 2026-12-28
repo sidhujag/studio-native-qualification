@@ -1,0 +1,22 @@
+name: Studio R51 paired WebKit baseline controls
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['bootstrap-r51-webkit-paired.sh']
+permissions:
+  contents: read
+jobs:
+  webkit:
+    name: webkit-paired-${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['focused','participant']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-r51-webkit-paired.sh "$PWD/run-r51-webkit-paired.sh" '${{ matrix.mode }}' "$PWD/webkit-blob-engine.cjs"
