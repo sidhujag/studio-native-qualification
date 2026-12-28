@@ -1,0 +1,25 @@
+name: R44 R45 same-runner grouped WebKit Shared Links comparison
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/r45-webkit-pager-grouped.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    name: ${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['group3-baseline-first','group3-candidate-first','full-baseline-first','full-candidate-first']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Same engine and host original exact grouped assertions, both orders
+        env:
+          ORDER: ${{ matrix.mode }}
+        run: bash bootstrap-webkit-pager-matched.sh "$PWD/run-webkit-pager-grouped.sh" "$ORDER" "$PWD/webkit-blob-engine.cjs"
