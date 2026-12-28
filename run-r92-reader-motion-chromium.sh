@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$WORK/source"
+test "$(git rev-parse HEAD)" = 089eb4e640487ebc99bf87eef4517a2b0555cbf6
+test "$(git rev-parse 'HEAD^{tree}')" = 518f783b53867d9f19cbacd86fc706170e233a04
+test -z "$(git status --porcelain)"
+export CHROME_PATH="$(node -e 'const m=require("@sparticuz/chromium"); (m.default||m).executablePath().then(console.log)')"
+"$CHROME_PATH" --version
+export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) mode=$MODE"
+python3 - <<'PY'
+import json,hashlib,os
+from pathlib import Path
+for p in json.loads(Path(os.environ["WORK"]+"/patch.json").read_text()):
+    path=Path(p["path"]);raw=path.read_bytes()
+    oid=hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\x00"+raw).hexdigest();assert oid==p["preimage"],oid
+    for ch in p["changes"]:
+        a,b=map(str.encode,ch[:2]);n=ch[2] if len(ch)>2 else 1;assert raw.count(a)==n;raw=raw.replace(a,b,n)
+    assert raw.count(b"Independent settings reader motion")==1
+    path.write_bytes(raw);print("DIAGNOSTIC_PATCH",path,oid,hashlib.sha256(raw).hexdigest(),flush=True)
+PY
+test "$(git diff --name-only | tr '\n' ' ' | sed 's/ $//')" = "tests/apps_shell.cjs"
+node --test --test-name-pattern='Independent settings reader motion' tests/apps_shell.cjs

@@ -1,0 +1,29 @@
+name: Studio R92 current access grant projection timing and exact original
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r92-grant-marker.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [grant-marker]
+        engine: [chromium,webkit]
+    name: ${{ matrix.mode }}-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-r92-grant-marker-webkit.sh "$PWD/run-r92-grant-marker-webkit.sh" focused "$PWD/webkit-apps-engine.cjs" "$PWD/r92-grant-marker.json"
+          else
+            bash bootstrap-r92-grant-marker-chromium.sh "$PWD/run-r92-grant-marker-chromium.sh" focused "$PWD/r92-grant-marker.json"
+          fi
