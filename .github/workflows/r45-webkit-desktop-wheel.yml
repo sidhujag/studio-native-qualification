@@ -1,0 +1,18 @@
+name: R45 narrow desktop WebKit original wheel controls
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/r45-webkit-desktop-wheel.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact original wheel assertions on narrow desktop WebKit, touch option retained
+        run: bash bootstrap-r45-webkit-desktop-wheel.sh "$PWD/run-r45-webkit-desktop-wheel.sh" wheel "$PWD/webkit-desktop-wheel-engine.cjs"
