@@ -1,0 +1,18 @@
+name: R46 literal recall diagnostic on real signed synthetic sources
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['expected-r46-literal-probe.json']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact immutable product plus new synthetic diagnostics
+        run: bash bootstrap-r46-literal-probe.sh 0
