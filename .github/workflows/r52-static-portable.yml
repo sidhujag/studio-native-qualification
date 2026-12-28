@@ -1,0 +1,28 @@
+name: Studio R52 portable static browser test diagnostics
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r52-portable-static.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ['chromium','webkit']
+    name: portable-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-r52-static-portable-webkit.sh "$PWD/run-r52-static-portable-webkit.sh" focused "$PWD/webkit-blob-engine.cjs" "$PWD/r52-portable-static.json"
+          else
+            bash bootstrap-r52-static-portable-chromium.sh "$PWD/run-r52-static-portable-chromium.sh" focused "$PWD/r52-portable-static.json"
+          fi
