@@ -1,0 +1,17 @@
+[
+  {
+    "path": "tests/participants.cjs",
+    "changes": [
+      [
+        "        return el.scrollTop===0&&visible(el.firstChild)&&visible(el.querySelector(\"[role=listitem] bdi\"));",
+        "        const rect=n=>{range.selectNodeContents(n);return [...range.getClientRects()].map(r=>r.toJSON())};\n        const b=el.closest(\".ph-compose\").querySelector(\".ph-options button\"),d=el.closest(\".ph-compose\").querySelector(\"textarea\");\n        return {pass:el.scrollTop===0&&visible(el.firstChild)&&visible(el.querySelector(\"[role=listitem] bdi\")),scroll:el.scrollTop,box:box.toJSON(),head:rect(el.firstChild),first:rect(el.querySelector(\"[role=listitem] bdi\")),button:b.getBoundingClientRect().toJSON(),draft:d.getBoundingClientRect().toJSON(),compose:el.closest(\".ph-compose\").getBoundingClientRect().toJSON(),font:getComputedStyle(el).fontSize,line:getComputedStyle(el).lineHeight,decisionFont:getComputedStyle(b).fontSize,decisionLine:getComputedStyle(b).lineHeight,scrollY,viewport:[innerWidth,innerHeight]};"
+      ],
+      [
+        "      assert.ok(first,\"Show the change and the first recipient together at double text size\");",
+        "      console.log(\"AUDIENCE_R54 \"+JSON.stringify(first));assert.ok(first.pass,\"Show the change and the first recipient together at double text size \"+JSON.stringify(first));"
+      ]
+    ],
+    "preimage": "d2a5fbc3c2b7b03b25fc08949406af5a664cad3e",
+    "posthash": "2787ee1a5d4a5b5df22d97d68fe4e90c31afdeace82e6bdb76c4e8b5d77267f5"
+  }
+]
