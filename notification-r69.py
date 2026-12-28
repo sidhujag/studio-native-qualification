@@ -84,7 +84,7 @@ class NativeWorkerNotification(TestCase):
             room=org_chat.change(db,now,dict(action='create_group',title='Actual notification room',
                                members=list(members.values())))['group_id']
             revision=db.execute('SELECT revision FROM org_chat_groups WHERE id=%s',(room,)).fetchone()[0]
-            prior=org_chat.post(db,now,dict(group_id=room,revision=revision,body='Shared prior marker',mentions=[]))['event_id']
+            prior=org_chat.post(db,now,dict(group_id=room,revision=revision,body='Shared prior marker'),passive=True)['event_id']
         service=SimpleNamespace(swarm=SimpleNamespace(db_path=f.path,model_provider='local'),
             config=SimpleNamespace(origin=hiring.ORIGIN,deployment='test-build',encryption=None),pool=f.path.pool)
         peers=[]
@@ -130,7 +130,7 @@ class NativeWorkerNotification(TestCase):
         def new_posts(marker):
             with f.db() as db:
                 p=org_chat.post(db,int(time.time()),dict(group_id=room,revision=revision,
-                    body=marker+' passive marker',mentions=[]))['event_id']
+                    body=marker+' passive marker'),passive=True)['event_id']
                 s=org_chat.post(db,int(time.time()),dict(group_id=room,revision=revision,
                     body='@Target Analyst '+marker+' confirm build.',mentions=[members[target]]))
                 self.assertEqual(s['responders'],[members[target]])
