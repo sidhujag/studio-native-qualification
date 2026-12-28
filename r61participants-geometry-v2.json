@@ -1,0 +1,17 @@
+[
+  {
+    "path": "tests/participants.cjs",
+    "preimage": "138d4595791b408c92d7e07a498b017eddf08e54",
+    "changes": [
+      [
+        "  await draft.fill(\"Road 26\");\n  await p.evaluate(()=>scrollTo(0,0));await settle();\n  assert.ok(await draft.evaluate(el=>el===document.activeElement&&el.getBoundingClientRect().top>=innerHeight));",
+        "  await draft.fill(\"Road 26\");\n  await p.evaluate(()=>scrollTo(0,0));await settle();\n  console.log(\"ROTATION_OLD_GEOMETRY\",JSON.stringify(await draft.evaluate(el=>({top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,focus:el===document.activeElement,innerHeight,scrollY,max:document.documentElement.scrollHeight-innerHeight}))));\n  await p.setViewportSize({width:501,height:180});await settle();\n  await p.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));await settle();await end();\n  await p.evaluate(()=>scrollTo(0,0));await settle();\n  console.log(\"ROTATION_SHORT_GEOMETRY\",JSON.stringify(await draft.evaluate(el=>({top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,focus:el===document.activeElement,innerHeight,scrollY,max:document.documentElement.scrollHeight-innerHeight}))));\n  assert.ok(await draft.evaluate(el=>el===document.activeElement&&el.getBoundingClientRect().top>=innerHeight));"
+      ],
+      [
+        "  const top=await p.evaluate(()=>{scrollTo(0,61);return scrollY;});\n  assert.ok(top>50);",
+        "  console.log(\"BACK_OLD_GEOMETRY\",JSON.stringify(await p.evaluate(()=>({innerHeight,scrollY,max:document.documentElement.scrollHeight-innerHeight}))));\n  if(mode!==\"delayed\"){await p.setViewportSize({width:320,height:180});await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));await checkNavigationFocus(back);}\n  const top=await p.evaluate(()=>{scrollTo(0,61);return scrollY;});\n  console.log(\"BACK_SHORT_GEOMETRY\",JSON.stringify(await p.evaluate(()=>({innerHeight,scrollY,max:document.documentElement.scrollHeight-innerHeight}))));\n  assert.ok(top>50);"
+      ]
+    ],
+    "postoid": "378b1a2c95e9219b1fdd82ac03ee2c5b93148390"
+  }
+]
