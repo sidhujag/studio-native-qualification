@@ -1,0 +1,29 @@
+name: Studio R62 exact paired ordering and mounted Search
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r62-independent-apps.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [apps,team]
+        engine: [chromium,webkit]
+    name: ${{ matrix.mode }}-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-r62-independent-${{ matrix.mode }}-webkit.sh "$PWD/run-r62-independent-${{ matrix.mode }}-webkit.sh" focused "$PWD/webkit-apps-engine.cjs" "$PWD/r62-independent-${{ matrix.mode }}.json"
+          else
+            bash bootstrap-r62-independent-${{ matrix.mode }}-chromium.sh "$PWD/run-r62-independent-${{ matrix.mode }}-chromium.sh" focused "$PWD/r62-independent-${{ matrix.mode }}.json"
+          fi
