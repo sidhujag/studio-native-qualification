@@ -1,0 +1,21 @@
+[
+  {
+    "path": "tests/participants.cjs",
+    "preimage": "36e688188e54b670ddfa3229aa5cef6d1895709e",
+    "changes": [
+      [
+        "for(const [width,height] of [[320,180],[390,720]])for(const path of [\"retry\",\"cancel\",\"forget\",\"audience\",\"mention\"])",
+        "for(const [width,height] of [[320,180],[390,720]])for(const path of [\"retry\",\"cancel\",\"forget\",\"audience\",\"mention\",...(height===180?[\"audience enlarged\"]:[])])"
+      ],
+      [
+        "  if(path===\"audience\"){\n    await p.evaluate(async()=>{\n      fixture.people.push(...Array.from({length:32},(_,i)=>({...fixture.joined,id:\"guest\"+i,name:\"Reviewer \"+(i+1)})));",
+        "  if(path===\"audience\"||path===\"audience enlarged\"){\n    await p.evaluate(async()=>{\n      fixture.people.push(...Array.from({length:32},(_,i)=>({...fixture.joined,id:\"guest\"+i,name:\"Reviewer \"+(i+1)})));"
+      ],
+      [
+        "    const current=await reach(\"Use current audience\");\n    assert.ok(await button(p,\"Send message\").isDisabled());",
+        "    if(path===\"audience enlarged\"){\n      const g=await p.locator('.ph-compose .ph-prompt').evaluate(async el=>{\n        el.style.fontSize=2*parseFloat(getComputedStyle(el).fontSize)+\"px\";\n        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));\n        const rect=e=>{const r=e.getBoundingClientRect();return [r.top,r.bottom,r.left,r.right];};\n        const range=document.createRange();range.selectNodeContents(el.firstChild);\n        const header=[...range.getClientRects()].map(r=>[r.top,r.bottom]);\n        const names=[...el.querySelectorAll('[role=listitem] bdi')].slice(0,4).map(n=>{range.selectNodeContents(n);return {name:n.textContent,rects:[...range.getClientRects()].map(r=>[r.top,r.bottom])};});\n        const style=getComputedStyle(el),b=el.getBoundingClientRect();\n        return {header,names,rect:rect(el),font:style.fontSize,line:style.lineHeight,max:style.maxHeight,ch:el.clientHeight,sh:el.scrollHeight,st:el.scrollTop,decision:rect(el.parentElement.querySelector('button')),visible:names.some(n=>n.rects.some(([top,bottom])=>top>=Math.max(b.top,0)-1&&bottom<=Math.min(b.bottom,innerHeight)+1))};\n      });console.log('AUDIENCE_2X '+JSON.stringify(g));assert.ok(g.visible,JSON.stringify(g));\n    }\n    const current=await reach(\"Use current audience\");\n    assert.ok(await button(p,\"Send message\").isDisabled());"
+      ]
+    ],
+    "posthash": "58034baa700abe2dde53bfdfbc7c91a6ff6b2d926cdff63753400041dc58b2a6"
+  }
+]

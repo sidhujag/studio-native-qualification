@@ -1,0 +1,29 @@
+name: Studio R53 audience and isolated holistic UI qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r53-audience.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [audience, holistic]
+        engine: [chromium, webkit]
+    name: ${{ matrix.kind }}-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-r53-${{ matrix.kind }}-webkit.sh "$PWD/run-r53-${{ matrix.kind }}-webkit.sh" focused "$PWD/webkit-blob-engine.cjs" "$PWD/r53-audience.json"
+          else
+            bash bootstrap-r53-${{ matrix.kind }}-chromium.sh "$PWD/run-r53-${{ matrix.kind }}-chromium.sh" focused "$PWD/r53-audience.json"
+          fi
