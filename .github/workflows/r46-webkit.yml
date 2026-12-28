@@ -1,0 +1,25 @@
+name: Exact R46 WebKit updated and original focused controls
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/r46-webkit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    name: r46-webkit-${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['profile','shared','old']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact product and original offline browser assertions
+        env:
+          BROWSER_MODE: ${{ matrix.mode }}
+        run: bash bootstrap-r46-webkit.sh "$PWD/run-r46-webkit.sh" "$BROWSER_MODE" "$PWD/webkit-blob-engine.cjs"
