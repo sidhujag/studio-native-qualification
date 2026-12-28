@@ -1,0 +1,41 @@
+{
+  "head": "e6d3fa1ca98e1cc454b5c9239022612697fff61f",
+  "tree": "cb00207a6cb8fdd0c86a74bd6f80d1a11f8023a0",
+  "patches": {
+    "physical": [
+      {
+        "path": "tests/test_team_board_index.py",
+        "preimage": "b90d1c0d63ea976a3181174b043b81b091b0e340",
+        "changes": [
+          [
+            "            if \"org_peer_entries\" in sql:\n                explain(\"branches\", sql, params)\n            if \"org_peer_task_events\" in sql:",
+            "            if \"org_peer_entries\" in sql:\n                # The exact relation/index discovery names the peer table in\n                # a catalog predicate; it is not a second branch traversal.\n                catalog = (\"FROM pg_catalog.pg_class\" in sql and\n                           \"relname IN ('org_peer_entries','org_peer_references')\" in sql)\n                explain(\"catalog\" if catalog else \"branches\", sql, params)\n            if \"org_peer_task_events\" in sql:"
+          ],
+          [
+            "                # One cursor, one complete set of branches and one receipt\n                # read for this batch. Do not replay tasks per displayed card.\n                for reads in (baseline, plans):\n                    self.assertEqual({key:len(value) for key,value in reads.items()},\n                                     {\"roots\":1, \"branches\":1, \"receipts\":1})\n                    self.assertEqual(reads[\"roots\"][0][\"Actual Rows\"], roots)",
+            "                # One cursor, one bounded catalog lookup, one complete set\n                # of branches and one receipt read. Never replay per card.\n                for reads in (baseline, plans):\n                    self.assertEqual({key:len(value) for key,value in reads.items()},\n                                     {\"roots\":1, \"catalog\":1, \"branches\":1, \"receipts\":1})\n                    self.assertEqual(reads[\"roots\"][0][\"Actual Rows\"], roots)\n                    self.assertEqual(reads[\"catalog\"][0][\"Actual Rows\"], 2)\n                    self.assertEqual(_work(reads[\"catalog\"])[0], 0)"
+          ],
+          [
+            "                for key in (\"branches\", \"receipts\"):\n                    visits, blocks = _work(plans[key])\n                    self.assertLessEqual(visits, max(_work(baseline[key])[0], 6*roots))\n                    self.assertLessEqual(blocks, 32*roots)",
+            "                for key in (\"branches\", \"receipts\"):\n                    # Charge the catalog lookup to branch work as before;\n                    # classification must not loosen any physical threshold.\n                    measured = plans[key] + (plans[\"catalog\"] if key == \"branches\" else [])\n                    small = baseline[key] + (baseline[\"catalog\"] if key == \"branches\" else [])\n                    visits, blocks = _work(measured)\n                    self.assertLessEqual(visits, max(_work(small)[0], 6*roots))\n                    self.assertLessEqual(blocks, 32*roots)"
+          ]
+        ],
+        "notes": "Exact 741d fixture; catalog count + physical overhead retained, strict branch/roots/receipts count unchanged, no product changes. Tests must rerun actual PG19.",
+        "posthash": "15181deeb95bab569a51555270a2f35cc326ef470160466f0c01790fa10aaa18"
+      },
+      {
+        "path": "tests/test_peer_hosts.py",
+        "preimage": "b954af08ed89310a67a79fa9592d089fd6b92ad9",
+        "changes": [
+          [
+            "        def approval():\n            from studio import org_peer_services\n            with org_store.database(p.path) as db:\n                with trace_statements() as trace:\n                    deployment,seats=org_peer_services.approval(db,p.now,\"offline\")\n                self.assertEqual(deployment,\"offline\")\n                self.assertEqual(sum(\"SELECT id FROM org_members WHERE active=1 AND rank='coordinator'\" in q\n                                     for q in trace),1)\n                return dict(seats)",
+            "        def approval():\n            from studio import org_peer_services, org_roster\n            with org_store.database(p.path) as db:\n                with trace_statements() as trace, patch.object(org_roster,\"coordinator\",wraps=org_roster.coordinator) as root:\n                    deployment,seats=org_peer_services.approval(db,p.now,\"offline\")\n                self.assertEqual(deployment,\"offline\")\n                root.assert_called_once()\n                # The full read scope already contains the active roster.\n                # Validate the unique root once without redundant SQL.\n                active=list(root.call_args.kwargs[\"active_members\"])\n                self.assertEqual({m[\"id\"] for m in active},set(dict(seats)))\n                self.assertEqual([m[\"id\"] for m in active if m[\"rank\"]==\"coordinator\"],[provider_id])\n                self.assertEqual(sum(\"SELECT id FROM org_members WHERE active=1 AND rank='coordinator'\" in q\n                                     for q in trace),0)\n                return dict(seats)"
+          ]
+        ],
+        "posthash": "0732040ac9add39c41de4e4fd2d259b4d6de2f469e9ac9afa2a61ab3e96fbda2"
+      }
+    ],
+    "live": [],
+    "media": []
+  }
+}
