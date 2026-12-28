@@ -1,0 +1,18 @@
+name: Native R46 owner Work case-history physical scale
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['expected-owner-case.json']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact owner board SQL, synthetic history and index control
+        run: bash bootstrap-owner-case.sh 0
