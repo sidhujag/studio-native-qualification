@@ -40,5 +40,4 @@ for p in json.loads(Path(os.environ["WORK"]+"/patch.json").read_text()):
     path.write_bytes(raw);print("DIAGNOSTIC_PATCH",path,oid,hashlib.sha256(raw).hexdigest(),flush=True)
 PY
 test "$(git diff --name-only | tr '\n' ' ' | sed 's/ $//')" = "tests/apps_shell.cjs"
-node --test --test-name-pattern='Nested chooser · native reverse departure cannot activate underlying Send|Pass53 chooser passive exact keyboard .* (same|removed|dismiss|native Tab|native Shift\+Tab)
- tests/apps_shell.cjs
+node --test --test-name-pattern='Nested chooser · native reverse departure cannot activate underlying Send|Pass53 chooser passive exact keyboard .* (same|removed|dismiss|native Tab|native Shift\+Tab)$' tests/apps_shell.cjs
