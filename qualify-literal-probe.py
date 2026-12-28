@@ -137,7 +137,7 @@ def terminate(child):
     return True
 def run(m,name):
     log=out/(m["name"][6:]+".log")
-    loader="import faulthandler,os,sys,unittest,importlib.util; sys.path[0]=os.getcwd(); faulthandler.dump_traceback_later(180,repeat=True); spec=importlib.util.spec_from_file_location(sys.argv[1],os.path.join(os.getcwd(),'..','literal-recall-diagnostic.py')); mod=importlib.util.module_from_spec(spec); sys.modules[sys.argv[1]]=mod; spec.loader.exec_module(mod); unittest.main(module=mod,argv=['unittest','-v','LiteralUnified.test_history_explicit_identifiers','LiteralUnified.test_observation_explicit_query_does_not_become_recent'])"
+    loader="import faulthandler,os,sys,unittest,importlib.util; sys.path[0]=os.getcwd(); faulthandler.dump_traceback_later(180,repeat=True); spec=importlib.util.spec_from_file_location('agent0_literal_diagnostic',os.path.join(os.getcwd(),'..','literal-recall-diagnostic.py')); mod=importlib.util.module_from_spec(spec); sys.modules[spec.name]=mod; spec.loader.exec_module(mod); unittest.main(module=mod,argv=['unittest','-v','LiteralUnified.test_history_explicit_identifiers','LiteralUnified.test_observation_explicit_query_does_not_become_recent'])"
     start=time.monotonic(); timeout=False; cancel=False
     with log.open("wb") as f:
         child=subprocess.Popen([sys.executable,"-B","-W","error::RuntimeWarning","-c",loader,m["name"]],cwd=repo,env=env(name),stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
