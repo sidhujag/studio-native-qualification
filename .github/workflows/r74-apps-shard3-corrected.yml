@@ -1,0 +1,22 @@
+name: Studio R74 WebKit exact complement shard3 file-parent exclusion
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r74-apps-shard3-corrected-manifest.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [shell3]
+    name: ${{ matrix.kind }}-webkit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-r74-apps-shards-webkit.sh "$PWD/run-r74-apps-shards-webkit.sh" '${{ matrix.kind }}' "$PWD/webkit-apps-engine.cjs" "$PWD/r74-apps-shard3-corrected-manifest.json"
