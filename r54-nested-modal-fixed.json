@@ -1,0 +1,28 @@
+[
+  {
+    "path": "tests/apps_shell.cjs",
+    "changes": [
+      [
+        "for(const role of [\"owner\",\"participant\"])for(const width of [320,1320])for(const mode of [\"same\",\"removed\",\"newer\",\"clipped\",\"failure\",\"refocus\",\"blur\",\"query\",\"superseded\",\"dismiss\",\"resize\",\"pending wheel\",\"pending wheel return\",\"native Tab\",\"native Shift+Tab\"])test(\"Pass53 chooser passive exact keyboard \"+role+\" \"+width+\" \"+mode,async t=>{",
+        "for(const width of [320,1320])test(\"Nested chooser · native reverse departure cannot activate underlying Send \"+width,async t=>{\n const {p,dm,state,app,requests,writes,channel}=await mount(t,{role:\"owner\",width,height:380});await dm();\n const items=[app,...Array.from({length:7},(_,i)=>({...app,id:\"fixture-\"+i,name:\"App \"+(i+1)}))];\n const started=Promise.withResolvers(),held=Promise.withResolvers();let hold=false;\n t.after(()=>held.resolve({items,pins:[],next:null}));\n state.hook=d=>{if(d.action!==\"catalog\")return null;if(hold){hold=false;started.resolve(d);return held.promise;}return {items,pins:[],next:null};};\n const synthetic=\"Unsent synthetic draft\";const draft=p.locator(\"#draft\");await draft.fill(synthetic);\n const sends=[];await p.route(\"**/api/studio?op=message\",async route=>{\n   sends.push(route.request().postDataJSON());await route.fulfill({status:503,json:{error:\"Synthetic offline refusal\"}});\n });\n await p.locator(\"#send .apps-add\").press(\"Enter\");const chooser=p.locator(\".apps-chooser\"),search=chooser.getByRole(\"searchbox\"),list=chooser.locator(\".apps-found\");\n await list.locator(\".apps-result\").nth(1).waitFor();await search.press(\"ArrowDown\");await p.keyboard.press(\"Tab\");\n assert.ok(await list.locator(\".apps-result\").nth(1).evaluate(el=>document.activeElement===el));\n hold=true;channel.app_revision++;await p.clock.fastForward(6500);assert.deepEqual(await started.promise,{action:\"catalog\",query:\"\"});\n await p.evaluate(()=>{window.underlayNativeTrace=[];const menu=document.querySelector(\".apps-chooser\");\n for(const [id,type] of [[\"post\",\"click\"],[\"send\",\"submit\"]])document.getElementById(id).addEventListener(type,e=>underlayNativeTrace.push({id,type,trusted:e.isTrusted,open:menu.open,modal:menu.matches(\":modal\"),target:e.target.id}),true);});\n const steps=[];let parked=false;\n for(let i=0;i<12;i++){await p.keyboard.press(\"Shift+Tab\");const row=await p.evaluate(()=>({id:document.activeElement.id||document.activeElement.className||document.activeElement.tagName,hasFocus:document.hasFocus(),open:document.querySelector(\".apps-chooser\").open,modal:document.querySelector(\".apps-chooser\").matches(\":modal\"),post:document.activeElement.id===\"post\",postEnabled:!document.getElementById(\"post\").disabled}));steps.push(row);if(row.post){parked=true;assert.ok(row.open&&row.modal&&row.postEnabled);break;}if(!row.hasFocus&&row.id===\"BODY\")break;}\n if(parked)await p.keyboard.press(\"Enter\");\n await p.clock.fastForward(250);await p.waitForTimeout(80);\n const actual=await p.evaluate(()=>({trace:underlayNativeTrace,open:document.querySelector(\".apps-chooser\").open,modal:document.querySelector(\".apps-chooser\").matches(\":modal\"),draft:document.getElementById(\"draft\").value}));\n console.log(\"NESTED_MODAL_UNDERLAY \"+JSON.stringify({width,parked,steps,actual,sends}));\n assert.deepEqual(sends,[],\"Native Enter must not dispatch a synthetic underlying chat post while chooser modal open\");\n assert.deepEqual(actual.trace,[]);assert.ok(actual.open&&actual.modal);assert.equal(actual.draft,synthetic);\n held.resolve({items,pins:[],next:null});await p.keyboard.press(\"Escape\");await chooser.waitFor({state:\"hidden\"});\n const receipt=p.waitForResponse(r=>r.url().includes(\"op=message\")&&r.request().method()===\"POST\");\n await p.locator(\"#post\").focus();await p.keyboard.press(\"Enter\");await receipt;\n assert.equal(sends.length,1);assert.equal(sends[0].body,synthetic);assert.deepEqual(writes,[]);\n});\nfor(const role of [\"owner\",\"participant\"])for(const width of [320,1320])for(const mode of [\"same\",\"removed\",\"newer\",\"clipped\",\"failure\",\"refocus\",\"blur\",\"query\",\"superseded\",\"dismiss\",\"resize\",\"pending wheel\",\"pending wheel return\",\"native Tab\",\"native Shift+Tab\"])test(\"Pass53 chooser passive exact keyboard \"+role+\" \"+width+\" \"+mode,async t=>{"
+      ]
+    ],
+    "preimage": "19c6a36e638c615f4c649d0cf853eb471be88e02",
+    "posthash": "9de418c246871cc1d824841bde8c8df78f6df5e5fcf94834178698ddce2e14e6"
+  },
+  {
+    "path": "portal/apps-shell.js",
+    "changes": [
+      [
+        "    menu.showModal();",
+        "    (plus.closest(\"dialog\")||document.body).append(menu);\n    menu.showModal();"
+      ],
+      [
+        "    picker=null;menu.close();menu.replaceChildren();",
+        "    picker=null;menu.close();menu.replaceChildren();document.body.append(menu);"
+      ]
+    ],
+    "preimage": "9ecf4cd20f1eb6cddea66fe9b2eb16828787a9e8",
+    "posthash": "614d293654866f4e4cef7d33c2e44af54326a0c4c9bd48cbb6b07d64eae4f38b"
+  }
+]
