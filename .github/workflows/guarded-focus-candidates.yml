@@ -1,0 +1,30 @@
+name: Studio isolated navigation and voice owned-focus candidates
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['work-reveal-v2.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: ['work','voice']
+        engine: ['chromium','webkit']
+    name: ${{ matrix.kind }}-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.kind }}' = work; then p=work-reveal-v2.json; else p=voice-owned-focus.json; fi
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-guarded-${{ matrix.kind }}-${{ matrix.engine }}.sh "$PWD/run-guarded-${{ matrix.kind }}-${{ matrix.engine }}.sh" focused "$PWD/webkit-blob-engine.cjs" "$PWD/$p"
+          else
+            bash bootstrap-guarded-${{ matrix.kind }}-${{ matrix.engine }}.sh "$PWD/run-guarded-${{ matrix.kind }}-${{ matrix.engine }}.sh" focused "$PWD/$p"
+          fi
