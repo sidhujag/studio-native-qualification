@@ -1,0 +1,35 @@
+[
+  {
+    "path": "tests/participants.cjs",
+    "changes": [
+      [
+        "test(\"Participant mentions · reversed parts of a compound surname in a reply\",async t=>{",
+        "for(const dir of ['ltr','rtl'])for(const variant of ['original','reverse','shared'])\ntest('Participant mentions · distinct displayed shared names '+dir+' '+variant,async t=>{\n  const {collisionMentions,chooseCollisionMention}=require('./support/draft_reader.cjs');\n  const p=await mount(t,320,'UTC',{height:180}),people=collisionMentions(variant);\n  await p.evaluate(async list=>{\n    fixture.groupMembers=list.map(m=>m.id);fixture.info.members.push(...list);\n    fixture.info.channels[0].revision++;await home.refresh();\n  },people);\n  const panel=p.locator('.ph-main'),draft=panel.locator('textarea');\n  const posts=()=>p.evaluate(()=>fixture.calls.filter(c=>c.op==='channel-post').map(c=>c.body));\n  const target=await chooseCollisionMention(draft,panel.locator('.ph-choices'),people,'button',dir);\n  assert.deepEqual(await posts(),[]);\n  await p.keyboard.type('Review');await button(panel,'Send message').press('Enter');await p.waitForFunction(()=>!home.hasDraft());\n  assert.deepEqual((await posts()).map(b=>[b.body,b.mentions]),[['@'+target.name+' Review',[target.id]]]);\n});\ntest(\"Participant mentions · reversed parts of a compound surname in a reply\",async t=>{"
+      ]
+    ],
+    "preimage": "d2a5fbc3c2b7b03b25fc08949406af5a664cad3e",
+    "posthash": "6af5be9e374facc80e7275c4330f8714a0778ddae246354ae9ea1c970aa27352"
+  },
+  {
+    "path": "tests/cloud_portal.cjs",
+    "changes": [
+      [
+        "test(\"Wrapped mention · a middle word and the distinct part of an ID survive together\",async t=>{",
+        "for(const dir of ['ltr','rtl'])for(const variant of ['original','reverse','shared'])\ntest('Wrapped mention · distinct displayed shared names '+dir+' '+variant,async t=>{\n  const {collisionMentions,chooseCollisionMention}=require('./support/draft_reader.cjs');\n  const {p,state,enter,posts}=await channelFixture(t,320,false,{nativeClock:true});\n  const people=collisionMentions(variant);state.group.people=people;\n  await p.setViewportSize({width:320,height:180});await enter();\n  const target=await chooseCollisionMention(p.locator('#draft'),p.locator('#mentions'),people,'option',dir);\n  assert.deepEqual(posts,[]);\n  await p.keyboard.type('Review');await p.locator('#post').press('Enter');\n  await p.waitForFunction(()=>!document.getElementById('draft').value);\n  assert.deepEqual(posts.map(({body})=>[body.body,body.mentions]),[['@'+target.name+' Review',[target.id]]]);\n});\ntest(\"Wrapped mention · a middle word and the distinct part of an ID survive together\",async t=>{"
+      ]
+    ],
+    "preimage": "e0e4c4737e28305ef2d565e7ae319b85c1ce8328",
+    "posthash": "5d6cdf87c70c65d16c9c247415f636a823ab9d30fcc316bb975932a86fc7afb9"
+  },
+  {
+    "path": "tests/support/draft_reader.cjs",
+    "changes": [
+      [
+        "module.exports={rememberPassage,readMiddle,visibleMention,crowdedMentions,chooseCrowdedMention};",
+        "function collisionMentions(variant){\n  const names=['Jara Maya Duarte Gomes Este Haro','Jara Maya Cruz Este Haro Duarte',\n    'Belen Duarte Maya Jara Haro Farias','Jara Maya Gomes Cruz Haro Duarte'];\n  const people=names.slice(0,variant==='shared'?4:3).map((name,i)=>({id:'human-'+String(i+6).repeat(32),name,role:'Writer'}));\n  return variant==='reverse'?people.reverse():people;\n}\nasync function chooseCollisionMention(draft,list,people,role,dir){\n  await draft.page().evaluate(dir=>{\n    document.documentElement.dir=dir;\n    document.styleSheets[0].insertRule('.ph-pick,#mentions button{font:28px monospace!important;letter-spacing:.03em!important}');\n  },dir);\n  await draft.fill('@May');\n  await list.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done)))));\n  const labels=new Set(),normalize=s=>s.normalize('NFKC').replace(/[^\\p{L}\\p{N}]/gu,'').toLowerCase();\n  for(const [i,person] of people.entries()){\n    if(i)await draft.press('ArrowDown');\n    const choice=list.getByRole(role,{name:'@'+person.name,exact:true});\n    assert.ok(await choice.evaluate(el=>el.matches('.ph-selected,[aria-selected=true]')));\n    const shown=await visibleMention(choice),key=normalize(shown);\n    const preview=await choice.evaluate(el=>{const p=el.querySelector('.mention-preview');return p&&{text:p.textContent,hidden:p.getAttribute('aria-hidden')}});\n    if(preview){assert.equal(preview.hidden,'true');assert.ok(key.includes(normalize(preview.text)),shown);}\n    const distinct=preview?normalize(preview.text):key;\n    assert.ok(key.includes('maya')&&!labels.has(distinct),JSON.stringify({dir,person:person.name,shown,preview}));\n    labels.add(distinct);assert.equal(await draft.inputValue(),'@May');\n  }\n  const target=people.at(-1);\n  await draft.press('Enter');assert.equal(await draft.inputValue(),'@'+target.name+' ');\n  return target;\n}\nmodule.exports={rememberPassage,readMiddle,visibleMention,crowdedMentions,chooseCrowdedMention,collisionMentions,chooseCollisionMention};"
+      ]
+    ],
+    "preimage": "cf0d7436d922164161af8daf75a85430b22eab6f",
+    "posthash": "fe09ac78e21b18cda05ebadcabdce6d429900a4ee432d67ff0d438c83cf48208"
+  }
+]
