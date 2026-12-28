@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/r53-exact.yml']
+    paths: ['r53-browser-expected.txt']
 permissions:
   contents: read
 jobs:
