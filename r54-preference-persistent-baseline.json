@@ -1,0 +1,159 @@
+[
+  {
+    "path": "tests/apps_shell.cjs",
+    "changes": [
+      [
+        "  assert.ok(await touchTarget(p,selector));\n  const row=p.locator(selector);",
+        "  const touch=await p.locator(selector).evaluate(async el=>{\n    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));\n    const box=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,w:r.width,h:r.height,scroll:e.scrollTop,client:e.clientHeight,full:e.scrollHeight,max:s.maxHeight};};\n    const b=el.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2,miss=[];\n    for(let i=0;i<44;i++){const d=i-21.5;for(const [px,py] of [[x,y+d],[x+d,y]]){const hit=document.elementFromPoint(px,py);if(!el.contains(hit))miss.push([px,py,hit?.className||hit?.tagName]);}}\n    return {ok:b.width>=44&&b.height>=44&&!miss.length,row:box(el),menu:box(el.closest('dialog')),list:box(el.closest('.apps-found')),active:el===document.activeElement,miss:miss.slice(0,8)};\n  });console.log('CHOOSER_ROTATE_GEOMETRY '+JSON.stringify({doubled,touch}));assert.ok(touch.ok,JSON.stringify(touch));\n  const row=p.locator(selector);"
+      ],
+      [
+        "test(\"A phone keyboard and a return to desktop keep the app form and chat draft intact\",async t=>{",
+        "async function traceAppsResize(p,label){\n p.on('console',m=>{if(m.text().startsWith('APP_RESIZE_TRACE '))console.log(m.text());});\n await p.evaluate(label=>{\n const snap=(kind,target,extra)=>{const root=document.querySelector('.apps-host'),chat=document.querySelector('#detail');console.log('APP_RESIZE_TRACE '+JSON.stringify({label,kind,width:innerWidth,root:root&&{open:root.open,modal:root.matches(':modal'),parent:root.parentElement?.id||root.parentElement?.className,children:root.childElementCount,text:root.textContent?.slice(0,90)},chat:{open:chat.open,side:chat.dataset.side,cls:chat.className},target:target?.id||target?.className,active:document.activeElement?.id||document.activeElement?.className||document.activeElement?.tagName,extra}));};\n for(const name of ['close','show','showModal']){const original=HTMLDialogElement.prototype[name];HTMLDialogElement.prototype[name]=function(...args){snap(name+':before',this,new Error().stack);const result=original.apply(this,args);snap(name+':after',this);return result;};}\n window.addEventListener('resize',()=>snap('resize'),true);\n const o=new MutationObserver(records=>snap('mutation',null,records.map(r=>[r.target.id||r.target.className,r.attributeName,r.oldValue])));for(const el of [document.querySelector('#detail'),document.querySelector('.apps-host')])o.observe(el,{attributes:true,attributeOldValue:true,attributeFilter:['open','data-side','class']});snap('installed');\n },label);\n}\ntest(\"A phone keyboard and a return to desktop keep the app form and chat draft intact\",async t=>{"
+      ],
+      [
+        "  await input.fill(\"7719\");await input.evaluate(el=>el.setSelectionRange(1,3));",
+        "  await input.fill(\"7719\");await input.evaluate(el=>el.setSelectionRange(1,3));\n  await traceAppsResize(p,\"phone\");"
+      ],
+      [
+        "  if(!clipped){await p.setViewportSize({width:320,height:340});await p.waitForTimeout(180);}",
+        "  if(full)await traceAppsResize(p,mode);\n  if(!clipped){await p.setViewportSize({width:320,height:340});await p.waitForTimeout(180);}"
+      ],
+      [
+        "\"native Tab\",\"native Shift+Tab\"])test(\"Pass53 chooser passive exact keyboard",
+        "\"native Tab\",\"native Shift+Tab\",\"clipped native wheel\",\"native Shift+Tab departure\"])test(\"Pass53 chooser passive exact keyboard"
+      ],
+      [
+        " if(mode===\"clipped\"){\n   const point=await list.evaluate(el=>{",
+        " if(mode.startsWith(\"clipped\")){\n   const point=await list.evaluate(el=>{"
+      ],
+      [
+        "   const session=await p.context().newCDPSession(p),deadline=performance.now()+900;\n   // A paced native mouse gesture emits a wheel sequence rather than two\n   // discrete events that the compositor can miss before scrolling starts.\n   try{await session.send(\"Input.synthesizeScrollGesture\",{...point,yDistance:-1000,speed:6000,gestureSourceType:\"mouse\"});}\n   finally{await session.detach();}",
+        "   const deadline=performance.now()+900;\n   if(mode===\"clipped native wheel\"){\n     await p.mouse.move(point.x,point.y);await p.mouse.wheel(0,1000);\n     for(let i=0;i<8&&performance.now()<deadline-80;i++){\n       await p.waitForTimeout(40);\n       if(await list.evaluate(el=>el.scrollTop===el.scrollHeight-el.clientHeight))break;\n       await p.mouse.wheel(0,1000);\n     }\n   }else{\n     const session=await p.context().newCDPSession(p);\n     try{await session.send(\"Input.synthesizeScrollGesture\",{...point,yDistance:-1000,speed:6000,gestureSourceType:\"mouse\"});}\n     finally{await session.detach();}\n   }"
+      ],
+      [
+        "const before=await measure();assert.equal(before.name,items[1].name);if(mode===\"clipped\")",
+        "const before=await measure();assert.equal(before.name,items[1].name);if(mode.startsWith(\"clipped\"))"
+      ],
+      [
+        "[\"same\",\"superseded\",\"clipped\",\"resize\",\"pending wheel\",\"pending wheel return\"].includes(mode)",
+        "[\"same\",\"superseded\",\"clipped\",\"clipped native wheel\",\"resize\",\"pending wheel\",\"pending wheel return\"].includes(mode)"
+      ],
+      [
+        " if(mode===\"clipped\")assert.equal(after.listY,before.listY);",
+        " if(mode.startsWith(\"clipped\"))assert.equal(after.listY,before.listY);"
+      ],
+      [
+        "await p.keyboard.press(mode.slice(7));const sample=await p.evaluate(()=>({active:document.activeElement.id||document.activeElement.className||document.activeElement.tagName,hasFocus:document.hasFocus()}));trace.push(sample);",
+        "await p.keyboard.press(mode.includes(\"Shift+Tab\")?\"Shift+Tab\":\"Tab\");const sample=await p.evaluate(()=>({active:document.activeElement.id||document.activeElement.className||document.activeElement.tagName,hasFocus:document.hasFocus(),inside:document.querySelector(\".apps-chooser\").contains(document.activeElement),visible:document.activeElement.matches(\":focus-visible\")}));trace.push(sample);"
+      ],
+      [
+        "if(!sample.hasFocus&&sample.active===\"BODY\")break;",
+        "if(mode.endsWith(\"departure\")?!sample.inside:!sample.hasFocus&&sample.active===\"BODY\")break;"
+      ],
+      [
+        "console.log(\"CHOOSER_NATIVE_DEPARTURE\",JSON.stringify({role,width,mode,trace}));assert.ok(trace.some(s=>!s.hasFocus&&s.active===\"BODY\"));",
+        "console.log(\"CHOOSER_NATIVE_DEPARTURE\",JSON.stringify({role,width,mode,trace}));if(mode.endsWith(\"departure\")){assert.ok(trace.some(s=>!s.inside));await p.evaluate(()=>{window.chooserDeparture={element:document.activeElement,focus:document.hasFocus()};});}else assert.ok(trace.some(s=>!s.hasFocus&&s.active===\"BODY\"));"
+      ],
+      [
+        " if(mode.startsWith(\"native\"))assert.deepEqual(await p.evaluate(()=>[document.activeElement.tagName,document.hasFocus()]),[\"BODY\",false]);",
+        " if(mode.endsWith(\"departure\"))assert.ok(await p.evaluate(()=>document.activeElement===chooserDeparture.element&&document.hasFocus()===chooserDeparture.focus));else if(mode.startsWith(\"native\"))assert.deepEqual(await p.evaluate(()=>[document.activeElement.tagName,document.hasFocus()]),[\"BODY\",false]);"
+      ],
+      [
+        "for(const [role,width,mode] of conflictCases)\ntest(\"A changed app permission retains the exact conflict and newer choice · \"+role+\" \"+width+\" \"+mode,async t=>{",
+        "for(const [role,width,mode,reverse=false] of [...conflictCases,...conflictCases.filter(c=>c[2]!==\"review\").map(c=>[...c,true])])\ntest(\"A changed app permission retains the exact conflict and newer choice · \"+role+\" \"+width+\" \"+mode+(reverse?\" · reverse keyboard\":\"\"),async t=>{"
+      ],
+      [
+        "    for(let i=0;i<12&&!await newer.evaluate(e=>e===document.activeElement);i++)await p.keyboard.press(\"Tab\");",
+        "    const path=[],snapshot=()=>newer.evaluate(target=>{const a=document.activeElement,r=target.getBoundingClientRect();return {active:a.id||a.className||a.tagName,label:a.ariaLabel||a.textContent?.slice(0,50),focusVisible:a.matches(':focus-visible'),documentFocus:document.hasFocus(),targetActive:a===target,targetVisible:!!target.getClientRects().length,targetDisabled:target.disabled,targetTab:target.tabIndex,targetRect:[r.top,r.bottom,r.left,r.right],modal:target.closest('dialog')?.matches(':modal')};});\n    path.push(await snapshot());\n    for(let i=0;i<12&&!await newer.evaluate(e=>e===document.activeElement);i++){await p.keyboard.press(reverse?\"Shift+Tab\":\"Tab\");path.push(await snapshot());}\n    console.log('PERMISSION_TAB_PATH '+JSON.stringify({role,width,mode,reverse,path}));"
+      ],
+      [
+        "  const chosen=await geometry(notice);if(!newer)assert.ok(chosen.focus,JSON.stringify(chosen));",
+        "  const markers=()=>pane.evaluate(el=>{const box=el.getBoundingClientRect(),lo=Math.max(0,box.top),hi=Math.min(innerHeight,box.bottom);const rows=[...el.querySelectorAll('article[data-message],.ap-card .ap-card-head,.ap-card table tr,.ap-card .ap-choice')].map(row=>{const r=row.getBoundingClientRect();return {id:row.dataset.message||row.dataset.returnKey||row.textContent?.slice(0,50),top:r.top,bottom:r.bottom};}).filter(r=>r.bottom>lo&&r.top<hi);return {scroll:el.scrollTop,max:el.scrollHeight-el.clientHeight,clip:[lo,hi],rows};});\n  const markerBefore=clipped?await markers():null;\n  const chosen=await geometry(notice);if(!newer)assert.ok(chosen.focus,JSON.stringify(chosen));"
+      ],
+      [
+        "  await target.waitFor();const after=await geometry(target),trace=await p.evaluate(()=>signedResizeTrace);console.log(\"SIGNED_CARD_OWNED_RESIZE\",JSON.stringify({mode,origin,parked,resized,chosen,after,trace}));",
+        "  await target.waitFor();const after=await geometry(target),trace=await p.evaluate(()=>signedResizeTrace);console.log(\"SIGNED_CARD_OWNED_RESIZE\",JSON.stringify({mode,origin,parked,resized,chosen,after,trace}));\n  if(clipped)console.log(\"SIGNED_CLIPPED_MARKERS \"+JSON.stringify({before:markerBefore,after:await markers()}));"
+      ],
+      [
+        "for(const [role,width,mode,reverse=false] of [...conflictCases,...conflictCases.filter(c=>c[2]!==\"review\").map(c=>[...c,true])])",
+        "conflictCases.push(...[\"owner\",\"participant\"].flatMap(role=>[320,1180].flatMap(width=>[\"pending forward\",\"pending reverse\",\"pending wait\"].map(mode=>[role,width,mode]))));\nfor(const [role,width,mode,reverse=false] of [...conflictCases,...conflictCases.filter(c=>c[2]!==\"review\"&&!c[2].startsWith(\"pending \")).map(c=>[...c,true])])"
+      ],
+      [
+        "  assert.equal(saves.length,1);assert.equal(saves[0].preference_stamp,\"reviewed-grant-old\");\n  if(mode!==\"review\"){",
+        "  assert.equal(saves.length,1);assert.equal(saves[0].preference_stamp,\"reviewed-grant-old\");\n  let pendingDeparture;\n  if(mode.startsWith(\"pending \")){\n    const notice=panel.getByRole(\"status\").filter({hasText:refusal});\n    assert.ok(await notice.evaluate(e=>e===document.activeElement&&e.tabIndex===-1&&document.hasFocus()),\"Focused action must park at its real pending status\");\n    if(mode!==\"pending wait\"){\n      await p.keyboard.press(mode.endsWith(\"reverse\")?\"Shift+Tab\":\"Tab\");\n      pendingDeparture=await p.evaluate(()=>({body:document.activeElement===document.body,hasFocus:document.hasFocus(),panel:document.activeElement.closest?.(\".apps-host\")!=null,key:document.activeElement.dataset?.panelControl||null,visible:document.activeElement.matches?.(\":focus-visible\"),disabled:document.activeElement.disabled===true,tag:document.activeElement.tagName,cls:document.activeElement.className,role:document.activeElement.getAttribute('role'),tab:document.activeElement.tabIndex,name:document.activeElement.getAttribute('aria-label'),returnKey:document.activeElement.dataset?.returnKey||null,persistent:['.apps-host','.ap-panel','.ap-top','.ap-tabs','.ap-scroll','.ap-content','.ap-bar'].find(s=>document.activeElement.matches(s))||null}));\n      await p.evaluate(()=>window.__pendingNativeNode=document.activeElement);\n      console.log(\"PREFERENCE_NATIVE_PENDING\",JSON.stringify({role,width,mode,pendingDeparture}));\n      assert.ok(pendingDeparture.body&&!pendingDeparture.hasFocus||pendingDeparture.panel&&pendingDeparture.visible&&!pendingDeparture.disabled&&(pendingDeparture.key||pendingDeparture.persistent),\"One native key either leaves the browser or reaches an actual new header control\");\n    }\n  }else if(mode!==\"review\"){"
+      ],
+      [
+        "    if(mode.startsWith(\"newer\"))assert.ok(await newer.evaluate(e=>e===document.activeElement&&e.matches(\":focus-visible\")),\"Keep the actual newer header focus across the refreshed app\");",
+        "    if(pendingDeparture){\n      const after=await p.evaluate(()=>({body:document.activeElement===document.body,hasFocus:document.hasFocus(),key:document.activeElement.dataset?.panelControl||null,visible:document.activeElement.matches?.(\":focus-visible\"),sameNode:document.activeElement===window.__pendingNativeNode,cls:document.activeElement.className}));\n      if(pendingDeparture.body)assert.ok(after.body&&!after.hasFocus,\"Settlement must not reacquire browser focus\");\n      else if(pendingDeparture.persistent){assert.ok(after.sameNode&&after.hasFocus&&after.visible,JSON.stringify({pendingDeparture,after}));}else{assert.equal(after.key,pendingDeparture.key);assert.ok(after.visible);}\n    }else if(mode===\"pending wait\")assert.ok(await panel.locator(\".ap-heading\").evaluate(e=>e===document.activeElement));\n    if(mode.startsWith(\"newer\"))assert.ok(await newer.evaluate(e=>e===document.activeElement&&e.matches(\":focus-visible\")),\"Keep the actual newer header focus across the refreshed app\");"
+      ]
+    ],
+    "preimage": "19c6a36e638c615f4c649d0cf853eb471be88e02",
+    "posthash": "d895832b8090a39777d6eb5a3687b76cbfe2d06f5ed77e1640052f3f8e99d311"
+  },
+  {
+    "path": "portal/apps-shell.js",
+    "changes": [
+      [
+        "  function dock(){",
+        "  const narrowDock=()=>guest?innerWidth<=1030:innerWidth<1000;\n  function dock(){"
+      ],
+      [
+        "    if(guest)return innerWidth>1030&&guest.side.hidden&&guest.space;",
+        "    if(guest)return !narrowDock()&&guest.side.hidden&&guest.space;"
+      ],
+      [
+        "    return innerWidth>=1000&&chat;",
+        "    return !narrowDock()&&chat;"
+      ],
+      [
+        "    if(active&&!full()&&!dock())leave();",
+        "    if(active&&!full()&&!dock()){\n      if(narrowDock())layout();else leave();\n    }"
+      ]
+    ],
+    "preimage": "9ecf4cd20f1eb6cddea66fe9b2eb16828787a9e8",
+    "posthash": "49c635e1be96a506c2a951c9f2ab3f5b80af8b6d1fc0a731082c675b35eb82fc"
+  },
+  {
+    "path": "portal/apps.js",
+    "preimage": "88c69bc23ec7751068e8e417ca4f6ef8a1661402",
+    "changes": [
+      [
+        "        parked.reader.beforeApply();parked.reader.handoff(draw());",
+        "        parked.reader.beforeApply();\n        const {port}=parked,position=port.scrollTop;\n        parked.reader.handoff(draw(),()=>{\n          const top=Math.min(position,Math.max(0,port.scrollHeight-port.clientHeight));\n          if(port.scrollTop!==top)port.scrollTop=top;\n        });"
+      ],
+      [
+        "        const hold={job:attempt,notice};\n        const port=notice.closest(\".ap-scroll,#messages,.discussion-list,.ph-feed\")||document.scrollingElement;",
+        "        const port=notice.closest(\".ap-scroll,#messages,.discussion-list,.ph-feed\")||document.scrollingElement;\n        const hold={job:attempt,notice,port};"
+      ],
+      [
+        "    control.disabled=true;\n    const info=progressInStatus(status(),\"Saving…\",\"Still saving. Please wait…\");\n    if(control.nextElementSibling?.getAttribute(\"role\")===\"status\")control.nextElementSibling.remove();\n    control.after(info);",
+        "    const info=progressInStatus(status(),\"Saving…\",\"Still saving. Please wait…\");\n    if(control.nextElementSibling?.getAttribute(\"role\")===\"status\")control.nextElementSibling.remove();\n    control.after(info);\n    const heldFocus=document.activeElement===control&&document.hasFocus();\n    if(heldFocus){info.tabIndex=-1;info.focus({preventScroll:true});}\n    control.disabled=true;\n    const ownsInfo=()=>heldFocus&&document.hasFocus()&&document.activeElement===info;\n    const retireInfo=()=>{const follow=ownsInfo();info.remove();if(follow&&live(token)&&control.isConnected){control.disabled=false;control.focus({preventScroll:true});}};"
+      ],
+      [
+        "if(main.contains(control)&&[control,document.body].includes(document.activeElement)){",
+        "if(main.contains(control)&&document.hasFocus()&&[control,info].includes(document.activeElement)){"
+      ],
+      [
+        "        syncPreferences(app);\n        info.remove();",
+        "        syncPreferences(app);\n        retireInfo();"
+      ],
+      [
+        "        if(live(token)&&matches()){\n          info.remove();return;",
+        "        if(live(token)&&matches()){\n          retireInfo();return;"
+      ],
+      [
+        "        if(!reconcile)Object.assign(app,item);\n        paint(true);",
+        "        if(!reconcile)Object.assign(app,item);\n        paint(true,document.hasFocus()&&host.root.contains(document.activeElement));"
+      ],
+      [
+        "      if(live(token)&&document.activeElement===document.body)control.focus({preventScroll:true});",
+        "      if(live(token)&&ownsInfo()&&control.isConnected)control.focus({preventScroll:true});"
+      ],
+      [
+        "    paint(true,undefined,refusal);",
+        "    paint(true,!refusal||document.hasFocus()&&host.root.contains(document.activeElement),refusal);"
+      ]
+    ],
+    "posthash": "4cab009913548ae36d6f2575729352756d64acabac3e889ab5a17708fff6c1bd"
+  }
+]
