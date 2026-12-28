@@ -16,7 +16,7 @@ for p in json.loads(Path(os.environ["WORK"]+"/patch.json").read_text()):
     oid=hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\x00"+raw).hexdigest();assert oid==p["preimage"],oid
     for ch in p["changes"]:
         a,b=map(str.encode,ch[:2]);n=ch[2] if len(ch)>2 else 1;assert raw.count(a)==n;raw=raw.replace(a,b,n)
-    assert raw.count(b"Live poll · pending")==1
+    assert raw.count("Live poll · pending".encode())==1
     path.write_bytes(raw);print("DIAGNOSTIC_PATCH",path,oid,hashlib.sha256(raw).hexdigest(),flush=True)
 PY
 test "$(git diff --name-only | tr '\n' ' ' | sed 's/ $//')" = "tests/apps_shell.cjs"
