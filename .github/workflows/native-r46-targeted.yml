@@ -1,0 +1,23 @@
+name: Studio native R46 targeted original and opt-in owner workflow
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['expected-r46-targeted.json']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Qualify exact R46 original recall and offline Chromium owner workflow
+        shell: bash
+        run: |
+          cp expected-r46-targeted.json expected.json
+          cp qualify-r46-targeted.py qualify.py
+          cp run-r46-targeted.sh run-partition.sh
+          bash bootstrap-r46-targeted.sh 0
