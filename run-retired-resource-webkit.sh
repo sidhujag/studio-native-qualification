@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$WORK/source"
-test "$(git rev-parse HEAD)" = 4f7a25842855b42937cbdedb1fd818ab0a9123c1
-test "$(git rev-parse 'HEAD^{tree}')" = 78fd14961fd1e6f6d9624e18b0505ef914ea445c
+test "$(git rev-parse HEAD)" = cf5f7ca13316e82a1ebb6e579d58880a104dee37
+test "$(git rev-parse 'HEAD^{tree}')" = e9decc4edc0b50e0bd6f2dca265db0f1f88a737a
 test -z "$(git status --porcelain)"
 node <<'JS'
 const {webkit}=require("playwright-core");
