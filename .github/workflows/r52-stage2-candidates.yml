@@ -1,0 +1,46 @@
+name: Studio measured second scoped browser corrections
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['stage2-photo.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: photo
+            engine: chromium
+          - kind: photo
+            engine: webkit
+          - kind: profile
+            engine: chromium
+          - kind: profile
+            engine: webkit
+          - kind: reader
+            engine: webkit
+          - kind: landBase
+            engine: chromium
+          - kind: landTry
+            engine: chromium
+          - kind: oracle
+            engine: chromium
+          - kind: oracle
+            engine: webkit
+    name: ${{ matrix.kind }}-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-stage2-${{ matrix.kind }}-${{ matrix.engine }}.sh "$PWD/run-stage2-${{ matrix.kind }}-${{ matrix.engine }}.sh" focused "$PWD/webkit-blob-engine.cjs" "$PWD/stage2-${{ matrix.kind }}.json"
+          else
+            bash bootstrap-stage2-${{ matrix.kind }}-${{ matrix.engine }}.sh "$PWD/run-stage2-${{ matrix.kind }}-${{ matrix.engine }}.sh" focused "$PWD/stage2-${{ matrix.kind }}.json"
+          fi
