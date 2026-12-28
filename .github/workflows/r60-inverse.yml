@@ -1,0 +1,29 @@
+name: Studio R59 versus R60 independent actual ordered question reads
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r60-inverse-r60.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [r59, r60]
+        engine: [chromium, webkit]
+    name: ${{ matrix.mode }}-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-r60-inverse-${{ matrix.mode }}-webkit.sh "$PWD/run-r60-inverse-${{ matrix.mode }}-webkit.sh" focused "$PWD/webkit-apps-engine.cjs" "$PWD/r60-inverse-${{ matrix.mode }}.json"
+          else
+            bash bootstrap-r60-inverse-${{ matrix.mode }}-chromium.sh "$PWD/run-r60-inverse-${{ matrix.mode }}-chromium.sh" focused "$PWD/r60-inverse-${{ matrix.mode }}.json"
+          fi

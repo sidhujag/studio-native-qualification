@@ -1,0 +1,13 @@
+[
+  {
+    "path": "tests/cloud_portal.cjs",
+    "changes": [
+      [
+        "    // Some browsers cap each wheel movement at one page of names.\n    for(let i=0;i<20;i++){\n      const y=await list.evaluate(el=>el.scrollTop);\n      if(!y)break;\n      await p.mouse.wheel(0,-4000);\n      await p.waitForFunction(top=>document.querySelector(\"#person-more\").scrollTop<top,y);\n    }\n    assert.equal(await list.evaluate(el=>el.scrollTop),0);",
+        "    // Keep the original native wheel limit and exact zero. Record motion\n    // separately, and qualify a settle variant rather than masking it.\n    await list.evaluate(el=>{\n      window.__wheelWitness=[];\n      el.addEventListener(\"scroll\",e=>window.__wheelWitness.push({type:\"scroll\",trusted:e.isTrusted,top:el.scrollTop,stamp:e.timeStamp}));\n      document.addEventListener(\"wheel\",e=>window.__wheelWitness.push({type:\"wheel\",trusted:e.isTrusted,delta:e.deltaY,top:el.scrollTop,stamp:e.timeStamp}),true);\n    });\n    const measure=()=>list.evaluate((el,point)=>{const hit=document.elementFromPoint(point.x,point.y);return {\n      top:el.scrollTop,max:el.scrollHeight-el.clientHeight,client:el.clientHeight,height:el.scrollHeight,\n      hit:hit?.id||hit?.className||hit?.tagName,focus:document.activeElement.id||document.activeElement.tagName};},{x:r.x+r.width/2,y:r.y+r.height/2});\n    for(let i=0;i<20;i++){\n      const before=await measure(),y=before.top;\n      if(!y)break;\n      await p.mouse.wheel(0,-4000);\n      await p.waitForFunction(top=>document.querySelector(\"#person-more\").scrollTop<top,y);\n      const first=await measure();let settled=first;\n      if(process.env.R60_WHEEL_SETTLE){\n        let stable=0;\n        for(let j=0;j<15&&stable<3;j++){\n          await p.waitForTimeout(30);const sample=await measure();\n          stable=sample.top===settled.top?stable+1:0;settled=sample;\n        }\n        assert.equal(stable,3,\"Native wheel did not settle within 450ms\");\n      }\n      console.log(\"R60_WHEEL \"+JSON.stringify({i,before,first,settled,wait:!!process.env.R60_WHEEL_SETTLE}));\n    }\n    console.log(\"R60_WHEEL_EVENTS \"+JSON.stringify(await p.evaluate(()=>window.__wheelWitness)));\n    assert.equal(await list.evaluate(el=>el.scrollTop),0);"
+      ]
+    ],
+    "preimage": "1fc695eb3f92c068eee4d9e5e016b629b8f01f66",
+    "posthash": "07378600c07a1278c4daee428bba86f87c33a3c6a6f68d1a7b4bf449752b5ba0"
+  }
+]
