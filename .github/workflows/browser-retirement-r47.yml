@@ -1,0 +1,25 @@
+name: Studio owner retirement exact mounted browser qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['bootstrap-r47-retirement-browser.sh']
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-r47-retirement-browser.sh "$PWD/run-r47-retirement-browser.sh" retirement
+  webkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-r47-retirement-webkit.sh "$PWD/run-r47-retirement-webkit.sh" retirement "$PWD/webkit-blob-engine.cjs"

@@ -1,0 +1,22 @@
+name: Native owner retirement exact R47 stack qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['expected-r47-retirement.json']
+permissions:
+  contents: read
+jobs:
+  native:
+    name: retirement-${{ matrix.partition }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        partition: ['0','1']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-r47-retirement.sh '${{ matrix.partition }}'
