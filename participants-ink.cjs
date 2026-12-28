@@ -999,7 +999,9 @@ for(const [thread,height,size,name,font] of [
     const originalImage=await p.screenshot();
     const reference=await p.evaluate(()=>{
       const q=window.__inkProbe,clone=q.el.cloneNode(true);
-      for(const [k,v] of Object.entries(q.style))clone.style.setProperty(k,v,"important");
+      clone.removeAttribute("id");clone.removeAttribute("class");clone.removeAttribute("style");
+      for(const k of ["font","font-family","font-size","font-weight","font-style","font-stretch","font-kerning","font-feature-settings","font-variation-settings","font-variant","font-synthesis","line-height","color","letter-spacing","word-spacing","white-space","text-align","text-indent","text-transform","text-rendering","overflow-wrap","word-break","direction","unicode-bidi","writing-mode","line-break","hyphens","tab-size","padding-top","padding-bottom","padding-left","padding-right","border-top-width","border-bottom-width","border-left-width","border-right-width","border-style","border-color","box-sizing"])if(q.style[k])clone.style.setProperty(k,q.style[k],"important");
+      for(const child of clone.querySelectorAll("*")){child.style.setProperty("visibility","visible","important");child.style.setProperty("color","black","important");}
       for(const [k,v] of Object.entries({position:"fixed",left:q.box.x+"px",top:(q.box.y-q.scroll)+"px",width:q.box.width+"px",height:"auto","max-height":"none","min-height":"0","box-sizing":"border-box",margin:"0",overflow:"visible",visibility:"visible",color:"black","background":"white","text-shadow":"none","z-index":"2147483647",transform:"none"}))clone.style.setProperty(k,v,"important");
       document.body.append(clone);q.clone=clone;
       let got=[...q.finalRange(clone).getClientRects()].map(q.rect);
@@ -1011,7 +1013,7 @@ for(const [thread,height,size,name,font] of [
       const same=got.every((r,i)=>["x","y","width","height"].every(k=>Math.abs(r[k]-q.names[i][k])<.25));
       const markerSameLine=q.marker.y>=Math.min(...q.names.map(x=>x.y))-1&&q.marker.y<=Math.max(...q.names.map(x=>x.y+x.height))+1&&Math.abs(marker.y-q.marker.y)<.5;
       q.el.style.setProperty("visibility","hidden","important");for(const e of q.el.querySelectorAll("*"))e.style.setProperty("visibility","hidden","important");
-      return {same,markerSameLine,got,marker,dx,dy};
+      return {same,markerSameLine,got,marker,dx,dy,box:q.rect(clone.getBoundingClientRect()),computed:{overflow:getComputedStyle(clone).overflow,visibility:getComputedStyle(clone).visibility,color:getComputedStyle(clone).color},hit:document.elementFromPoint(got[0].x+5,got[0].y+5)===clone};
     });
     const referenceImage=await p.screenshot();
     const pixels=await p.evaluate(async({a,b,setup,reference})=>{
