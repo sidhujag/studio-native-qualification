@@ -1,0 +1,69 @@
+{
+  "head": "4b1a1acb273e09830925d145cddd7b37397b526e",
+  "tree": "f49fd02c88b003a07e7cb07753671a5d401fe233",
+  "patches": {
+    "cpu": [
+      {
+        "path": "tests/test_peer_cpu_owner_scale.py",
+        "changes": [
+          [
+            "        self.assertTrue(any(\"UNION ALL SELECT id FROM org_peer_cpu_grants\" in q",
+            "        from tests.native_pg_metrics import is_pure_read,plan_blocks\n        reads=[q for q in work.statements if is_pure_read(q)]\n        self.assertEqual(len(reads),len(work.plans))\n        for blocks,q,plan in sorted(((plan_blocks(plan),q,plan) for q,plan in zip(reads,work.plans)),key=lambda x:-x[0])[:6]:\n            print(\"OWNER_CPU_PLAN\",blocks,q,plan,flush=True)\n        self.assertTrue(any(\"UNION ALL SELECT id FROM org_peer_cpu_grants\" in q"
+          ],
+          [
+            "        actor_legacy,_=self.owner()",
+            "        actor_legacy,actor_legacy_work=self.owner()"
+          ],
+          [
+            "        final,final_work=self.owner()",
+            "        with self.i.db() as db:\n            print(\"CPU_INDEX_FLAGS\",db.execute(\"\"\"SELECT c.relname,i.indisvalid,i.indisready,i.indcheckxmin,i.xmin::text\n            FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid=i.indexrelid\n            WHERE c.relnamespace=to_regnamespace(quote_ident(current_schema()))\n            AND c.relname IN ('org_peer_cpu_current_permissions','org_peer_cpu_actor')\"\"\").fetchall(),flush=True)\n        final,final_work=self.owner()\n        print(\"CPU_WORK\",small,work,legacy_work,actor_legacy_work,final_work,flush=True)"
+          ]
+        ],
+        "preimage": "49fb0456e0c0ccf3248851ab0506e0fcd94738f3",
+        "posthash": "6a19fc4fb0f20994a77a0d2bae3a2e74d69ff826dd65d79722495c94df2c0ca0"
+      }
+    ],
+    "cpu-cluster": [
+      {
+        "path": "tests/test_peer_cpu_owner_scale.py",
+        "changes": [
+          [
+            "        self.assertTrue(any(\"UNION ALL SELECT id FROM org_peer_cpu_grants\" in q",
+            "        from tests.native_pg_metrics import is_pure_read,plan_blocks\n        reads=[q for q in work.statements if is_pure_read(q)]\n        self.assertEqual(len(reads),len(work.plans))\n        for blocks,q,plan in sorted(((plan_blocks(plan),q,plan) for q,plan in zip(reads,work.plans)),key=lambda x:-x[0])[:6]:\n            print(\"OWNER_CPU_PLAN\",blocks,q,plan,flush=True)\n        self.assertTrue(any(\"UNION ALL SELECT id FROM org_peer_cpu_grants\" in q"
+          ],
+          [
+            "        actor_legacy,_=self.owner()",
+            "        actor_legacy,actor_legacy_work=self.owner()"
+          ],
+          [
+            "        final,final_work=self.owner()",
+            "        with self.i.db() as db:\n            print(\"CPU_INDEX_FLAGS\",db.execute(\"\"\"SELECT c.relname,i.indisvalid,i.indisready,i.indcheckxmin,i.xmin::text\n            FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid=i.indexrelid\n            WHERE c.relnamespace=to_regnamespace(quote_ident(current_schema()))\n            AND c.relname IN ('org_peer_cpu_current_permissions','org_peer_cpu_actor')\"\"\").fetchall(),flush=True)\n        final,final_work=self.owner()\n        print(\"CPU_WORK\",small,work,legacy_work,actor_legacy_work,final_work,flush=True)"
+          ],
+          [
+            "        self.fixture()\n        initial,small=self.owner()",
+            "        self.fixture()\n        with self.i.db(True) as db:\n            db.execute(\"CLUSTER org_peer_cpu_grants USING org_peer_cpu_grants_pkey\")\n        initial,small=self.owner()"
+          ],
+          [
+            "        self.assertLess(final_work,legacy_work)",
+            "        self.assertLess(final_work,legacy_work)\n        self.actor_scopes(final,physical=True)"
+          ]
+        ],
+        "preimage": "49fb0456e0c0ccf3248851ab0506e0fcd94738f3",
+        "posthash": "0c8fa80567dc96f9d0290c94f26802b36df0d8b6f508f80c23ab734fe88c02c1"
+      }
+    ],
+    "live": [
+      {
+        "path": "tests/support/team_board_live.cjs",
+        "changes": [
+          [
+            "        assert.ok(clear,width+\"px \"+selector+\" should be visible without scrolling\");",
+            "        if(!clear)console.error(\"LIVE_TEAM_GEOMETRY \"+JSON.stringify(await p.evaluate(({width,height,selector})=>{const selectors=[\"header\",\".mast\",\"#directory\",\"#workspace-goal\",\"#team-working\",\"#ask-aster\",\"#team-board\",\"#board-questions\",\".board-decision\",\".decision-prompt\",\".decision-review\",\"[data-lane=attention]\",\"[data-lane=attention] .lane-title\",\"[data-lane=attention] .lane-heading\",\"[data-lane=attention] .ready-jump\",\"[data-lane=attention] .team-card\",\"[data-lane=attention] .team-objective\",\"[data-lane=attention] .team-progress\",\"[data-lane=attention] .team-owner\",\"[data-lane=attention] .team-owner bdi\",\"[data-lane=attention] .team-place\"];const box=el=>{if(!el)return null;const r=el.getBoundingClientRect(),s=getComputedStyle(el),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {r:r.toJSON(),hit:hit?.outerHTML.slice(0,140),text:el.innerText?.slice(0,160),client:[el.clientWidth,el.clientHeight],scroll:[el.scrollWidth,el.scrollHeight],display:s.display,gap:s.gap,rows:s.gridTemplateRows,cols:s.gridTemplateColumns,font:s.fontSize,line:s.lineHeight,flex:s.flex,padding:s.padding,margin:s.margin};};return {width,height,selector,scrollY,viewport:[innerWidth,innerHeight],active:document.activeElement?.id||document.activeElement?.className,nodes:Object.fromEntries(selectors.map(k=>[k,box(document.querySelector(k))]))};},{width,height,selector})));\n        assert.ok(clear,width+\"px \"+selector+\" should be visible without scrolling\");"
+          ]
+        ],
+        "preimage": "b0ee30d9de0a98d59cd5e3d84874b7ec3b863804",
+        "posthash": "6a9648a63e23b95f8fb5dc5f956752738805fcb2017069ab56efd04685940e09"
+      }
+    ]
+  }
+}
