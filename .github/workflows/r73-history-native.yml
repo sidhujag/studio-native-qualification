@@ -1,0 +1,22 @@
+name: Studio R73 combined cache and historical scratch original native gates
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['history-native-r73.py']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [part0,part1,part2,part3,part4,parity]
+    name: history-${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-r73-history-native.sh '${{ matrix.part }}'
