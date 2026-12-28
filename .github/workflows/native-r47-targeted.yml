@@ -1,0 +1,18 @@
+name: Studio exact R47 three changed native modules
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['expected-r47-targeted.json']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Three exact changed original modules
+        run: bash bootstrap-r47-targeted.sh 0

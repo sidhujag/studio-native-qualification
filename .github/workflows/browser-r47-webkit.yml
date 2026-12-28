@@ -1,0 +1,24 @@
+name: Studio R47 exact mounted WebKit qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['bootstrap-r47-webkit.sh']
+permissions:
+  contents: read
+jobs:
+  browser:
+    name: r47-webkit-${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['profile','shared','workflows']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - env:
+          BROWSER_MODE: ${{ matrix.mode }}
+        run: bash bootstrap-r47-webkit.sh "$PWD/run-r47-webkit.sh" "$BROWSER_MODE" "$PWD/webkit-blob-engine.cjs"

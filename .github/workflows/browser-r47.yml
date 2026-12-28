@@ -1,0 +1,24 @@
+name: Studio R47 exact mounted Chromium qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['bootstrap-r47-browser.sh']
+permissions:
+  contents: read
+jobs:
+  browser:
+    name: r47-${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ['chat','team','calls']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - env:
+          BROWSER_MODE: ${{ matrix.mode }}
+        run: bash bootstrap-r47-browser.sh "$PWD/run-r47-browser.sh" "$BROWSER_MODE"
