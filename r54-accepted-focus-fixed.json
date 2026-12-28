@@ -1,0 +1,384 @@
+[
+  {
+    "path": "tests/cloud_portal.cjs",
+    "preimage": "e0e4c4737e28305ef2d565e7ae319b85c1ce8328",
+    "changes": [
+      [
+        "for(const width of [320,480,501,568,760])for(const forced of [false,true])\ntest(\"Team Work · enlarge a decision without resizing at \"+width+\" forced=\"+forced,async t=>{",
+        "for(const [height,dir,scale] of [[155,\"ltr\",4],[180,\"rtl\",4],[155,\"rtl\",3],[180,\"ltr\",3],[118,\"ltr\",3]])\ntest(\"Team Work · Ready jump destination remains reachable \"+height+\" \"+dir+\" at \"+scale+\"×\",async t=>{\n  const {p,data,board,ready,posts}=await boardDesk(t,320);\n  data.lanes.find(l=>l.id===\"ready\").count=12;\n  await p.setViewportSize({width:320,height});await ready();\n  await p.evaluate(dir=>document.documentElement.dir=dir,dir);\n  await p.locator(\".lane-title *\").evaluateAll((els,scale)=>{\n    const sizes=els.map(e=>parseFloat(getComputedStyle(e).fontSize));\n    els.forEach((e,i)=>{e.style.fontSize=scale*sizes[i]+\"px\";e.style.fontFamily=\"monospace\";});\n  },scale);\n  assert.deepEqual(posts,[{op:\"apps\",body:{action:\"catalog\"}}]);\n  const jump=board.locator(\".ready-jump\");await jump.press(\"Enter\");\n  const first=board.locator('[data-lane=\"ready\"] .team-card:focus');await first.waitFor();\n  assert.equal(await first.getAttribute(\"data-task-key\"),\"peer:35\");\n  const area=await first.evaluate(el=>{\n    const r=el.getBoundingClientRect(),v=visualViewport,top=v?.offsetTop||0,bottom=top+(v?.height||innerHeight);\n    const start=Math.max(top,r.top),end=Math.min(bottom,r.bottom),x=r.x+r.width/2;\n    let run=0,longest=0;\n    for(let y=start+.5;y<end;y++){if(el.contains(document.elementFromPoint(x,y))){run++;longest=Math.max(longest,run);}else run=0;}\n    const heading=el.closest(\".team-lane\").querySelector(\".lane-title\").getBoundingClientRect();\n    return {r:r.toJSON(),heading:heading.toJSON(),viewport:[top,bottom],longest,required:Math.min(44,Math.floor(r.height),Math.floor(bottom-top)),focused:document.activeElement===el};\n  });\n  console.log(\"READY_FOCUS \"+JSON.stringify({height,dir,scale,area}));\n  assert.ok(area.focused&&area.longest>=area.required,JSON.stringify(area));\n  assert.deepEqual(posts,[{op:\"apps\",body:{action:\"catalog\"}}]);\n});\n\nfor(const width of [320,480,501,568,760])for(const forced of [false,true])\ntest(\"Team Work · enlarge a decision without resizing at \"+width+\" forced=\"+forced,async t=>{"
+      ],
+      [
+        "test(\"Pass27 task linkage coarse touch controls remain whole and exact\",async t=>{",
+        "for(const [width,height,dir] of [[320,180,\"ltr\"],[320,220,\"rtl\"],[568,240,\"ltr\"]])\ntest(\"Task sidebar · Back to Tasks has a reachable touch row \"+width+\"x\"+height+\" \"+dir,async t=>{\n  const {p,handlers,posts,kept}=await taskChat(t,width===568?390:width),base=handlers.worklog,queries=[];\n  handlers.worklog=(...args)=>{queries.push(args[3].get(\"item\"));return base(...args);};\n  await p.click(\"#open-work\");const panel=p.locator(\"#side-work\"),card=panel.locator('.task-card[data-key=\"peer:31\"]');await card.waitFor();\n  await p.evaluate(dir=>document.documentElement.dir=dir,dir);await p.setViewportSize({width,height});\n  await card.press(\"Enter\");await panel.locator(\".task-title\").waitFor();\n  const back=panel.getByRole(\"button\",{name:\"‹ Tasks\",exact:true});await back.focus();await taskSearchLayout(panel);\n  assert.ok(await p.evaluate(()=>matchMedia(\"(any-pointer:coarse)\").matches));\n  assert.ok(await back.evaluate(el=>el===document.activeElement));\n  console.log(\"TASK_BACK_GEOMETRY \"+JSON.stringify(await back.evaluate(el=>{const r=el.getBoundingClientRect();return {r:r.toJSON(),viewport:[innerWidth,innerHeight]};})));\n  const area=await composerTarget(p,\"#side-work .task-back:focus\");\n  await p.touchscreen.tap(area.x,area.y+20);await card.waitFor();\n  assert.deepEqual(queries,[null,\"peer:31\",null]);assert.deepEqual(posts,[]);await kept();\n});\n\ntest(\"Pass27 task linkage coarse touch controls remain whole and exact\",async t=>{"
+      ],
+      [
+        "  const parked=await snapshot();\n  assert.equal(parked.y,before.y);\n  if(mode.includes(\"return\")){",
+        "  const parked=await snapshot();\n  assert.equal(parked.y,before.y);\n  if(mode===\"newer focus\")await p.evaluate(()=>{\n    const proof=window.resourceFocusProof=[];\n    window.resourceFocusPhase=\"native-choice\";\n    const sample=()=>{\n      const a=document.activeElement,f=document.getElementById(\"prefs\"),r=f.getBoundingClientRect();\n      return {phase:window.resourceFocusPhase,y:scrollY,focus:a.id||a.tagName,prefs:[r.top,r.bottom]};\n    };\n    for(const [owner,key] of [[HTMLElement.prototype,\"focus\"],[Element.prototype,\"scrollIntoView\"],\n      [window,\"scrollTo\"],[window,\"scrollBy\"]]){\n      const fn=owner[key];\n      owner[key]=function(...args){\n        const mark={kind:key,target:this.id||this.tagName||\"window\",args,before:sample()};\n        const result=fn.apply(this,args);\n        proof.push({...mark,after:sample()});return result;\n      };\n    }\n    document.addEventListener(\"focusin\",event=>proof.push({kind:\"focusin\",trusted:event.isTrusted,target:event.target.id||event.target.tagName,...sample()}),true);\n    window.addEventListener(\"scroll\",event=>proof.push({kind:\"scroll\",trusted:event.isTrusted,...sample()}),true);\n  });\n  if(mode.includes(\"return\")){"
+      ],
+      [
+        "  release.resolve();await p.waitForSelector(\"#resource-refresh:enabled\");\n  if(!success&&!removed)await p.waitForSelector(\"#resource-body\",{state:\"hidden\"});\n  const after=await snapshot(),reveals=await p.evaluate(()=>ux41);\n  console.log(\"RESOURCE_SELECTOR_READER\",JSON.stringify({width,id,mode,before,parked,chosen,after,reveals}));",
+        "  if(mode===\"newer focus\")await p.evaluate(()=>window.resourceFocusPhase=\"response\");\n  release.resolve();await p.waitForSelector(\"#resource-refresh:enabled\");\n  if(!success&&!removed)await p.waitForSelector(\"#resource-body\",{state:\"hidden\"});\n  const after=await snapshot(),reveals=await p.evaluate(()=>ux41);\n  if(mode===\"newer focus\")console.log(\"RESOURCE_NATIVE_FOCUS\",JSON.stringify({width,trace:await p.evaluate(()=>window.resourceFocusProof)}));\n  console.log(\"RESOURCE_SELECTOR_READER\",JSON.stringify({width,id,mode,before,parked,chosen,after,reveals}));"
+      ],
+      [
+        "    if(mode===\"newer focus\")await p.locator(\"#prefs\").focus();\n    else{",
+        "    if(mode===\"newer focus\"){\n      await p.locator(\"#prefs\").focus();\n      // Native focus can be delivered before WebKit scrolls its own target.\n      // Wait for the newer choice to be reachable; never scroll it ourselves.\n      await p.waitForFunction(()=>{\n        const e=document.getElementById(\"prefs\"),r=e.getBoundingClientRect();\n        return document.activeElement===e&&r.top>=0&&r.bottom<=innerHeight&&\n          e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));\n      },null,{polling:20});\n    }else{"
+      ],
+      [
+        "  else assert.ok(after.focus&&Math.abs(after.y-Math.min(prior,max))<=1,JSON.stringify({before,pendingY,prior,after,max}));",
+        "  else assert.ok(after.focus&&(Math.abs(after.y-Math.min(prior,max))<=1||mode===\"clipped\"&&after.top<0&&after.bottom>0&&Math.abs(after.top-before.top)<=1),JSON.stringify({before,pendingY,prior,after,max}));"
+      ],
+      [
+        "      await p.mouse.move(Math.min(width-30,200),100);await p.mouse.wheel(0,-120);\n      await p.waitForFunction(y=>scrollY<y-60,parked.y);\n      const away=await snapshot();await p.mouse.wheel(0,parked.y-away.y);\n      await p.waitForFunction(y=>Math.abs(scrollY-y)<=1,parked.y);",
+        "      const settle=async()=>{\n        let prev=(await snapshot()).y,stable=0;\n        for(let i=0;i<20;i++){\n          await p.waitForTimeout(60);\n          const current=(await snapshot()).y;\n          if(current===prev){if(++stable===3)return current;}else stable=0;\n          prev=current;\n        }\n        throw Error(\"Native wheel did not settle\");\n      };\n      await p.mouse.move(Math.min(width-30,200),100);await p.mouse.wheel(0,-120);\n      await p.waitForFunction(y=>scrollY<y-60,parked.y);\n      let y=await settle();assert.ok(y<parked.y-60);\n      let gain=(parked.y-y)/120;\n      for(let attempt=0;attempt<6&&Math.abs(y-parked.y)>1;attempt++){\n        const delta=(parked.y-y)/gain,before=y;\n        await p.mouse.wheel(0,delta);y=await settle();\n        const observed=(y-before)/delta;\n        if(Number.isFinite(observed)&&observed>0)gain=observed;\n        console.log(\"RESOURCE_WHEEL_RETURN\",JSON.stringify({attempt,delta,before,y,parked:parked.y}));\n      }\n      assert.ok(Math.abs(y-parked.y)<=1,JSON.stringify({parked,y}));"
+      ],
+      [
+        "test(\"Wrapped mention · a middle word and the distinct part of an ID survive together\",async t=>{",
+        "for(const dir of ['ltr','rtl'])for(const variant of ['original','reverse','shared'])\ntest('Wrapped mention · distinct displayed shared names '+dir+' '+variant,async t=>{\n  const {collisionMentions,chooseCollisionMention}=require('./support/draft_reader.cjs');\n  const {p,state,enter,posts}=await channelFixture(t,320,false,{nativeClock:true});\n  const people=collisionMentions(variant);state.group.people=people;\n  await p.setViewportSize({width:320,height:180});await enter();\n  const target=await chooseCollisionMention(p.locator('#draft'),p.locator('#mentions'),people,'option',dir);\n  assert.deepEqual(posts,[]);\n  await p.keyboard.type('Review');await p.locator('#post').press('Enter');\n  await p.waitForFunction(()=>!document.getElementById('draft').value);\n  assert.deepEqual(posts.map(({body})=>[body.body,body.mentions]),[['@'+target.name+' Review',[target.id]]]);\n});\ntest(\"Wrapped mention · a middle word and the distinct part of an ID survive together\",async t=>{"
+      ],
+      [
+        "for(const [width,dir,goal] of [[480,\"rtl\",true],[488,\"ltr\",false]])",
+        "for(const width of [568,619])test(\"Team Work · signed long owner and decision first view at \"+width,async t=>{\n const {p,members,board,ready,question,cards,data,shared_work,reads,posts}=await boardDesk(t,390);\n const name=\"María José Villaseñor Nakamura Fernández-Watanabe 李\";\n await p.setViewportSize({width,height:300});members[0].name=\"Coordinator Lead\";members[3].name=name;members[3].sector=\"Engineering\";data.names[members[3].id]=name;\n for(const m of members)m.activity_status=null;\n shared_work.goal=\"Check the records.\";question.lead_id=members[3].id;question.question=\"Should we keep the preview internal?\";\n Object.assign(cards[1],{title:\"Verify the setup guide\",updated:now-3,update:\"Missing the final transcript.\",blocker:\"Missing the final transcript.\"});\n data.lanes.find(l=>l.id===\"ready\").count=4;await ready();\n const lane=board.locator('[data-lane=\"attention\"]'),card=lane.locator('.team-card'),decision=board.locator('.board-decision');\n assert.equal(await card.locator('.team-owner bdi').innerText(),name);\n assert.equal(await decision.locator('.decision-name').getAttribute('title'),name);\n assert.equal(await decision.locator('.decision-prompt').innerText(),question.question);\n const geometry=await board.evaluate(root=>{\n   const out={scrollY,overflow:document.documentElement.scrollWidth-innerWidth};\n   for(const sel of ['.decision-prompt','.decision-review','[data-lane=attention] .team-objective','[data-lane=attention] .team-progress','[data-lane=attention] .team-owner','[data-lane=attention] .team-owner bdi']){\n      const e=root.querySelector(sel),r=e.getBoundingClientRect(),q=new Range();q.selectNodeContents(e);\n      const lines=[...q.getClientRects()].filter(a=>a.width>0&&a.height>0).map(a=>[a.left,a.top,a.right,a.bottom]);\n      out[sel]={box:[r.left,r.top,r.right,r.bottom],lines,fit:r.width>0&&r.height>0&&r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth&&e.scrollHeight<=e.clientHeight+1&&e.scrollWidth<=e.clientWidth+1&&e.closest('button').contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};\n   }return out;\n });\n console.log(\"LONG_OWNER_GEOMETRY \"+JSON.stringify({width,...geometry}));assert.equal(geometry.scrollY,0);assert.equal(geometry.overflow,0);\n for(const sel of ['.decision-prompt','.decision-review','[data-lane=attention] .team-objective','[data-lane=attention] .team-progress','[data-lane=attention] .team-owner','[data-lane=attention] .team-owner bdi'])assert.ok(geometry[sel].fit,JSON.stringify(geometry));\n const owner=geometry['[data-lane=attention] .team-owner bdi'];assert.ok(owner.lines.length&&owner.lines.every(([l,t,r,b])=>l>=owner.box[0]-1&&t>=owner.box[1]-1&&r<=owner.box[2]+1&&b<=owner.box[3]+1),JSON.stringify(owner));\n assert.equal(reads.filter(op=>op==='team-board').length,1);assert.ok(!reads.some(op=>['worklog','messages','conversation','briefing'].includes(op)));\n const point=await decision.locator('.decision-review').boundingBox();await p.touchscreen.tap(point.x+point.width/2,point.y+point.height/2);\n await p.getByRole('dialog',{name:'Owner decision'}).getByRole('button',{name:'Later'}).click();\n assert.ok(await decision.evaluate(e=>e===document.activeElement));assert.ok(posts.every(post=>post.op==='apps'));\n});\nfor(const width of [480,500,501])test(\"Team Work · long signed owner and decision reachable by native reader at \"+width,async t=>{\n const {p,members,board,ready,question,cards,data,shared_work,reads,posts}=await boardDesk(t,390);\n const name=\"María José Villaseñor Nakamura Fernández-Watanabe 李\";\n await p.setViewportSize({width,height:300});members[0].name=\"Coordinator Lead\";members[3].name=name;members[3].sector=\"Engineering\";data.names[members[3].id]=name;\n for(const m of members)m.activity_status=null;\n shared_work.goal=\"Check the records.\";question.lead_id=members[3].id;question.question=\"Should we keep the preview internal?\";\n Object.assign(cards[1],{title:\"Verify the setup guide\",updated:now-3,update:\"Missing the final transcript.\",blocker:\"Missing the final transcript.\"});\n data.lanes.find(l=>l.id===\"ready\").count=4;await ready();\n const lane=board.locator('[data-lane=\"attention\"]'),card=lane.locator('.team-card'),decision=board.locator('.board-decision');\n assert.equal(await card.locator('.team-owner bdi').innerText(),name);\n assert.equal(await decision.locator('.decision-name').getAttribute('title'),name);\n assert.equal(await decision.locator('.decision-prompt').innerText(),question.question);\n const geometry=await board.evaluate(root=>{\n   const out={scrollY,overflow:document.documentElement.scrollWidth-innerWidth};\n   for(const sel of ['.decision-prompt','.decision-review','[data-lane=attention] .team-objective','[data-lane=attention] .team-progress','[data-lane=attention] .team-owner','[data-lane=attention] .team-owner bdi']){\n      const e=root.querySelector(sel),r=e.getBoundingClientRect(),q=new Range();q.selectNodeContents(e);\n      const lines=[...q.getClientRects()].filter(a=>a.width>0&&a.height>0).map(a=>[a.left,a.top,a.right,a.bottom]);\n      out[sel]={box:[r.left,r.top,r.right,r.bottom],lines,fit:r.width>0&&r.height>0&&r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth&&e.scrollHeight<=e.clientHeight+1&&e.scrollWidth<=e.clientWidth+1&&e.closest('button').contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};\n   }return out;\n });\n console.log(\"LONG_OWNER_GEOMETRY \"+JSON.stringify({width,...geometry}));assert.equal(geometry.scrollY,0);assert.equal(geometry.overflow,0);\n for(const sel of [\".decision-prompt\",\"[data-lane=attention] .team-objective\",\"[data-lane=attention] .team-progress\"])assert.ok(geometry[sel].fit,JSON.stringify(geometry));\n await card.locator(\".team-owner\").scrollIntoViewIfNeeded();\n const reached=await card.locator(\".team-owner bdi\").evaluate(e=>{const r=e.getBoundingClientRect(),q=new Range();q.selectNodeContents(e);const glyphs=[...q.getClientRects()].filter(a=>a.width&&a.height),avatar=[...e.closest(\".team-owner\").querySelectorAll(\".team-faces .avatar,.team-faces>svg\")].map(a=>a.getBoundingClientRect());const full=a=>a.top>=0&&a.bottom<=innerHeight&&a.left>=0&&a.right<=innerWidth&&e.closest(\"button\").contains(document.elementFromPoint((a.left+a.right)/2,(a.top+a.bottom)/2));return {box:[r.left,r.top,r.right,r.bottom],lines:glyphs.map(a=>[a.left,a.top,a.right,a.bottom]),hit:glyphs.length>0&&[...glyphs,...avatar].every(full)};});\n assert.ok(reached.hit,JSON.stringify(reached));\n await decision.locator(\".decision-review\").scrollIntoViewIfNeeded();\n const owner=reached;assert.ok(owner.lines.length&&owner.lines.every(([l,t,r,b])=>l>=owner.box[0]-1&&t>=owner.box[1]-1&&r<=owner.box[2]+1&&b<=owner.box[3]+1),JSON.stringify(owner));\n assert.equal(reads.filter(op=>op==='team-board').length,1);assert.ok(!reads.some(op=>['worklog','messages','conversation','briefing'].includes(op)));\n const point=await decision.locator(\".decision-review\").evaluate(e=>{const q=new Range();q.selectNodeContents(e);const glyphs=[...q.getClientRects()].filter(r=>r.width&&r.height),icons=[...e.querySelectorAll(\"svg\")].map(a=>a.getBoundingClientRect());const hit=r=>r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth&&e.closest(\"button\").contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2));const r=glyphs[0];return {ok:!!r&&[...glyphs,...icons].every(hit),x:r&&(r.left+r.right)/2,y:r&&(r.top+r.bottom)/2};});assert.ok(point.ok,JSON.stringify(point));await p.touchscreen.tap(point.x,point.y);\n await p.getByRole('dialog',{name:'Owner decision'}).getByRole('button',{name:'Later'}).click();\n assert.ok(await decision.evaluate(e=>e===document.activeElement));assert.ok(posts.every(post=>post.op==='apps'));\n});\nfor(const [width,dir,goal] of [[480,\"rtl\",true],[488,\"ltr\",false]])"
+      ]
+    ],
+    "posthash": "a19abaab6e6303c509edecfac7a925008d56e352bd28ac5812be8c5b5485aec2"
+  },
+  {
+    "path": "portal/team-board.js",
+    "preimage": "ddcc453c5a158804439c6f708afdfefe62985035",
+    "changes": [
+      [
+        "          first.focus({preventScroll:true});\n          first.closest(\".team-lane\").scrollIntoView({block:\"start\",behavior:\"instant\"});",
+        "          first.focus({preventScroll:true});\n          first.closest(\".team-lane\").scrollIntoView({block:\"start\",behavior:\"instant\"});\n          // Keep the heading when it leaves room for the focused task.\n          const place=elementPlacement(first);\n          if(place&&Math.min(place.rect.bottom,place.clip.bottom)-Math.max(place.rect.top,place.clip.top)<\n              Math.min(44,place.rect.height,place.clip.bottom-place.clip.top))\n            first.scrollIntoView({block:\"start\",behavior:\"instant\"});"
+      ]
+    ],
+    "posthash": "12ab121ad86311c5386498350556b5b8ea4a6b0f825187d01d4e5b79fb782129"
+  },
+  {
+    "path": "portal/style.css",
+    "preimage": "4028123dde47c7b2b81339410f59d3eb79be926f",
+    "changes": [
+      [
+        "@media(any-pointer:coarse){.task-filter>button,.task-error-actions>button,#side-work :is(.task-unlink,.task-refresh){min-height:44px;min-width:44px}}",
+        "@media(any-pointer:coarse){.task-filter>button,.task-error-actions>button,.task-back,#side-work :is(.task-unlink,.task-refresh){min-height:44px;min-width:44px}}"
+      ]
+    ],
+    "posthash": "86e004225a7e6840ff1198f0f24e9da1f7f79f16c9f6d1ad9ab19acedf8e5eb3"
+  },
+  {
+    "path": "studio/org_chat_sources.py",
+    "preimage": "da42bd3c016f8bb43a79edc54ac066ef2c817e97",
+    "changes": [
+      [
+        "def annotate(db, now, actor, items, *, task=False, committed=False):",
+        "def annotate(db, now, actor, items, *, task=False, committed=False, retain_authors=False):"
+      ],
+      [
+        "    visible=org_task_threads._messages(db,now,actor,other,history=None if task else True,wire=not task and actor!=\"owner\",committed=committed)",
+        "    visible=org_task_threads._messages(db,now,actor,other,history=None if task else True,wire=not task and actor!=\"owner\",committed=committed,\n                                       retain_authors=retain_authors)"
+      ]
+    ],
+    "posthash": "5a85115cc26c1483be24b2489e70adf92f8f92f34b1a50d8a028e3f4c65977cb"
+  },
+  {
+    "path": "studio/org_agent_history.py",
+    "preimage": "8aa0f25e5724eada7dff130f8826d44b702d7037",
+    "changes": [
+      [
+        "            org_chat_sources.annotate(db,now,actor,projected,committed=params.get(\"replay\",False))",
+        "            org_chat_sources.annotate(db,now,actor,projected,committed=params.get(\"replay\",False),\n                                      retain_authors=True)"
+      ],
+      [
+        "    org_chat_sources.annotate(db,now,actor,list(visible.values()),committed=True)",
+        "    org_chat_sources.annotate(db,now,actor,list(visible.values()),committed=True,retain_authors=True)"
+      ]
+    ],
+    "posthash": "714ef557403ef1df0d0b9deefe0ccfe41ae8230e40b5ea7253f81f64dab7bbca"
+  },
+  {
+    "path": "tests/test_agent_chat.py",
+    "preimage": "136dca2a36cb7db12a1f9a6106d73280aeee95e0",
+    "changes": [
+      [
+        "    def test_retained_byline_is_not_a_contact_or_a_new_reply_target(self):",
+        "    def test_retired_group_author_preserves_amendment_provenance_and_stamps(self):\n        from studio import org_personal, org_task_threads\n        room=self.create(); self.join(room,self.ada,self.bob); self.join(room,self.ada,self.cam,\"cam\")\n        actor=self.ids[\"Bob\"]\n        originals=[]; corrections=[]\n        for i in range(2):\n            original=self.cam.chat.post(self.cam.chat.get(room),f\"Original observation {i}.\",\n                operation=f\"retired-original-{i}\")[\"event_id\"]\n            unsuperseded=self.bob.event_stamps([original])[original]\n            amendment=self.cam.chat.post(self.cam.chat.get(room),f\"Corrected observation {i}.\",\n                operation=f\"retired-corrected-{i}\",supersedes=original)[\"event_id\"]\n            self.assertNotEqual(self.bob.event_stamps([original])[original],unsuperseded)\n            originals.append(original);corrections.append(amendment)\n        ids=originals+corrections\n        def history():\n            return {v[\"id\"]:v for v in self.bob.history(group=str(room))[\"items\"] if v[\"id\"] in ids}\n        def replay():\n            return {v[\"id\"]:v for v in self.bob.events(after=originals[0]-1,limit=20)[\"events\"] if v[\"id\"] in ids}\n        def linked(rows):\n            self.assertEqual(set(rows),set(ids))\n            for original,correction in zip(originals,corrections):\n                self.assertEqual(rows[original].get(\"superseded_by\"),correction)\n                self.assertEqual(rows[correction].get(\"supersedes\"),original)\n        prior=self.bob.event_stamps(ids)\n        self.assertEqual(set(prior),set(ids))\n        linked(history());linked(replay())\n        with self.team.db() as db:\n            store.retire(db,self.team.now,store.member(db,self.ids[\"Cam\"]),\"Retired.\",False,owner=True)\n            # Historical bylines are not authority for fresh replies or task links.\n            self.assertFalse(org_task_threads._messages(db,self.team.now,actor,ids,history=True,wire=True))\n            self.assertFalse(org_task_threads._messages(db,self.team.now,actor,ids,writing=True))\n        linked(history());linked(replay())\n        self.assertEqual(self.bob.event_stamps(ids),prior)\n        with self.team.db() as db:\n            org_personal.isolate(db,corrections[1],{})\n        for rows in (history(),replay()):\n            self.assertEqual(set(rows),set(ids)-{corrections[1]})\n            self.assertEqual(rows[originals[0]][\"superseded_by\"],corrections[0])\n            self.assertEqual(rows[corrections[0]][\"supersedes\"],originals[0])\n            self.assertTrue(rows[originals[1]][\"superseded\"])\n            self.assertNotIn(\"superseded_by\",rows[originals[1]])\n        amended=self.bob.event_stamps(ids)\n        self.assertEqual(set(amended),set(ids)-{corrections[1]})\n        self.assertEqual(amended[originals[0]],prior[originals[0]])\n        self.assertEqual(amended[corrections[0]],prior[corrections[0]])\n        # The semantic body stamp records supersession, not a hidden link ID.\n        self.assertEqual(amended[originals[1]],prior[originals[1]])\n        self.bob.chat.leave(self.bob.chat.get(room),operation=\"retired-corrections-recipient-leave\")\n        self.assertEqual(self.bob.event_stamps(ids),{})\n\n    def test_retained_byline_is_not_a_contact_or_a_new_reply_target(self):"
+      ]
+    ],
+    "posthash": "bd74c76efe34637e8ae24123407234a372e0c97022500ce212331ec17bfac053"
+  },
+  {
+    "path": "tests/apps_shell.cjs",
+    "preimage": "19c6a36e638c615f4c649d0cf853eb471be88e02",
+    "changes": [
+      [
+        "for(const offscreen of [false,true])test(\"Narrow pin refresh preserves focus visibility or intentional scroll · \"+(offscreen?\"offscreen\":\"visible\"),async t=>{\n  const {p,app,channel,state}=await mount(t,{width:320,height:640});",
+        "for(const [offscreen,dir,input] of [[false,\"ltr\",\"focus\"],[true,\"ltr\",\"focus\"],[false,\"ltr\",\"tab\"],[true,\"ltr\",\"tab\"],[false,\"rtl\",\"tab\"],[true,\"rtl\",\"tab\"]])test(\"Narrow pin refresh preserves focus visibility or intentional scroll · \"+(offscreen?\"offscreen\":\"visible\")+(input===\"focus\"?\"\":\" · \"+dir+\" \"+input),async t=>{\n  const {p,app,channel,state}=await mount(t,{width:320,height:640});\n  if(dir===\"rtl\")await p.evaluate(()=>document.documentElement.dir=\"rtl\");"
+      ],
+      [
+        "  await pin.focus();\n  assert.ok(await pin.evaluate(inNav));\n  const poll=async()=>{",
+        "  if(input===\"tab\"){await button(p,\"Find & apps\").focus();await p.keyboard.press(\"Tab\");assert.ok(await pin.evaluate(el=>el===document.activeElement));}else await pin.focus();\n  console.log(\"APP_PIN_NATIVE \"+JSON.stringify(await pin.evaluate(el=>{const n=el.closest(\"#nav\");return {pin:el.getBoundingClientRect().toJSON(),nav:n.getBoundingClientRect().toJSON(),scroll:n.scrollLeft,active:el===document.activeElement};})));\n  assert.ok(await pin.evaluate(inNav));\n  const poll=async()=>{"
+      ],
+      [
+        "  if(offscreen){\n    await nav.evaluate(el=>{el.scrollLeft=el.scrollWidth;});\n    priorScroll=await nav.evaluate(el=>el.scrollLeft);",
+        "  if(offscreen){\n    await nav.evaluate(el=>{el.scrollLeft=getComputedStyle(el).direction===\"rtl\"?-el.scrollWidth:el.scrollWidth;});\n    priorScroll=await nav.evaluate(el=>el.scrollLeft);"
+      ],
+      [
+        "    assert.ok(await nav.evaluate(el=>el.scrollLeft>0));\n    assert.ok(!await directory.evaluate(inNav));",
+        "    assert.ok(Math.abs(await nav.evaluate(el=>el.scrollLeft))>0);\n    assert.ok(!await directory.evaluate(inNav));"
+      ],
+      [
+        "test(\"An unrelated catalog refresh",
+        "for(const dir of [\"ltr\",\"rtl\"])test(\"Narrow pin · a partial pointer press stays on its original target · \"+dir,async t=>{\n const {p,app,state,requests,writes}=await mount(t,{width:320,height:640});\n await p.evaluate(dir=>document.documentElement.dir=dir,dir);\n app.pinned=true;const items=[app,...Array.from({length:9},(_,i)=>({...app,id:\"pin-\"+i,name:\"Another app \"+i}))];\n state.hook=d=>d.action===\"catalog\"?{items,pins:items,next:null}:null;\n await button(p,\"Find & apps\").click();await p.locator(\".ap-row\").first().waitFor();await button(p,\"Close Apps\").click();\n const pin=p.locator('#nav .apps-pin[data-app=\"lab\"]');await button(p,\"Find & apps\").focus();\n const point=await pin.evaluate((el,dir)=>{\n  const nav=el.closest(\"#nav\"),box=el.getBoundingClientRect(),clip=nav.getBoundingClientRect();\n  nav.scrollLeft+=dir===\"ltr\"?box.right-clip.left-20:box.left-clip.right+20;\n  const r=el.getBoundingClientRect(),l=Math.max(r.left,clip.left),right=Math.min(r.right,clip.right);\n  const x=(l+right)/2,y=r.y+r.height/2;\n  return {x,y,exposed:right-l,hit:el.contains(document.elementFromPoint(x,y)),scroll:nav.scrollLeft,active:el===document.activeElement};\n },dir);\n assert.ok(!point.active&&point.hit&&point.exposed>10&&point.exposed<30,JSON.stringify(point));\n await p.mouse.move(point.x,point.y);await p.mouse.down();\n const held=await pin.evaluate((el,pt)=>({scroll:el.closest(\"#nav\").scrollLeft,hit:el.contains(document.elementFromPoint(pt.x,pt.y)),active:el===document.activeElement}),point);\n console.log(\"PIN_POINTER \"+JSON.stringify({dir,point,held}));assert.equal(held.scroll,point.scroll);assert.ok(held.hit);\n await p.mouse.up();await p.locator(\".apps-host[open]\").waitFor();await p.locator(\".apps-host .ap-form\").waitFor();\n assert.deepEqual(requests.filter(r=>r.action===\"tools\").map(r=>[r.app,r.revision]),[[app.id,app.revision]]);\n assert.ok(!requests.some(r=>[\"call\",\"vote\",\"respond\"].includes(r.action)));assert.deepEqual(writes,[]);\n});\ntest(\"An unrelated catalog refresh"
+      ],
+      [
+        "for(const [role,width,mode] of conflictCases)\ntest(\"A changed app permission retains the exact conflict and newer choice · \"+role+\" \"+width+\" \"+mode,async t=>{",
+        "for(const [role,width,mode,reverse=false] of [...conflictCases,...conflictCases.filter(c=>c[2]!==\"review\").map(c=>[...c,true])])\ntest(\"A changed app permission retains the exact conflict and newer choice · \"+role+\" \"+width+\" \"+mode+(reverse?\" · reverse keyboard\":\"\"),async t=>{"
+      ],
+      [
+        "    for(let i=0;i<12&&!await newer.evaluate(e=>e===document.activeElement);i++)await p.keyboard.press(\"Tab\");",
+        "    const path=[],snapshot=()=>newer.evaluate(target=>{const a=document.activeElement,r=target.getBoundingClientRect();return {active:a.id||a.className||a.tagName,label:a.ariaLabel||a.textContent?.slice(0,50),focusVisible:a.matches(':focus-visible'),documentFocus:document.hasFocus(),targetActive:a===target,targetVisible:!!target.getClientRects().length,targetDisabled:target.disabled,targetTab:target.tabIndex,targetRect:[r.top,r.bottom,r.left,r.right],modal:target.closest('dialog')?.matches(':modal')};});\n    path.push(await snapshot());\n    for(let i=0;i<12&&!await newer.evaluate(e=>e===document.activeElement);i++){await p.keyboard.press(reverse?\"Shift+Tab\":\"Tab\");path.push(await snapshot());}\n    console.log('PERMISSION_TAB_PATH '+JSON.stringify({role,width,mode,reverse,path}));"
+      ],
+      [
+        "for(const [role,width,mode,reverse=false] of [...conflictCases,...conflictCases.filter(c=>c[2]!==\"review\").map(c=>[...c,true])])",
+        "conflictCases.push(...[\"owner\",\"participant\"].flatMap(role=>[320,1180].flatMap(width=>[\"pending forward\",\"pending reverse\",\"pending wait\"].map(mode=>[role,width,mode]))));\nfor(const [role,width,mode,reverse=false] of [...conflictCases,...conflictCases.filter(c=>c[2]!==\"review\"&&!c[2].startsWith(\"pending \")).map(c=>[...c,true])])"
+      ],
+      [
+        "  assert.equal(saves.length,1);assert.equal(saves[0].preference_stamp,\"reviewed-grant-old\");\n  if(mode!==\"review\"){",
+        "  assert.equal(saves.length,1);assert.equal(saves[0].preference_stamp,\"reviewed-grant-old\");\n  let pendingDeparture;\n  if(mode.startsWith(\"pending \")){\n    const notice=panel.getByRole(\"status\").filter({hasText:refusal});\n    assert.ok(await notice.evaluate(e=>e===document.activeElement&&e.tabIndex===-1&&document.hasFocus()),\"Focused action must park at its real pending status\");\n    if(mode!==\"pending wait\"){\n      await p.keyboard.press(mode.endsWith(\"reverse\")?\"Shift+Tab\":\"Tab\");\n      pendingDeparture=await p.evaluate(()=>({body:document.activeElement===document.body,hasFocus:document.hasFocus(),panel:document.activeElement.closest?.(\".apps-host\")!=null,key:document.activeElement.dataset?.panelControl||null,visible:document.activeElement.matches?.(\":focus-visible\"),disabled:document.activeElement.disabled===true,tag:document.activeElement.tagName,cls:document.activeElement.className,role:document.activeElement.getAttribute('role'),tab:document.activeElement.tabIndex,name:document.activeElement.getAttribute('aria-label'),returnKey:document.activeElement.dataset?.returnKey||null,persistent:['.apps-host','.ap-panel','.ap-top','.ap-tabs','.ap-scroll','.ap-content','.ap-bar'].find(s=>document.activeElement.matches(s))||null}));\n      await p.evaluate(()=>window.__pendingNativeNode=document.activeElement);\n      console.log(\"PREFERENCE_NATIVE_PENDING\",JSON.stringify({role,width,mode,pendingDeparture}));\n      assert.ok(pendingDeparture.body&&!pendingDeparture.hasFocus||pendingDeparture.panel&&pendingDeparture.visible&&!pendingDeparture.disabled&&(pendingDeparture.key||pendingDeparture.persistent),\"One native key either leaves the browser or reaches an actual new header control\");\n    }\n  }else if(mode!==\"review\"){"
+      ],
+      [
+        "    if(mode.startsWith(\"newer\"))assert.ok(await newer.evaluate(e=>e===document.activeElement&&e.matches(\":focus-visible\")),\"Keep the actual newer header focus across the refreshed app\");",
+        "    if(pendingDeparture){\n      const after=await p.evaluate(()=>({body:document.activeElement===document.body,hasFocus:document.hasFocus(),key:document.activeElement.dataset?.panelControl||null,visible:document.activeElement.matches?.(\":focus-visible\"),sameNode:document.activeElement===window.__pendingNativeNode,cls:document.activeElement.className}));\n      if(pendingDeparture.body)assert.ok(after.body&&!after.hasFocus,\"Settlement must not reacquire browser focus\");\n      else if(pendingDeparture.persistent){assert.ok(after.sameNode&&after.hasFocus&&after.visible,JSON.stringify({pendingDeparture,after}));}else{assert.equal(after.key,pendingDeparture.key);assert.ok(after.visible);}\n    }else if(mode===\"pending wait\")assert.ok(await panel.locator(\".ap-heading\").evaluate(e=>e===document.activeElement));\n    if(mode.startsWith(\"newer\"))assert.ok(await newer.evaluate(e=>e===document.activeElement&&e.matches(\":focus-visible\")),\"Keep the actual newer header focus across the refreshed app\");"
+      ],
+      [
+        "  await p.waitForSelector(selector);await p.setViewportSize({width:320,height:180});",
+        "  await p.waitForSelector(selector);\n  await p.evaluate(()=>{window.__nativeResizeSeen=false;window.addEventListener(\"resize\",e=>{if(e.isTrusted)window.__nativeResizeSeen=true;},{once:true});});\n  await p.setViewportSize({width:320,height:180});\n  await p.waitForFunction(()=>window.__nativeResizeSeen&&innerWidth===320&&innerHeight===180&&(!visualViewport||(Math.abs(visualViewport.width-innerWidth)<1&&Math.abs(visualViewport.height-innerHeight)<1)));"
+      ],
+      [
+        "  if(!clipped){await p.setViewportSize({width:320,height:340});await p.waitForTimeout(180);}",
+        "  if(!clipped){\n    await p.evaluate(()=>{window.__signedNativeResizeSeen=false;window.addEventListener(\"resize\",e=>{if(e.isTrusted)window.__signedNativeResizeSeen=true;},{once:true});});\n    await p.setViewportSize({width:320,height:340});\n    await p.waitForFunction(()=>window.__signedNativeResizeSeen&&innerWidth===320&&innerHeight===340&&(!visualViewport||(Math.abs(visualViewport.width-innerWidth)<1&&Math.abs(visualViewport.height-innerHeight)<1)));\n    await p.waitForTimeout(180);\n  }"
+      ],
+      [
+        "   const session=await p.context().newCDPSession(p),deadline=performance.now()+900;\n   // A paced native mouse gesture emits a wheel sequence rather than two\n   // discrete events that the compositor can miss before scrolling starts.\n   try{await session.send(\"Input.synthesizeScrollGesture\",{...point,yDistance:-1000,speed:6000,gestureSourceType:\"mouse\"});}\n   finally{await session.detach();}",
+        "   const deadline=performance.now()+900;\n   if(p.context().browser()?.browserType().name()===\"chromium\"){\n     const session=await p.context().newCDPSession(p);\n     try{await session.send(\"Input.synthesizeScrollGesture\",{...point,yDistance:-1000,speed:6000,gestureSourceType:\"mouse\"});}\n     finally{await session.detach();}\n   }else{\n     await p.mouse.move(point.x,point.y);await p.mouse.wheel(0,1000);\n     for(let i=0;i<8&&performance.now()<deadline-80;i++){\n       await p.waitForTimeout(40);\n       if(await list.evaluate(el=>el.scrollTop===el.scrollHeight-el.clientHeight))break;\n       await p.mouse.wheel(0,1000);\n     }\n   }"
+      ],
+      [
+        "for(const role of [\"owner\",\"participant\"])for(const width of [320,1320])for(const mode of [\"same\",\"removed\",\"newer\",\"clipped\",\"failure\",\"refocus\",\"blur\",\"query\",\"superseded\",\"dismiss\",\"resize\",\"pending wheel\",\"pending wheel return\",\"native Tab\",\"native Shift+Tab\"])test(\"Pass53 chooser passive exact keyboard \"+role+\" \"+width+\" \"+mode,async t=>{",
+        "for(const width of [320,1320])test(\"Nested chooser · native reverse departure cannot activate underlying Send \"+width,async t=>{\n const {p,dm,state,app,requests,writes,channel}=await mount(t,{role:\"owner\",width,height:380});await dm();\n const items=[app,...Array.from({length:7},(_,i)=>({...app,id:\"fixture-\"+i,name:\"App \"+(i+1)}))];\n const started=Promise.withResolvers(),held=Promise.withResolvers();let hold=false;\n t.after(()=>held.resolve({items,pins:[],next:null}));\n state.hook=d=>{if(d.action!==\"catalog\")return null;if(hold){hold=false;started.resolve(d);return held.promise;}return {items,pins:[],next:null};};\n const synthetic=\"Unsent synthetic draft\";const draft=p.locator(\"#draft\");await draft.fill(synthetic);\n const sends=[];await p.route(\"**/api/studio?op=message\",async route=>{\n   sends.push(route.request().postDataJSON());await route.fulfill({status:503,json:{error:\"Synthetic offline refusal\"}});\n });\n await p.locator(\"#send .apps-add\").press(\"Enter\");const chooser=p.locator(\".apps-chooser\"),search=chooser.getByRole(\"searchbox\"),list=chooser.locator(\".apps-found\");\n await list.locator(\".apps-result\").nth(1).waitFor();await search.press(\"ArrowDown\");await p.keyboard.press(\"Tab\");\n assert.ok(await list.locator(\".apps-result\").nth(1).evaluate(el=>document.activeElement===el));\n hold=true;channel.app_revision++;await p.clock.fastForward(6500);assert.deepEqual(await started.promise,{action:\"catalog\",query:\"\"});\n await p.evaluate(()=>{window.underlayNativeTrace=[];const menu=document.querySelector(\".apps-chooser\");\n for(const [id,type] of [[\"post\",\"click\"],[\"send\",\"submit\"]])document.getElementById(id).addEventListener(type,e=>underlayNativeTrace.push({id,type,trusted:e.isTrusted,open:menu.open,modal:menu.matches(\":modal\"),target:e.target.id}),true);});\n const steps=[];let parked=false;\n for(let i=0;i<12;i++){await p.keyboard.press(\"Shift+Tab\");const row=await p.evaluate(()=>({id:document.activeElement.id||document.activeElement.className||document.activeElement.tagName,hasFocus:document.hasFocus(),open:document.querySelector(\".apps-chooser\").open,modal:document.querySelector(\".apps-chooser\").matches(\":modal\"),post:document.activeElement.id===\"post\",postEnabled:!document.getElementById(\"post\").disabled}));steps.push(row);if(row.post){parked=true;assert.ok(row.open&&row.modal&&row.postEnabled);break;}if(!row.hasFocus&&row.id===\"BODY\")break;}\n if(parked)await p.keyboard.press(\"Enter\");\n await p.clock.fastForward(250);await p.waitForTimeout(80);\n const actual=await p.evaluate(()=>({trace:underlayNativeTrace,open:document.querySelector(\".apps-chooser\").open,modal:document.querySelector(\".apps-chooser\").matches(\":modal\"),draft:document.getElementById(\"draft\").value}));\n console.log(\"NESTED_MODAL_UNDERLAY \"+JSON.stringify({width,parked,steps,actual,sends}));\n assert.deepEqual(sends,[],\"Native Enter must not dispatch a synthetic underlying chat post while chooser modal open\");\n assert.deepEqual(actual.trace,[]);assert.ok(actual.open&&actual.modal);assert.equal(actual.draft,synthetic);\n held.resolve({items,pins:[],next:null});await p.keyboard.press(\"Escape\");await chooser.waitFor({state:\"hidden\"});\n const receipt=p.waitForResponse(r=>r.url().includes(\"op=message\")&&r.request().method()===\"POST\");\n await p.locator(\"#post\").focus();await p.keyboard.press(\"Enter\");await receipt;\n assert.equal(sends.length,1);assert.equal(sends[0].body,synthetic);assert.deepEqual(writes,[]);\n});\nfor(const role of [\"owner\",\"participant\"])for(const width of [320,1320])for(const mode of [\"same\",\"removed\",\"newer\",\"clipped\",\"failure\",\"refocus\",\"blur\",\"query\",\"superseded\",\"dismiss\",\"resize\",\"pending wheel\",\"pending wheel return\",\"native Tab\",\"native Shift+Tab\"])test(\"Pass53 chooser passive exact keyboard \"+role+\" \"+width+\" \"+mode,async t=>{"
+      ],
+      [
+        "for(const [role,width] of [[\"owner\",320],[\"participant\",1180]])for(const mode of [\"current Pin\",\"removed Pin\",\"reversed Pin\",\"newer Close\"])",
+        "for(const role of [\"owner\",\"participant\"])for(const width of [320,1180])for(const mode of [\"wait\",\"Back\",\"Expand app\",\"Close Apps\",\"depart\"])\ntest(\"Accepted app preference keeps actual newer focus · \"+role+\" \"+width+\" \"+mode,async t=>{\n const {p,app,state,requests,writes}=await mount(t,{role,width,height:640});app.enabled=false;app.preference_stamp=\"accepted-grant-current\";\n const panel=p.locator(\".apps-host\"),enable=button(p,\"Enable app\"),find=button(p,\"Find & apps\");\n if(role===\"participant\"&&width===320&&!await find.isVisible())await p.locator(\".ph-main button.ph-mobile\").press(\"Enter\");\n await find.press(\"Enter\");await panel.locator(\".ap-row\").first().press(\"Enter\");await enable.waitFor();\n const held=Promise.withResolvers(),started=Promise.withResolvers();const saves=[];t.after(()=>held.resolve());\n state.hook=async d=>{if(d.action!==\"preferences\")return null;saves.push(d);started.resolve();await held.promise;app.enabled=d.enabled;return {item:app};};\n const response=p.waitForResponse(r=>r.url().includes(\"op=apps\")&&r.request().method()===\"POST\"&&r.request().postDataJSON()?.action===\"preferences\");\n await enable.focus();await p.keyboard.press(\"Enter\");await started.promise;\n const status=panel.getByRole(\"status\").filter({hasText:\"Saving\"});await status.waitFor();\n assert.ok(await status.evaluate(e=>e===document.activeElement&&e.tabIndex===-1&&document.hasFocus()));\n assert.equal(saves.length,1);assert.equal(saves[0].app,app.id);assert.equal(saves[0].revision,app.revision);assert.equal(saves[0].preference_stamp,\"accepted-grant-current\");assert.equal(saves[0].enabled,true);\n let target;\n if(mode!==\"wait\"){\n  target=button(p,mode===\"depart\"?\"Close Apps\":mode);\n  for(let i=0;i<12&&!await target.evaluate(e=>e===document.activeElement);i++)await p.keyboard.press(mode===\"Back\"||mode===\"Expand app\"?\"Tab\":\"Shift+Tab\");\n  assert.ok(await target.evaluate(e=>e===document.activeElement&&e.matches(\":focus-visible\")));\n  if(mode===\"depart\"){await p.keyboard.press(\"Enter\");await panel.waitFor({state:\"hidden\"});await p.evaluate(()=>window.__acceptedDeparture=document.activeElement);}\n }\n held.resolve();await (await response).finished();\n if(mode===\"depart\"){\n   await p.clock.fastForward(200);await p.waitForTimeout(120);\n   assert.ok(await p.evaluate(()=>document.activeElement===window.__acceptedDeparture));assert.ok(await panel.isHidden());\n }else{\n   await panel.getByText(/Enabled for you/).waitFor();\n   if(mode===\"wait\")assert.ok(await panel.locator(\".ap-heading\").evaluate(e=>e===document.activeElement));\n   else assert.ok(await target.evaluate(e=>e===document.activeElement&&e.matches(\":focus-visible\")),\"Successful readback must keep the actual newer header focus\");\n }\n assert.equal(saves.length,1);assert.equal(app.enabled,true);assert.deepEqual(writes,[]);assert.ok(!requests.some(d=>[\"call\",\"share\",\"vote\",\"respond\"].includes(d.action)));\n});\nfor(const [role,width] of [[\"owner\",320],[\"participant\",1180]])for(const mode of [\"current Pin\",\"removed Pin\",\"reversed Pin\",\"newer Close\"])"
+      ],
+      [
+        "\"Use current audience\"",
+        "\"Use this audience\""
+      ]
+    ],
+    "posthash": "075634d7b8f98810ebd67ea8fdce618ef754f410574ddcf8cb0d74ecb4b13be8"
+  },
+  {
+    "path": "portal/apps-shell.js",
+    "preimage": "9ecf4cd20f1eb6cddea66fe9b2eb16828787a9e8",
+    "changes": [
+      [
+        "  directory.prepend(glyph());directory.title=\"Find people, shared knowledge, services and apps\";nav.append(directory);",
+        "  directory.prepend(glyph());directory.title=\"Find people, shared knowledge, services and apps\";nav.append(directory);\n  let restoringPin=false,navPress=false;\n  const navFocusEvents=new AbortController(),navInput={capture:true,signal:navFocusEvents.signal};\n  function preservePinFocus(run){\n    const prior=restoringPin;restoringPin=true;\n    try{return run();}finally{restoringPin=prior;}\n  }\n  // A pointer press must not move its own hit target before release.\n  for(const type of [\"pointerdown\",\"mousedown\"])nav.addEventListener(type,()=>{navPress=true;},navInput);\n  for(const type of [\"pointerup\",\"pointercancel\",\"mouseup\"])window.addEventListener(type,()=>{navPress=false;},navInput);\n  window.addEventListener(\"blur\",()=>{navPress=false;},{signal:navFocusEvents.signal});\n  nav.addEventListener(\"focusin\",({target})=>{\n    const port=$(\"nav\");\n    if(!alive()||restoringPin||navPress||nav.parentNode!==port||!target.matches(\"button\"))return;\n    const row=target.getBoundingClientRect(),box=port.getBoundingClientRect();\n    const left=box.left+port.clientLeft,right=left+port.clientWidth;\n    if(row.width>port.clientWidth+.5)return;\n    const delta=row.left<left-.5?Math.floor(row.left-left):row.right>right+.5?Math.ceil(row.right-right):0;\n    if(delta)port.scrollBy({left:delta,behavior:\"instant\"});\n  },{signal:navFocusEvents.signal});"
+      ],
+      [
+        "        if(document.activeElement!==next)next.focus({preventScroll:true});",
+        "        if(document.activeElement!==next)preservePinFocus(()=>next.focus({preventScroll:true}));"
+      ],
+      [
+        "      else{target?.focus({preventScroll:true});revealLauncher(target);}",
+        "      else{preservePinFocus(()=>target?.focus({preventScroll:true}));revealLauncher(target);}"
+      ],
+      [
+        "    preserve(()=>{closeDialog(root,focus);document.body.append(root);});",
+        "    preservePinFocus(()=>preserve(()=>{closeDialog(root,focus);document.body.append(root);}));"
+      ],
+      [
+        "    panel.relocateReceipt(focus,()=>preserve(()=>{",
+        "    panel.relocateReceipt(focus,()=>preservePinFocus(()=>preserve(()=>{"
+      ],
+      [
+        "      position();\n    }));\n  }\n  function show",
+        "      position();\n    })));\n  }\n  function show"
+      ],
+      [
+        "      retired=true;observer.disconnect();leave();panel.clear();",
+        "      navFocusEvents.abort();retired=true;observer.disconnect();leave();panel.clear();"
+      ],
+      [
+        "  function dock(){",
+        "  const narrowDock=()=>guest?innerWidth<=1030:innerWidth<1000;\n  function dock(){"
+      ],
+      [
+        "    if(guest)return innerWidth>1030&&guest.side.hidden&&guest.space;",
+        "    if(guest)return !narrowDock()&&guest.side.hidden&&guest.space;"
+      ],
+      [
+        "    return innerWidth>=1000&&chat;",
+        "    return !narrowDock()&&chat;"
+      ],
+      [
+        "    if(active&&!full()&&!dock())leave();",
+        "    if(active&&!full()&&!dock()){\n      if(narrowDock())layout();else leave();\n    }"
+      ],
+      [
+        "    picker=null;menu.close();menu.replaceChildren();",
+        "    if(picker.underlay)picker.underlay.inert=picker.underlayInert;\n    picker=null;menu.close();menu.replaceChildren();"
+      ],
+      [
+        "    menu.showModal();",
+        "    menu.showModal();\n    if(owner&&chat.open){view.underlay=chat;view.underlayInert=chat.inert;chat.inert=true;}"
+      ]
+    ],
+    "posthash": "5b316c8a9b4debf733d7630297fb7d7e0cd467fefaca2fb78d3ded9ed1736213"
+  },
+  {
+    "path": "tests/participants.cjs",
+    "preimage": "d2a5fbc3c2b7b03b25fc08949406af5a664cad3e",
+    "changes": [
+      [
+        "test(\"Participant mentions · reversed parts of a compound surname in a reply\",async t=>{",
+        "for(const dir of ['ltr','rtl'])for(const variant of ['original','reverse','shared'])\ntest('Participant mentions · distinct displayed shared names '+dir+' '+variant,async t=>{\n  const {collisionMentions,chooseCollisionMention}=require('./support/draft_reader.cjs');\n  const p=await mount(t,320,'UTC',{height:180}),people=collisionMentions(variant);\n  await p.evaluate(async list=>{\n    fixture.groupMembers=list.map(m=>m.id);fixture.info.members.push(...list);\n    fixture.info.channels[0].revision++;await home.refresh();\n  },people);\n  const panel=p.locator('.ph-main'),draft=panel.locator('textarea');\n  const posts=()=>p.evaluate(()=>fixture.calls.filter(c=>c.op==='channel-post').map(c=>c.body));\n  const target=await chooseCollisionMention(draft,panel.locator('.ph-choices'),people,'button',dir);\n  assert.deepEqual(await posts(),[]);\n  await p.keyboard.type('Review');await button(panel,'Send message').press('Enter');await p.waitForFunction(()=>!home.hasDraft());\n  assert.deepEqual((await posts()).map(b=>[b.body,b.mentions]),[['@'+target.name+' Review',[target.id]]]);\n});\ntest(\"Participant mentions · reversed parts of a compound surname in a reply\",async t=>{"
+      ],
+      [
+        "\"Use current audience\"",
+        "\"Use this audience\"",
+        33
+      ]
+    ],
+    "posthash": "ff6f5c17d09d003b55f24850d5399dcf7d7bf03271ee9f9388698cd3de501ac2"
+  },
+  {
+    "path": "tests/support/draft_reader.cjs",
+    "preimage": "cf0d7436d922164161af8daf75a85430b22eab6f",
+    "changes": [
+      [
+        "module.exports={rememberPassage,readMiddle,visibleMention,crowdedMentions,chooseCrowdedMention};",
+        "function collisionMentions(variant){\n  const names=['Jara Maya Duarte Gomes Este Haro','Jara Maya Cruz Este Haro Duarte',\n    'Belen Duarte Maya Jara Haro Farias','Jara Maya Gomes Cruz Haro Duarte'];\n  const people=names.slice(0,variant==='shared'?4:3).map((name,i)=>({id:'human-'+String(i+6).repeat(32),name,role:'Writer'}));\n  return variant==='reverse'?people.reverse():people;\n}\nasync function chooseCollisionMention(draft,list,people,role,dir){\n  await draft.page().evaluate(dir=>{\n    document.documentElement.dir=dir;\n    document.styleSheets[0].insertRule('.ph-pick,#mentions button{font:28px monospace!important;letter-spacing:.03em!important}');\n  },dir);\n  await draft.fill('@May');\n  await list.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done)))));\n  const labels=new Set(),normalize=s=>s.normalize('NFKC').replace(/[^\\p{L}\\p{N}]/gu,'').toLowerCase();\n  for(const [i,person] of people.entries()){\n    if(i)await draft.press('ArrowDown');\n    const choice=list.getByRole(role,{name:'@'+person.name,exact:true});\n    assert.ok(await choice.evaluate(el=>el.matches('.ph-selected,[aria-selected=true]')));\n    const shown=await visibleMention(choice),key=normalize(shown);\n    const preview=await choice.evaluate(el=>{const p=el.querySelector('.mention-preview');return p&&{text:p.textContent,hidden:p.getAttribute('aria-hidden')}});\n    if(preview){assert.equal(preview.hidden,'true');assert.ok(key.includes(normalize(preview.text)),shown);}\n    const distinct=preview?normalize(preview.text):key;\n    assert.ok(key.includes('maya')&&!labels.has(distinct),JSON.stringify({dir,person:person.name,shown,preview}));\n    labels.add(distinct);assert.equal(await draft.inputValue(),'@May');\n  }\n  const target=people.at(-1);\n  await draft.press('Enter');assert.equal(await draft.inputValue(),'@'+target.name+' ');\n  return target;\n}\nmodule.exports={rememberPassage,readMiddle,visibleMention,crowdedMentions,chooseCrowdedMention,collisionMentions,chooseCollisionMention};"
+      ]
+    ],
+    "posthash": "fe09ac78e21b18cda05ebadcabdce6d429900a4ee432d67ff0d438c83cf48208"
+  },
+  {
+    "path": "portal/ui.js",
+    "preimage": "189c8eb826c2b1e75433ac852d7c41c2c3ade9c5",
+    "changes": [
+      [
+        "  const detail=[];\n  for(let i=words.length-1;i>=0&&peers.length;i--){",
+        "  const detail=[];\n  // Prefer an actually displayed unique name part before shared positions.\n  const own=words.findLastIndex((word,i)=>i!==match&&word!==\"·\"&&frequency.get(wordKey(word))===1);\n  if(peers.length&&own>=0)detail.push(own);\n  else for(let i=words.length-1;i>=0&&peers.length;i--){"
+      ],
+      [
+        "  if(detail.length>2&&others.every(row=>row.some(key=>frequency.get(key)===1)))detail.length=2;",
+        "  if(detail.length>2&&others.every((row,i)=>otherTitles[i]!==key||row.some(word=>word!==\"·\"&&word!==otherTitles[i]&&frequency.get(word)===1)))detail.length=2;"
+      ]
+    ],
+    "posthash": "f1a0ff23b355844f3fea0ae4b20cc6fabf3006da9dc6a4041ca48391129100a9"
+  },
+  {
+    "path": "portal/participants.js",
+    "preimage": "337c07b2aa9ce8a5d82079d0d4041f087cf9adbe",
+    "changes": [
+      [
+        "const approve=action(\"Use current audience\",e=>{",
+        "const approve=action(\"Use this audience\",e=>{"
+      ]
+    ],
+    "posthash": "da02c3ac886f961b597f444e49d1ab68d6bff40291e0ac5cbe85b1d895f6989b"
+  },
+  {
+    "path": "portal/participants.css",
+    "preimage": "6c6d358405c25eb0cacbc82d82cb443ae65a0731",
+    "changes": [
+      [
+        "#participant-home .ph-prompt:has(.recipient-list){line-height:round(up,clamp(1.5em,42px,2em),1px)}",
+        "#participant-home .ph-prompt:has(.recipient-list){line-height:round(up,clamp(1.4em,40px,2em),1px);max-height:max(2lh,round(nearest,25dvh,1lh))}"
+      ]
+    ],
+    "posthash": "0f41a6bd76c2955d6d8500ed32348a3d92d2d20a1bd8e60c53a12ac7c7f053cf"
+  },
+  {
+    "path": "portal/team-board.css",
+    "preimage": "a7305f3a0b87cd891f06a761d08b565c18956904",
+    "changes": [
+      [
+        "  .team-overview .mast-layout{grid-template-columns:minmax(0,1fr) auto}",
+        "  .team-overview .mast-layout{grid-template-columns:minmax(0,1fr) auto;row-gap:3px}"
+      ],
+      [
+        "#board-lanes>.team-lane:first-child{flex:1.12 1 0;min-width:min(58%,18em)}",
+        "#board-lanes>.team-lane:first-child{flex:1.12 1 0;min-width:min(58%,clamp(18em,100% - 14em - 12px,20em))}"
+      ]
+    ],
+    "posthash": "fcfc7432f39d249ef574f851acc57ec78d6708c6dbba0cadba8d466254bb64f6"
+  },
+  {
+    "path": "portal/apps.js",
+    "preimage": "88c69bc23ec7751068e8e417ca4f6ef8a1661402",
+    "changes": [
+      [
+        "        parked.reader.beforeApply();parked.reader.handoff(draw());",
+        "        parked.reader.beforeApply();\n        const {port}=parked,position=port.scrollTop;\n        parked.reader.handoff(draw(),()=>{\n          const top=Math.min(position,Math.max(0,port.scrollHeight-port.clientHeight));\n          if(port.scrollTop!==top)port.scrollTop=top;\n        });"
+      ],
+      [
+        "        const hold={job:attempt,notice};\n        const port=notice.closest(\".ap-scroll,#messages,.discussion-list,.ph-feed\")||document.scrollingElement;",
+        "        const port=notice.closest(\".ap-scroll,#messages,.discussion-list,.ph-feed\")||document.scrollingElement;\n        const hold={job:attempt,notice,port};"
+      ],
+      [
+        "    control.disabled=true;\n    const info=progressInStatus(status(),\"Saving…\",\"Still saving. Please wait…\");\n    if(control.nextElementSibling?.getAttribute(\"role\")===\"status\")control.nextElementSibling.remove();\n    control.after(info);",
+        "    const info=progressInStatus(status(),\"Saving…\",\"Still saving. Please wait…\");\n    if(control.nextElementSibling?.getAttribute(\"role\")===\"status\")control.nextElementSibling.remove();\n    control.after(info);\n    const heldFocus=document.activeElement===control&&document.hasFocus();\n    if(heldFocus){info.tabIndex=-1;info.focus({preventScroll:true});}\n    control.disabled=true;\n    const ownsInfo=()=>heldFocus&&document.hasFocus()&&document.activeElement===info;\n    const retireInfo=()=>{const follow=ownsInfo();info.remove();if(follow&&live(token)&&control.isConnected){control.disabled=false;control.focus({preventScroll:true});}};"
+      ],
+      [
+        "if(main.contains(control)&&[control,document.body].includes(document.activeElement)){",
+        "if(main.contains(control)&&document.hasFocus()&&[control,info].includes(document.activeElement)){"
+      ],
+      [
+        "        syncPreferences(app);\n        info.remove();",
+        "        syncPreferences(app);\n        retireInfo();"
+      ],
+      [
+        "        if(live(token)&&matches()){\n          info.remove();return;",
+        "        if(live(token)&&matches()){\n          retireInfo();return;"
+      ],
+      [
+        "        if(!reconcile)Object.assign(app,item);\n        paint(true);",
+        "        if(!reconcile)Object.assign(app,item);\n        paint(true,document.hasFocus()&&host.root.contains(document.activeElement));"
+      ],
+      [
+        "      if(live(token)&&document.activeElement===document.body)control.focus({preventScroll:true});",
+        "      if(live(token)&&ownsInfo()&&control.isConnected)control.focus({preventScroll:true});"
+      ],
+      [
+        "    paint(true,undefined,refusal);",
+        "    paint(true,!refusal||document.hasFocus()&&host.root.contains(document.activeElement),refusal);"
+      ],
+      [
+        "    const headerFocus=refusal&&returning&&top.contains(document.activeElement)?document.activeElement.dataset.panelControl:null;",
+        "    const headerFocus=refusal&&returning&&top.contains(document.activeElement)?document.activeElement.dataset.panelControl:null;\n    const stableFocus=refusal&&returning&&[host.root,frame,top,tabs,body,main,bar].includes(document.activeElement);"
+      ],
+      [
+        "    if(focus&&!recover&&(!returning||host.root.contains(document.activeElement)||document.activeElement===document.body)){",
+        "    if(focus&&!recover&&!stableFocus&&(!returning||host.root.contains(document.activeElement)||document.activeElement===document.body)){"
+      ],
+      [
+        "function paint(returning=false,focus=true,refusal){",
+        "function paint(returning=false,focus=true,refusal,retainFocus=!!refusal){"
+      ],
+      [
+        "const headerFocus=refusal&&returning&&top.contains(document.activeElement)?document.activeElement.dataset.panelControl:null;",
+        "const headerFocus=retainFocus&&returning&&top.contains(document.activeElement)?document.activeElement.dataset.panelControl:null;"
+      ],
+      [
+        "const stableFocus=refusal&&returning&&[host.root,frame,top,tabs,body,main,bar].includes(document.activeElement);",
+        "const stableFocus=retainFocus&&returning&&[host.root,frame,top,tabs,body,main,bar].includes(document.activeElement);"
+      ],
+      [
+        "paint(true,document.hasFocus()&&host.root.contains(document.activeElement));",
+        "paint(true,document.hasFocus()&&host.root.contains(document.activeElement),undefined,true);"
+      ]
+    ],
+    "posthash": "d2ea617075a76ba8d7fdad9ba11a7d392a06d46db20f06503578d51f08f43ec7"
+  }
+]
