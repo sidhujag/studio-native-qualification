@@ -1,0 +1,21 @@
+name: Studio exact integrated 1000-agent capacity recheck
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/r19-holistic-capacity.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capacity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          cp expected-r19-holistic-full.json expected.json
+          cp bench-v22-sustained-no-observer.py qualify.py
+          cp run-r19-holistic-capacity.sh run-partition.sh
+          bash bootstrap-r19-holistic-capacity.sh '1'
