@@ -1,0 +1,51 @@
+name: Studio native R45 integrated exact qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['expected-r45-full.json']
+permissions:
+  contents: read
+concurrency:
+  group: studio-native-r45-full
+  cancel-in-progress: false
+jobs:
+  native:
+    name: native-${{ matrix.partition }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 11
+      matrix:
+        partition: ['0','1','2','3','4','5','6','7','8','9','rtc']
+    steps:
+      - name: Checkout reviewed CI-only repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Provision and qualify immutable R45 integrated partition
+        shell: bash
+        run: |
+          cp expected-r45-full.json expected.json
+          cp qualify-r45-full.py qualify.py
+          bash bootstrap-r45-full.sh '${{ matrix.partition }}'
+  aggregate:
+    name: Verify disjoint full coverage and hashes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: native
+    if: ${{ always() }}
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify exact current attempt's ordinary job logs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp expected-r45-full.json expected.json
+          python3 aggregate-r45-full.py
