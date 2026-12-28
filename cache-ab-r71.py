@@ -25,7 +25,12 @@ for p in overlay["patches"]:
     patches[f]=raw
 def db_state():
     with psycopg.connect(os.environ["STUDIO_TEST_PG_URL"]) as db:
-        schemas={r[0] for r in db.execute("SELECT nspname FROM pg_namespace")}
+        # PostgreSQL may retain empty system temp namespace names after a session
+        # ends. Match the original exact qualification's exclusion of system
+        # schemas and separately ensure no actual temporary relations survive.
+        schemas={r[0] for r in db.execute("SELECT nspname FROM pg_namespace WHERE NOT starts_with(nspname,'pg_')")}
+        temp=db.execute("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relpersistence='t' AND (starts_with(n.nspname,'pg_temp_') OR starts_with(n.nspname,'pg_toast_temp_'))").fetchone()[0]
+        assert temp==0,temp
         others=db.execute("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()").fetchone()[0]
         return schemas,others
 before=db_state();assert before[1]==0,before
