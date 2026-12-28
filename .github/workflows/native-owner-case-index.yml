@@ -1,0 +1,18 @@
+name: Native owner Work completion-day index qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['expected-owner-case-index.json']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact candidate case and owner Work qualification
+        run: bash bootstrap-owner-case-index.sh 0
