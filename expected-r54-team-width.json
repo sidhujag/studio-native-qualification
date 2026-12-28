@@ -1,0 +1,43 @@
+{
+  "head": "4b1a1acb273e09830925d145cddd7b37397b526e",
+  "tree": "f49fd02c88b003a07e7cb07753671a5d401fe233",
+  "patches": {
+    "live": [
+      {
+        "path": "tests/support/team_board_live.cjs",
+        "changes": [
+          [
+            "        assert.ok(clear,width+\"px \"+selector+\" should be visible without scrolling\");",
+            "        if(!clear)console.error(\"LIVE_TEAM_GEOMETRY \"+JSON.stringify(await p.evaluate(({width,height,selector})=>{const selectors=[\"header\",\".mast\",\"#directory\",\"#workspace-goal\",\"#team-working\",\"#ask-aster\",\"#team-board\",\"#board-questions\",\".board-decision\",\".decision-prompt\",\".decision-review\",\"[data-lane=attention]\",\"[data-lane=attention] .lane-title\",\"[data-lane=attention] .lane-heading\",\"[data-lane=attention] .ready-jump\",\"[data-lane=attention] .team-card\",\"[data-lane=attention] .team-objective\",\"[data-lane=attention] .team-progress\",\"[data-lane=attention] .team-owner\",\"[data-lane=attention] .team-owner bdi\",\"[data-lane=attention] .team-place\"];const box=el=>{if(!el)return null;const r=el.getBoundingClientRect(),s=getComputedStyle(el),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {r:r.toJSON(),hit:hit?.outerHTML.slice(0,140),text:el.innerText?.slice(0,160),client:[el.clientWidth,el.clientHeight],scroll:[el.scrollWidth,el.scrollHeight],display:s.display,gap:s.gap,rows:s.gridTemplateRows,cols:s.gridTemplateColumns,font:s.fontSize,line:s.lineHeight,flex:s.flex,padding:s.padding,margin:s.margin};};return {width,height,selector,scrollY,viewport:[innerWidth,innerHeight],active:document.activeElement?.id||document.activeElement?.className,nodes:Object.fromEntries(selectors.map(k=>[k,box(document.querySelector(k))]))};},{width,height,selector})));\n        assert.ok(clear,width+\"px \"+selector+\" should be visible without scrolling\");"
+          ]
+        ],
+        "preimage": "b0ee30d9de0a98d59cd5e3d84874b7ec3b863804",
+        "posthash": "6a9648a63e23b95f8fb5dc5f956752738805fcb2017069ab56efd04685940e09"
+      }
+    ],
+    "live-fixed": [
+      {
+        "path": "tests/support/team_board_live.cjs",
+        "changes": [
+          [
+            "        assert.ok(clear,width+\"px \"+selector+\" should be visible without scrolling\");",
+            "        if(!clear)console.error(\"LIVE_TEAM_GEOMETRY \"+JSON.stringify(await p.evaluate(({width,height,selector})=>{const selectors=[\"header\",\".mast\",\"#directory\",\"#workspace-goal\",\"#team-working\",\"#ask-aster\",\"#team-board\",\"#board-questions\",\".board-decision\",\".decision-prompt\",\".decision-review\",\"[data-lane=attention]\",\"[data-lane=attention] .lane-title\",\"[data-lane=attention] .lane-heading\",\"[data-lane=attention] .ready-jump\",\"[data-lane=attention] .team-card\",\"[data-lane=attention] .team-objective\",\"[data-lane=attention] .team-progress\",\"[data-lane=attention] .team-owner\",\"[data-lane=attention] .team-owner bdi\",\"[data-lane=attention] .team-place\"];const box=el=>{if(!el)return null;const r=el.getBoundingClientRect(),s=getComputedStyle(el),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {r:r.toJSON(),hit:hit?.outerHTML.slice(0,140),text:el.innerText?.slice(0,160),client:[el.clientWidth,el.clientHeight],scroll:[el.scrollWidth,el.scrollHeight],display:s.display,gap:s.gap,rows:s.gridTemplateRows,cols:s.gridTemplateColumns,font:s.fontSize,line:s.lineHeight,flex:s.flex,padding:s.padding,margin:s.margin};};return {width,height,selector,scrollY,viewport:[innerWidth,innerHeight],active:document.activeElement?.id||document.activeElement?.className,nodes:Object.fromEntries(selectors.map(k=>[k,box(document.querySelector(k))]))};},{width,height,selector})));\n        assert.ok(clear,width+\"px \"+selector+\" should be visible without scrolling\");"
+          ]
+        ],
+        "preimage": "b0ee30d9de0a98d59cd5e3d84874b7ec3b863804",
+        "posthash": "6a9648a63e23b95f8fb5dc5f956752738805fcb2017069ab56efd04685940e09"
+      },
+      {
+        "path": "portal/team-board.css",
+        "changes": [
+          [
+            "#board-lanes>.team-lane:first-child{flex:1.12 1 0;min-width:min(58%,18em)}",
+            "#board-lanes>.team-lane:first-child{flex:1.12 1 0;min-width:min(58%,clamp(18em,100% - 14em - 12px,20em))}"
+          ]
+        ],
+        "preimage": "a7305f3a0b87cd891f06a761d08b565c18956904",
+        "posthash": "cf889e03435cdaef5ee649d84ab00f1254e7b07f558c50accf164f95871be119"
+      }
+    ]
+  }
+}
