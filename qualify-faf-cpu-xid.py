@@ -47,8 +47,11 @@ class Probe(OwnerCPUInventory):
             self.reader=psycopg.connect(dsn)
             self.addCleanup(self.reader.close);self.addCleanup(self.reader.rollback)
             self.reader.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-            held=self.reader.execute("SELECT pg_backend_pid(),pg_current_database(),pg_current_xact_id()::text,pg_current_snapshot()::text").fetchone()
-            print("CPU_HELD_ASSIGNED_XID",held,flush=True)
+            held=self.reader.execute("SELECT pg_backend_pid(),current_database(),pg_current_xact_id()::text,pg_current_snapshot()::text").fetchone()
+            assert held[2] and held[3]
+            activity=self.reader.execute("SELECT backend_xid::text,backend_xmin::text FROM pg_stat_activity WHERE pid=pg_backend_pid()").fetchone()
+            assert all(activity),activity
+            print("CPU_HELD_ASSIGNED_XID",held,activity,flush=True)
         super().fixture()
         if self.hold:
             with self.i.db(True) as db:
@@ -66,7 +69,16 @@ class Probe(OwnerCPUInventory):
     def release_snapshot(self):
         if self.hold:self.reader.rollback()
     def _observed_owner(self,label):
-        with measure_reads() as work:packet=self.i.api()
+        from studio.pg_org import Database
+        from unittest.mock import patch
+        execute=Database.execute
+        def observed(db,query,params=None):
+            if isinstance(query,str) and query.startswith('EXPLAIN') and 'org_peer_cpu_grants' in query and ('UNION ALL' in query or 'JOIN LATERAL' in query):
+                snap=execute(db,"SELECT pg_backend_pid(),pg_current_snapshot()::text").fetchone()
+                flags=[tuple(r) for r in execute(db,"SELECT c.relname,i.indisvalid,i.indisready,i.indcheckxmin,i.xmin::text FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid=i.indexrelid WHERE i.indrelid='org_peer_cpu_grants'::regclass ORDER BY c.relname")]
+                print('CPU_SAME_READER',label,tuple(snap),flags,flush=True)
+            return execute(db,query,params)
+        with patch.object(Database,'execute',observed),measure_reads() as work:packet=self.i.api()
         self.assertTrue(any('UNION ALL SELECT id FROM org_peer_cpu_grants' in q for q in work.statements))
         self.assertFalse(any(q.lstrip().upper().startswith(('INSERT ','UPDATE ','DELETE ','CREATE ','DROP ')) for q in work.statements))
         reads=[q for q in work.statements if is_pure_read(q)]

@@ -1,0 +1,19 @@
+{
+  "head": "3940194b021faec4207da5a9ecc94ad645cb4dc0",
+  "tree": "a8df8acc0fbd7ef4ada230846f632259e1f85d69",
+  "patches": {
+    "live": [
+      {
+        "path": "portal/team-board.css",
+        "preimage": "ea2a6264bacd7cf3520cca168b4e7354e71ff611",
+        "changes": [
+          [
+            "@container decision (width < 13em){",
+            "@container decision (width < 14em){"
+          ]
+        ],
+        "posthash": "e1bc8b8f1337eee1d7028d90849aedef4a6110710a7dc1ecd0e9e6ca37aef877"
+      }
+    ]
+  }
+}

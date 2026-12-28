@@ -7,5 +7,6 @@
     "cross": [],
     "same-cluster": [],
     "cross-cluster": []
-  }
+  },
+  "diagnostic_revision": 2
 }
