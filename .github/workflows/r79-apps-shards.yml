@@ -1,0 +1,22 @@
+name: Studio R79 WebKit exact manifest partition qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r79-apps-shards-manifest.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [shell0,shell1,shell2,shell3,panel,rail]
+    name: ${{ matrix.kind }}-webkit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-r79-apps-shards-webkit.sh "$PWD/run-r79-apps-shards-webkit.sh" '${{ matrix.kind }}' "$PWD/webkit-apps-engine.cjs" "$PWD/r79-apps-shards-manifest.json"
