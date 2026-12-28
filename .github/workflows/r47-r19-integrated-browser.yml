@@ -1,0 +1,25 @@
+name: Studio R19 full-stack integrated mounted qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['bootstrap-r47-r19-integrated-browser.sh']
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-r47-r19-integrated-browser.sh "$PWD/run-r47-r19-integrated-browser.sh" combined
+  webkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-r47-r19-integrated-webkit.sh "$PWD/run-r47-r19-integrated-webkit.sh" combined "$PWD/webkit-blob-engine.cjs"
