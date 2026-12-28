@@ -1,0 +1,86 @@
+{
+  "head": "135f1632c9d5be307b3c3822c8e72a34937a730d",
+  "tree": "4a1d9f886fbb66f8705db69e79d1c7edac296a50",
+  "patches": [
+    {
+      "path": "studio/org_tool_review.py",
+      "pre": "dbb743c4b14826ba3dad389a023e499b93f3bb1e",
+      "repls": [
+        [
+          "def remaining(db, kind, key, version, author, digest, votes):\n    \"\"\"Check the roster, the original request and the ordered prefix of decisions.\"\"\"\n    managers = path(db, author)",
+          "def remaining(db, kind, key, version, author, digest, votes, *, review_path=None):\n    \"\"\"Check the roster, the original request and the ordered prefix of decisions.\"\"\"\n    managers = (review_path or path)(db, author)"
+        ]
+      ],
+      "post": "ad4d1f541548c391ad92d9624d031ea58be82039",
+      "bytes": 1759
+    },
+    {
+      "path": "studio/org_peer_methods.py",
+      "pre": "f2dc88ba10ef9d2da7a20ea78a7ece4eda8b1e86",
+      "repls": [
+        [
+          "def status(db, entry, author, data, state):",
+          "def status(db, entry, author, data, state, *, review_path=None):"
+        ],
+        [
+          "or trial[2]!=org_tool_review.path(db,author)[0]):",
+          "or trial[2]!=(review_path or org_tool_review.path)(db,author)[0]):"
+        ],
+        [
+          "pending = org_tool_review.remaining(db,\"peer\",entry,version,author,checksum,votes)",
+          "pending = org_tool_review.remaining(db,\"peer\",entry,version,author,checksum,votes,\n                                        review_path=review_path)"
+        ]
+      ],
+      "post": "4f12269b9a845b2128bdbd7b8e193a2dca8e57f0",
+      "bytes": 11878
+    },
+    {
+      "path": "studio/org_peers.py",
+      "pre": "863d7f2a9e849c6d0d7562ff4dc0fd8ecd133326",
+      "repls": [
+        [
+          "def _tool_review(db, item, author, details, state, previous):",
+          "def _tool_review(db, item, author, details, state, previous, *, review_path=None):"
+        ],
+        [
+          "review = methods.status(db, item, author, details, state)",
+          "review = (methods.status(db, item, author, details, state, review_path=review_path)\n                      if review_path else methods.status(db, item, author, details, state))"
+        ],
+        [
+          "        hidden = []\n        # Only opportunities can be reserved.",
+          "        hidden = []\n        # A read-only Board owns one exact transaction snapshot. Reused\n        # author routes are facts within this read, never cached authority\n        # for a writer, another Board, or a later transaction.\n        review_paths = {}\n        def read_review_path(db, author):\n            if author not in review_paths:\n                review_paths[author] = org_tool_review.path(db, author)\n            return review_paths[author]\n        review_path = read_review_path if scope.db.repeatable_snapshot else None\n        # Only opportunities can be reserved."
+        ],
+        [
+          "state, review = _tool_review(scope.db, item, author, d, state, self.records.get(d.get(\"replaces\")))",
+          "state, review = _tool_review(scope.db, item, author, d, state, self.records.get(d.get(\"replaces\")),\n                                             review_path=review_path)"
+        ]
+      ],
+      "post": "94bed8df669349a8cb6bf0e42f116e90b0675dbe",
+      "bytes": 45586
+    },
+    {
+      "path": "studio/pg_org.py",
+      "pre": "ec982f059b16e8e5fb5f986a4a39f6dc2ce45bd2",
+      "repls": [
+        [
+          "def __init__(self, pg, *, write=False, vectors=None, scoped=False):\n        self._pg, self.write, self.vectors = pg, write, vectors\n        self.scoped = scoped",
+          "def __init__(self, pg, *, write=False, vectors=None, scoped=False, repeatable_snapshot=False):\n        self._pg, self.write, self.vectors = pg, write, vectors\n        self.scoped = scoped\n        # Only the workspace entry point that establishes an independent\n        # REPEATABLE READ READ ONLY transaction can enable snapshot caches.\n        self.repeatable_snapshot = bool(repeatable_snapshot and not write)"
+        ]
+      ],
+      "post": "54a7e014df6c3da2e20c0b1b28cf2e8e3fc704c6",
+      "bytes": 8985
+    },
+    {
+      "path": "studio/pg_workspace.py",
+      "pre": "bf8f52d49664338c41d21205beab67e18036e195",
+      "repls": [
+        [
+          "db = pg_org.Database(pg, write=write, scoped=scoped,\n                                     vectors=pg_vectors.Store(pg) if self.pgvector else None)",
+          "db = pg_org.Database(pg, write=write, scoped=scoped, repeatable_snapshot=snapshot,\n                                     vectors=pg_vectors.Store(pg) if self.pgvector else None)"
+        ]
+      ],
+      "post": "e518cafca0dc73ea27ef7e29c324504037754ada",
+      "bytes": 9183
+    }
+  ]
+}
