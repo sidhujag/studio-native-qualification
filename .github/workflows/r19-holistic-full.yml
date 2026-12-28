@@ -1,0 +1,47 @@
+name: Studio R19 holistic integrated full native qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['expected-r19-holistic-full.json']
+permissions:
+  contents: read
+concurrency:
+  group: studio-r19-holistic-full
+  cancel-in-progress: false
+jobs:
+  native:
+    name: native-${{ matrix.partition }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 11
+      matrix:
+        partition: ['0','1','2','3','4','5','6','7','8','9','rtc']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          cp expected-r19-holistic-full.json expected.json
+          cp qualify-r19-holistic-full.py qualify.py
+          bash bootstrap-r19-holistic-full.sh '${{ matrix.partition }}'
+  aggregate:
+    name: Verify disjoint full coverage and hashes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: native
+    if: ${{ always() }}
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp expected-r19-holistic-full.json expected.json
+          python3 aggregate-r19-holistic-full.py
