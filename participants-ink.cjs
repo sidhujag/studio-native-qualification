@@ -1024,8 +1024,16 @@ for(const [thread,height,size,name,font] of [
       const dark=(img,k)=>img.data[k]<100&&img.data[k+1]<100&&img.data[k+2]<100;
       let actual=0,unclipped=0,lost=0,extra=0,lostAbove=0,lostBelow=0,rows=[];
       for(let i=top;i<end;i++){let na=0,nb=0,nl=0;for(let j=lo;j<hi;j++){const k=(i*x.w+j)*4,A=dark(x,k),B=dark(y,k);na+=A;nb+=B;if(B&&!A){nl++;if(i/scale<setup.box.y)lostAbove++;if(i/scale>=setup.box.y+setup.box.height)lostBelow++;}if(A&&!B)extra++;}actual+=na;unclipped+=nb;lost+=nl;if(na||nb)rows.push([i,na,nb,nl]);}
+      const thresholds=[32,100,192,250,255].map(limit=>{
+        let A=0,B=0,L=0,E=0,above=0,below=0;
+        const near=(d,k)=>Math.min(d[k],d[k+1],d[k+2])<limit;
+        for(let i=top;i<end;i++)for(let j=lo;j<hi;j++){const k=(i*x.w+j)*4,aa=near(x.data,k),bb=near(y.data,k);A+=aa;B+=bb;L+=bb&&!aa;E+=aa&&!bb;if(bb&&!aa){above+=i/scale<setup.box.y;below+=i/scale>=setup.box.y+setup.box.height;}}
+        return {limit,actual:A,reference:B,lost:L,extra:E,above,below};
+      });
+      let rgbaDifferent=0,maxDifference=0,aboveDiff=0,belowDiff=0;
+      for(let i=top;i<end;i++)for(let j=lo;j<hi;j++){const k=(i*x.w+j)*4,d=Math.max(...[0,1,2,3].map(v=>Math.abs(x.data[k+v]-y.data[k+v])));if(d){rgbaDifferent++;maxDifference=Math.max(maxDifference,d);aboveDiff+=i/scale<setup.box.y;belowDiff+=i/scale>=setup.box.y+setup.box.height;}}
       const q=window.__inkProbe;q.clone?.remove();for(const [el,style] of q.saved){if(style===null)el.removeAttribute("style");else el.setAttribute("style",style);}delete window.__inkProbe;
-      return {scale,roi:[lo,top,hi,end],actual,unclipped,lost,extra,lostAbove,lostBelow,rows};
+      return {scale,roi:[lo,top,hi,end],actual,unclipped,lost,extra,lostAbove,lostBelow,rows,thresholds,rgbaDifferent,maxDifference,aboveDiff,belowDiff};
     },{a:originalImage.toString("base64"),b:referenceImage.toString("base64"),setup,reference});
     console.log("ARABIC_NATIVE_INK "+JSON.stringify({setup,reference,pixels,ink}));
     assert.ok(reference.same&&reference.markerSameLine,"Reference must preserve name layout and baseline");

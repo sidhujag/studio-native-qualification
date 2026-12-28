@@ -8,7 +8,7 @@ export CHROME_PATH="$(node -e 'const m=require("@sparticuz/chromium"); (m.defaul
 "$CHROME_PATH" --version
 export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
 echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) mode=$MODE"
-test "$(sha256sum "$WORK/participants-ink.cjs" | cut -d' ' -f1)" = bf424ec58ddbd8d357fa49eeb6e4a5e7ec5f1f860f121ae1e1c33b8cf64b43a8
+test "$(sha256sum "$WORK/participants-ink.cjs" | cut -d' ' -f1)" = 91ac7ba56d76cc2dd7b858895011852c53d7302d7c5d422244eee7f7649a0154
 test ! -e tests/agent0-ink-probe.cjs
 cp "$WORK/participants-ink.cjs" tests/agent0-ink-probe.cjs
 trap 'rm -f tests/agent0-ink-probe.cjs' EXIT
