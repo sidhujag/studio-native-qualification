@@ -21,7 +21,7 @@ out.mkdir(mode=0o700)
 def git(*args): return subprocess.check_output(["git",*args],text=True).strip()
 head,tree=git("rev-parse","HEAD"),git("rev-parse","HEAD^{tree}")
 assert not git("status","--porcelain"),"Qualify only the clean published tree"
-assert (head,tree)==(expected["head"],expected["tree"])==("c1fd411d6f0e5a6b246b3e5a4da22ab4c7becbc0","f50e31f7d9ad1d737145f334270159becc9ae3b7")
+assert (head,tree)==(expected["head"],expected["tree"])==("f9dfafab0143770adbb0298088947765a6f090a0","0d33727cbabb344a2696bd43675caa80a4b27536")
 assert sys.version_info[:3]==(3,14,11) and sys.version==expected['python'],sys.version
 import sqlite3
 assert sqlite3.sqlite_version=='3.55.0' and hasattr(sqlite3.Connection,'serialize')
@@ -60,6 +60,8 @@ regular=[m for m in modules if not m["rtc"]]
 selected=["tests.test_agent_call_memory","tests.test_live_context_private","tests.test_agent_memory_mail","tests.test_agent_memory_paging","tests.test_agent_observation_attention","tests.test_agent_personal_reflections","tests.test_agent_iterative_memory","tests.test_agent_recall","tests.test_agent_speech_history","tests.test_agent_unified_memory_privacy","tests.test_agent_memory_pointers","tests.test_reference_events","tests.test_live_context_slow_shared","tests.test_agent_memory_parallel","tests.test_agent_history","tests.test_agent_live_recall","tests.test_agent_memory_setup","tests.test_agent_history_note_sentences","tests.test_agent_authoring_history","tests.test_live_recall_batch","tests.test_agent_memory_scale","tests.test_agent_note_recall_scale","tests.test_agent_call_context_bytes","tests.test_worker_memory","tests.test_agent_unified_reflection","tests.test_agent_recall_preferences","tests.test_agent_recall_order"]
 modules=[m for m in modules if m["name"] in selected]
 assert len(modules)==len(selected)
+modules=modules[int(a.partition)::3]
+assert len(modules)==9
 manifest=dict(head=head,tree=tree,python=sys.version,packages=sorted((d.metadata.get("Name",""),d.version) for d in distributions()),fixture=settings,extensions=ext,partition=a.partition,
               shards=a.shards,timeout=a.timeout,modules=modules)
 (out/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")

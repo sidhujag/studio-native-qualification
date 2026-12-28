@@ -8,11 +8,16 @@ permissions:
   contents: read
 jobs:
   native:
+    name: literal-${{ matrix.partition }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        partition: ['0','1','2']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Exact candidate signed/local recall and memory qualification
-        run: bash bootstrap-literal-candidate.sh 0
+        run: bash bootstrap-literal-candidate.sh '${{ matrix.partition }}'

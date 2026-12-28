@@ -37,10 +37,10 @@ PY="$work/venv/bin/python"
 "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert hasattr(sqlite3.Connection,"serialize"); print(sys.version,sqlite3.sqlite_version)'
 git init source
 git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
-git -C source fetch --no-tags --depth=1 origin 2a7b25bd090d853c0c65a2e0af8b940e6e277694
+git -C source fetch --no-tags --depth=1 origin 4f41ab8cbaab7b04e008cee104e0586a69365c83
 git -C source checkout --detach FETCH_HEAD
-test "$(git -C source rev-parse HEAD)" = 2a7b25bd090d853c0c65a2e0af8b940e6e277694
-test "$(git -C source rev-parse 'HEAD^{tree}')" = 2f0e4b802f2f14fb17f67af36027f319571994a2
+test "$(git -C source rev-parse HEAD)" = 4f41ab8cbaab7b04e008cee104e0586a69365c83
+test "$(git -C source rev-parse 'HEAD^{tree}')" = 8d024e406cb12ddb27b1a57fe6ccffcb9d54ecb1
 test -z "$(git -C source status --porcelain)"
 # Dedicated user cannot read the Actions runner's home or token, cannot sudo,
 # and its TCP/UDP can reach only this machine. Build/install was completed above.
