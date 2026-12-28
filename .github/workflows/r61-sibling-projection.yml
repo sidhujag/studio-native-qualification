@@ -1,0 +1,28 @@
+name: Studio R61 independent actual sibling question projection
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r61-sibling-projection.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    name: sibling-projection-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-r61-sibling-projection-webkit.sh "$PWD/run-r61-sibling-projection-webkit.sh" focused "$PWD/webkit-apps-engine.cjs" "$PWD/r61-sibling-projection.json"
+          else
+            bash bootstrap-r61-sibling-projection-chromium.sh "$PWD/run-r61-sibling-projection-chromium.sh" focused "$PWD/r61-sibling-projection.json"
+          fi
