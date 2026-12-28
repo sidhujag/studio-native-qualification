@@ -1,0 +1,64 @@
+[
+  {
+    "path": "tests/apps_shell.cjs",
+    "preimage": "19c6a36e638c615f4c649d0cf853eb471be88e02",
+    "changes": [
+      [
+        "for(const offscreen of [false,true])test(\"Narrow pin refresh preserves focus visibility or intentional scroll · \"+(offscreen?\"offscreen\":\"visible\"),async t=>{\n  const {p,app,channel,state}=await mount(t,{width:320,height:640});",
+        "for(const [offscreen,dir,input] of [[false,\"ltr\",\"focus\"],[true,\"ltr\",\"focus\"],[false,\"ltr\",\"tab\"],[true,\"ltr\",\"tab\"],[false,\"rtl\",\"tab\"],[true,\"rtl\",\"tab\"]])test(\"Narrow pin refresh preserves focus visibility or intentional scroll · \"+(offscreen?\"offscreen\":\"visible\")+(input===\"focus\"?\"\":\" · \"+dir+\" \"+input),async t=>{\n  const {p,app,channel,state}=await mount(t,{width:320,height:640});\n  if(dir===\"rtl\")await p.evaluate(()=>document.documentElement.dir=\"rtl\");"
+      ],
+      [
+        "  await pin.focus();\n  assert.ok(await pin.evaluate(inNav));\n  const poll=async()=>{",
+        "  if(input===\"tab\"){await button(p,\"Find & apps\").focus();await p.keyboard.press(\"Tab\");assert.ok(await pin.evaluate(el=>el===document.activeElement));}else await pin.focus();\n  console.log(\"APP_PIN_NATIVE \"+JSON.stringify(await pin.evaluate(el=>{const n=el.closest(\"#nav\");return {pin:el.getBoundingClientRect().toJSON(),nav:n.getBoundingClientRect().toJSON(),scroll:n.scrollLeft,active:el===document.activeElement};})));\n  assert.ok(await pin.evaluate(inNav));\n  const poll=async()=>{"
+      ],
+      [
+        "  if(offscreen){\n    await nav.evaluate(el=>{el.scrollLeft=el.scrollWidth;});\n    priorScroll=await nav.evaluate(el=>el.scrollLeft);",
+        "  if(offscreen){\n    await nav.evaluate(el=>{el.scrollLeft=getComputedStyle(el).direction===\"rtl\"?-el.scrollWidth:el.scrollWidth;});\n    priorScroll=await nav.evaluate(el=>el.scrollLeft);"
+      ],
+      [
+        "    assert.ok(await nav.evaluate(el=>el.scrollLeft>0));\n    assert.ok(!await directory.evaluate(inNav));",
+        "    assert.ok(Math.abs(await nav.evaluate(el=>el.scrollLeft))>0);\n    assert.ok(!await directory.evaluate(inNav));"
+      ],
+      [
+        "test(\"An unrelated catalog refresh",
+        "for(const dir of [\"ltr\",\"rtl\"])test(\"Narrow pin · a partial pointer press stays on its original target · \"+dir,async t=>{\n const {p,app,state,requests,writes}=await mount(t,{width:320,height:640});\n await p.evaluate(dir=>document.documentElement.dir=dir,dir);\n app.pinned=true;const items=[app,...Array.from({length:9},(_,i)=>({...app,id:\"pin-\"+i,name:\"Another app \"+i}))];\n state.hook=d=>d.action===\"catalog\"?{items,pins:items,next:null}:null;\n await button(p,\"Find & apps\").click();await p.locator(\".ap-row\").first().waitFor();await button(p,\"Close Apps\").click();\n const pin=p.locator('#nav .apps-pin[data-app=\"lab\"]');await button(p,\"Find & apps\").focus();\n const point=await pin.evaluate((el,dir)=>{\n  const nav=el.closest(\"#nav\"),box=el.getBoundingClientRect(),clip=nav.getBoundingClientRect();\n  nav.scrollLeft+=dir===\"ltr\"?box.right-clip.left-20:box.left-clip.right+20;\n  const r=el.getBoundingClientRect(),l=Math.max(r.left,clip.left),right=Math.min(r.right,clip.right);\n  const x=(l+right)/2,y=r.y+r.height/2;\n  return {x,y,exposed:right-l,hit:el.contains(document.elementFromPoint(x,y)),scroll:nav.scrollLeft,active:el===document.activeElement};\n },dir);\n assert.ok(!point.active&&point.hit&&point.exposed>10&&point.exposed<30,JSON.stringify(point));\n await p.mouse.move(point.x,point.y);await p.mouse.down();\n const held=await pin.evaluate((el,pt)=>({scroll:el.closest(\"#nav\").scrollLeft,hit:el.contains(document.elementFromPoint(pt.x,pt.y)),active:el===document.activeElement}),point);\n console.log(\"PIN_POINTER \"+JSON.stringify({dir,point,held}));assert.equal(held.scroll,point.scroll);assert.ok(held.hit);\n await p.mouse.up();await p.locator(\".apps-host[open]\").waitFor();\n assert.ok(await p.locator(\".ap-title\").filter({hasText:app.name}).count()||await p.locator(\".ap-form\").count());\n assert.ok(!requests.some(r=>[\"call\",\"vote\",\"respond\"].includes(r.action)));assert.deepEqual(writes,[]);\n});\ntest(\"An unrelated catalog refresh"
+      ]
+    ],
+    "posthash": "48eace08cf851399eeaac96bd0d63d9c4f66ce450edab9afab39d9ba03ad61cd"
+  },
+  {
+    "path": "portal/apps-shell.js",
+    "preimage": "9ecf4cd20f1eb6cddea66fe9b2eb16828787a9e8",
+    "changes": [
+      [
+        "  directory.prepend(glyph());directory.title=\"Find people, shared knowledge, services and apps\";nav.append(directory);",
+        "  directory.prepend(glyph());directory.title=\"Find people, shared knowledge, services and apps\";nav.append(directory);\n  let restoringPin=false,navPress=false;\n  const navFocusEvents=new AbortController(),navInput={capture:true,signal:navFocusEvents.signal};\n  function preservePinFocus(run){\n    const prior=restoringPin;restoringPin=true;\n    try{return run();}finally{restoringPin=prior;}\n  }\n  // A pointer press must not move its own hit target before release.\n  for(const type of [\"pointerdown\",\"mousedown\"])nav.addEventListener(type,()=>{navPress=true;},navInput);\n  for(const type of [\"pointerup\",\"pointercancel\",\"mouseup\"])window.addEventListener(type,()=>{navPress=false;},navInput);\n  window.addEventListener(\"blur\",()=>{navPress=false;},{signal:navFocusEvents.signal});\n  nav.addEventListener(\"focusin\",({target})=>{\n    const port=$(\"nav\");\n    if(!alive()||restoringPin||navPress||nav.parentNode!==port||!target.matches(\"button\"))return;\n    const row=target.getBoundingClientRect(),box=port.getBoundingClientRect();\n    const left=box.left+port.clientLeft,right=left+port.clientWidth;\n    if(row.width>port.clientWidth+.5)return;\n    const delta=row.left<left-.5?Math.floor(row.left-left):row.right>right+.5?Math.ceil(row.right-right):0;\n    if(delta)port.scrollBy({left:delta,behavior:\"instant\"});\n  },{signal:navFocusEvents.signal});"
+      ],
+      [
+        "        if(document.activeElement!==next)next.focus({preventScroll:true});",
+        "        if(document.activeElement!==next)preservePinFocus(()=>next.focus({preventScroll:true}));"
+      ],
+      [
+        "      else{target?.focus({preventScroll:true});revealLauncher(target);}",
+        "      else{preservePinFocus(()=>target?.focus({preventScroll:true}));revealLauncher(target);}"
+      ],
+      [
+        "    preserve(()=>{closeDialog(root,focus);document.body.append(root);});",
+        "    preservePinFocus(()=>preserve(()=>{closeDialog(root,focus);document.body.append(root);}));"
+      ],
+      [
+        "    panel.relocateReceipt(focus,()=>preserve(()=>{",
+        "    panel.relocateReceipt(focus,()=>preservePinFocus(()=>preserve(()=>{"
+      ],
+      [
+        "      position();\n    }));\n  }\n  function show",
+        "      position();\n    })));\n  }\n  function show"
+      ],
+      [
+        "      retired=true;observer.disconnect();leave();panel.clear();",
+        "      navFocusEvents.abort();retired=true;observer.disconnect();leave();panel.clear();"
+      ]
+    ],
+    "posthash": "4c7fa3d1c8c4e13b8ea4ee9cad11a79224a769b43fc8b1c16eb054d375aa57a9"
+  }
+]
