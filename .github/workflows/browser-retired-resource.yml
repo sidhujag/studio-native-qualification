@@ -1,0 +1,25 @@
+name: Studio retired rental credentials exact browser qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['bootstrap-retired-resource-browser.sh']
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-retired-resource-browser.sh "$PWD/run-retired-resource-browser.sh" resources
+  webkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-retired-resource-webkit.sh "$PWD/run-retired-resource-webkit.sh" resources "$PWD/webkit-blob-engine.cjs"
