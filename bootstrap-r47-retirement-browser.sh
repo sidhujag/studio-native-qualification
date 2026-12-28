@@ -32,3 +32,5 @@ sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOC
 sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
 sudo chown -R studio_r46:studio_r46 "$work"
 sudo -u studio_r46 env -i HOME=/home/studio_r46 USER=studio_r46 LOGNAME=studio_r46 LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" WORK="$work" MODE="$2" bash "$work/run-browser.sh"
+
+# Re-run with matching runner exact-head assertion.
