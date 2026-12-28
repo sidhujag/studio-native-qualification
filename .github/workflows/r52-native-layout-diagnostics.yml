@@ -1,0 +1,43 @@
+name: Studio exact paired native layout and semantic palette diagnostics
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['work-reader-diag.json']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tag: r52-chromium-work
+            engine: chromium
+            patch: work-reader-diag.json
+          - tag: r52-webkit-work
+            engine: webkit
+            patch: work-reader-diag.json
+          - tag: c4dc-webkit-work
+            engine: webkit
+            patch: work-reader-diag.json
+          - tag: r52-chromium-marker
+            engine: chromium
+            patch: marker-system-palette.json
+          - tag: r52-webkit-marker
+            engine: webkit
+            patch: marker-system-palette.json
+    name: ${{ matrix.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-${{ matrix.tag }}.sh "$PWD/run-${{ matrix.tag }}.sh" focused "$PWD/webkit-blob-engine.cjs" "$PWD/${{ matrix.patch }}"
+          else
+            bash bootstrap-${{ matrix.tag }}.sh "$PWD/run-${{ matrix.tag }}.sh" focused "$PWD/${{ matrix.patch }}"
+          fi
