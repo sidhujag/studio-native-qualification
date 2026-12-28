@@ -1,0 +1,51 @@
+[
+  {
+    "path": "tests/cloud_portal.cjs",
+    "preimage": "e0e4c4737e28305ef2d565e7ae319b85c1ce8328",
+    "changes": [
+      [
+        "for(const width of [320,480,501,568,760])for(const forced of [false,true])\ntest(\"Team Work · enlarge a decision without resizing at \"+width+\" forced=\"+forced,async t=>{",
+        "for(const [height,dir,scale] of [[155,\"ltr\",4],[180,\"rtl\",4],[155,\"rtl\",3],[180,\"ltr\",3],[118,\"ltr\",3]])\ntest(\"Team Work · Ready jump destination remains reachable \"+height+\" \"+dir+\" at \"+scale+\"×\",async t=>{\n  const {p,data,board,ready,posts}=await boardDesk(t,320);\n  data.lanes.find(l=>l.id===\"ready\").count=12;\n  await p.setViewportSize({width:320,height});await ready();\n  await p.evaluate(dir=>document.documentElement.dir=dir,dir);\n  await p.locator(\".lane-title *\").evaluateAll((els,scale)=>{\n    const sizes=els.map(e=>parseFloat(getComputedStyle(e).fontSize));\n    els.forEach((e,i)=>{e.style.fontSize=scale*sizes[i]+\"px\";e.style.fontFamily=\"monospace\";});\n  },scale);\n  assert.deepEqual(posts,[{op:\"apps\",body:{action:\"catalog\"}}]);\n  const jump=board.locator(\".ready-jump\");await jump.press(\"Enter\");\n  const first=board.locator('[data-lane=\"ready\"] .team-card:focus');await first.waitFor();\n  assert.equal(await first.getAttribute(\"data-task-key\"),\"peer:35\");\n  const area=await first.evaluate(el=>{\n    const r=el.getBoundingClientRect(),v=visualViewport,top=v?.offsetTop||0,bottom=top+(v?.height||innerHeight);\n    const start=Math.max(top,r.top),end=Math.min(bottom,r.bottom),x=r.x+r.width/2;\n    let run=0,longest=0;\n    for(let y=start+.5;y<end;y++){if(el.contains(document.elementFromPoint(x,y))){run++;longest=Math.max(longest,run);}else run=0;}\n    const heading=el.closest(\".team-lane\").querySelector(\".lane-title\").getBoundingClientRect();\n    return {r:r.toJSON(),heading:heading.toJSON(),viewport:[top,bottom],longest,required:Math.min(44,Math.floor(r.height),Math.floor(bottom-top)),focused:document.activeElement===el};\n  });\n  console.log(\"READY_FOCUS \"+JSON.stringify({height,dir,scale,area}));\n  assert.ok(area.focused&&area.longest>=area.required,JSON.stringify(area));\n  assert.deepEqual(posts,[{op:\"apps\",body:{action:\"catalog\"}}]);\n});\n\nfor(const width of [320,480,501,568,760])for(const forced of [false,true])\ntest(\"Team Work · enlarge a decision without resizing at \"+width+\" forced=\"+forced,async t=>{"
+      ],
+      [
+        "test(\"Pass27 task linkage coarse touch controls remain whole and exact\",async t=>{",
+        "for(const [width,height,dir] of [[320,180,\"ltr\"],[320,220,\"rtl\"],[568,240,\"ltr\"]])\ntest(\"Task sidebar · Back to Tasks has a reachable touch row \"+width+\"x\"+height+\" \"+dir,async t=>{\n  const {p,handlers,posts,kept}=await taskChat(t,width===568?390:width),base=handlers.worklog,queries=[];\n  handlers.worklog=(...args)=>{queries.push(args[3].get(\"item\"));return base(...args);};\n  await p.click(\"#open-work\");const panel=p.locator(\"#side-work\"),card=panel.locator('.task-card[data-key=\"peer:31\"]');await card.waitFor();\n  await p.evaluate(dir=>document.documentElement.dir=dir,dir);await p.setViewportSize({width,height});\n  await card.press(\"Enter\");await panel.locator(\".task-title\").waitFor();\n  const back=panel.getByRole(\"button\",{name:\"‹ Tasks\",exact:true});await back.focus();await taskSearchLayout(panel);\n  assert.ok(await p.evaluate(()=>matchMedia(\"(any-pointer:coarse)\").matches));\n  assert.ok(await back.evaluate(el=>el===document.activeElement));\n  console.log(\"TASK_BACK_GEOMETRY \"+JSON.stringify(await back.evaluate(el=>{const r=el.getBoundingClientRect();return {r:r.toJSON(),viewport:[innerWidth,innerHeight]};})));\n  const area=await composerTarget(p,\"#side-work .task-back:focus\");\n  await p.touchscreen.tap(area.x,area.y+20);await card.waitFor();\n  assert.deepEqual(queries,[null,\"peer:31\",null]);assert.deepEqual(posts,[]);await kept();\n});\n\ntest(\"Pass27 task linkage coarse touch controls remain whole and exact\",async t=>{"
+      ],
+      [
+        "  const parked=await snapshot();\n  assert.equal(parked.y,before.y);\n  if(mode.includes(\"return\")){",
+        "  const parked=await snapshot();\n  assert.equal(parked.y,before.y);\n  if(mode===\"newer focus\")await p.evaluate(()=>{\n    const proof=window.resourceFocusProof=[];\n    window.resourceFocusPhase=\"native-choice\";\n    const sample=()=>{\n      const a=document.activeElement,f=document.getElementById(\"prefs\"),r=f.getBoundingClientRect();\n      return {phase:window.resourceFocusPhase,y:scrollY,focus:a.id||a.tagName,prefs:[r.top,r.bottom]};\n    };\n    for(const [owner,key] of [[HTMLElement.prototype,\"focus\"],[Element.prototype,\"scrollIntoView\"],\n      [window,\"scrollTo\"],[window,\"scrollBy\"]]){\n      const fn=owner[key];\n      owner[key]=function(...args){\n        const mark={kind:key,target:this.id||this.tagName||\"window\",args,before:sample()};\n        const result=fn.apply(this,args);\n        proof.push({...mark,after:sample()});return result;\n      };\n    }\n    document.addEventListener(\"focusin\",event=>proof.push({kind:\"focusin\",trusted:event.isTrusted,target:event.target.id||event.target.tagName,...sample()}),true);\n    window.addEventListener(\"scroll\",event=>proof.push({kind:\"scroll\",trusted:event.isTrusted,...sample()}),true);\n  });\n  if(mode.includes(\"return\")){"
+      ],
+      [
+        "  release.resolve();await p.waitForSelector(\"#resource-refresh:enabled\");\n  if(!success&&!removed)await p.waitForSelector(\"#resource-body\",{state:\"hidden\"});\n  const after=await snapshot(),reveals=await p.evaluate(()=>ux41);\n  console.log(\"RESOURCE_SELECTOR_READER\",JSON.stringify({width,id,mode,before,parked,chosen,after,reveals}));",
+        "  if(mode===\"newer focus\")await p.evaluate(()=>window.resourceFocusPhase=\"response\");\n  release.resolve();await p.waitForSelector(\"#resource-refresh:enabled\");\n  if(!success&&!removed)await p.waitForSelector(\"#resource-body\",{state:\"hidden\"});\n  const after=await snapshot(),reveals=await p.evaluate(()=>ux41);\n  if(mode===\"newer focus\")console.log(\"RESOURCE_NATIVE_FOCUS\",JSON.stringify({width,trace:await p.evaluate(()=>window.resourceFocusProof)}));\n  console.log(\"RESOURCE_SELECTOR_READER\",JSON.stringify({width,id,mode,before,parked,chosen,after,reveals}));"
+      ],
+      [
+        "    if(mode===\"newer focus\")await p.locator(\"#prefs\").focus();\n    else{",
+        "    if(mode===\"newer focus\"){\n      await p.locator(\"#prefs\").focus();\n      // Native focus can be delivered before WebKit scrolls its own target.\n      // Wait for the newer choice to be reachable; never scroll it ourselves.\n      await p.waitForFunction(()=>{\n        const e=document.getElementById(\"prefs\"),r=e.getBoundingClientRect();\n        return document.activeElement===e&&r.top>=0&&r.bottom<=innerHeight&&\n          e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));\n      },null,{polling:20});\n    }else{"
+      ]
+    ],
+    "posthash": "43a034c7c29d35d9e13dffcadd21bcaa24643062b6c54cab791fcfb8b555625d"
+  },
+  {
+    "path": "portal/team-board.js",
+    "preimage": "ddcc453c5a158804439c6f708afdfefe62985035",
+    "changes": [
+      [
+        "          first.focus({preventScroll:true});\n          first.closest(\".team-lane\").scrollIntoView({block:\"start\",behavior:\"instant\"});",
+        "          first.focus({preventScroll:true});\n          first.closest(\".team-lane\").scrollIntoView({block:\"start\",behavior:\"instant\"});\n          // Keep the heading when it leaves room for the focused task.\n          const place=elementPlacement(first);\n          if(place&&Math.min(place.rect.bottom,place.clip.bottom)-Math.max(place.rect.top,place.clip.top)<\n              Math.min(44,place.rect.height,place.clip.bottom-place.clip.top))\n            first.scrollIntoView({block:\"start\",behavior:\"instant\"});"
+      ]
+    ],
+    "posthash": "12ab121ad86311c5386498350556b5b8ea4a6b0f825187d01d4e5b79fb782129"
+  },
+  {
+    "path": "portal/style.css",
+    "preimage": "4028123dde47c7b2b81339410f59d3eb79be926f",
+    "changes": [
+      [
+        "@media(any-pointer:coarse){.task-filter>button,.task-error-actions>button,#side-work :is(.task-unlink,.task-refresh){min-height:44px;min-width:44px}}",
+        "@media(any-pointer:coarse){.task-filter>button,.task-error-actions>button,.task-back,#side-work :is(.task-unlink,.task-refresh){min-height:44px;min-width:44px}}"
+      ]
+    ],
+    "posthash": "86e004225a7e6840ff1198f0f24e9da1f7f79f16c9f6d1ad9ab19acedf8e5eb3"
+  }
+]
