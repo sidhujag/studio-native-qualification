@@ -14,6 +14,10 @@
       [
         "    leave.disabled=back.disabled=true;\n    if(choice!==\"leave\")voice.meeting(\"return\");",
         "    leave.disabled=back.disabled=true;destinations();\n    if(choice!==\"leave\")voice.meeting(\"return\");"
+      ],
+      [
+        "  text(\"meet-return\",intent===\"join\"?\"Join\":\"Rejoin\");",
+        "  const backLabel=intent===\"join\"?\"Join\":\"Rejoin\";\n  if(back.textContent!==backLabel)text(\"meet-return\",backLabel);"
       ]
     ]
   },
