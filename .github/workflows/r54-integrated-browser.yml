@@ -1,0 +1,29 @@
+name: Studio R54 integrated mounted browser qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r54-integrated-browser.json']
+permissions:
+  contents: read
+jobs:
+  mounted:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [profile, reader, photo, participants, voice, resources, apps]
+        engine: [chromium, webkit]
+    name: ${{ matrix.kind }}-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-r54-integrated-webkit.sh "$PWD/run-r54-integrated-webkit.sh" '${{ matrix.kind }}' "$PWD/webkit-apps-engine.cjs" "$PWD/r54-integrated-browser.json"
+          else
+            bash bootstrap-r54-integrated-chromium.sh "$PWD/run-r54-integrated-chromium.sh" '${{ matrix.kind }}' "$PWD/r54-integrated-browser.json"
+          fi
