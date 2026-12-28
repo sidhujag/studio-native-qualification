@@ -1,0 +1,29 @@
+[
+  {
+    "path": "tests/cloud_portal.cjs",
+    "preimage": "51b48269effce8752de0cd6bc1a081993ee89fd8",
+    "changes": [
+      [
+        "for(const [width,height] of [[320,340],[1180,420]])for(const mode of [\"wheel or key\",\"clipped\",\"newer focus\",\"leave and refocus\"])test(\"Resources · explicit Refresh respects \"+mode+\" at \"+width+\"x\"+height,async t=>{\n  const {p,handlers,reads,posts}=await resourcesPage(t,{width});await p.setViewportSize({width,height});",
+        "for(const [width,height] of [[320,340],[1180,420]])for(const mode of [\"wheel or key\",\"clipped\",\"newer focus\",\"leave and refocus\"])test(\"Resources · explicit Refresh respects \"+mode+\" at \"+width+\"x\"+height,async t=>{\n  const {p,handlers,reads,posts}=await resourcesPage(t,{width,wheel:mode===\"wheel or key\"&&width===320});await p.setViewportSize({width,height});"
+      ],
+      [
+        "  width===320?\"pre-read wheel unchanged unavailable\":\"untrusted wheel ssh replacement\"])test(\"Resources · passive Help preserves \"+mode+\" reader context at \"+width,async t=>{\n  const {p,inventory,handlers,reads,posts}=await resourcesPage(t,{width});await p.setViewportSize({width,height:340});",
+        "  width===320?\"pre-read wheel unchanged unavailable\":\"untrusted wheel ssh replacement\"])test(\"Resources · passive Help preserves \"+mode+\" reader context at \"+width,async t=>{\n  const {p,inventory,handlers,reads,posts}=await resourcesPage(t,{width,wheel:/^(?:wheel|clipped|pre-read wheel)/.test(mode)});await p.setViewportSize({width,height:340});"
+      ],
+      [
+        "])test(\"Resources · passive selector reader context \"+width+\" \"+id+\" \"+mode,async t=>{\n  const {p,inventory,handlers,reads,posts}=await resourcesPage(t,{width});\n  await p.setViewportSize({width,height:340});",
+        "])test(\"Resources · passive selector reader context \"+width+\" \"+id+\" \"+mode,async t=>{\n  if(mode===\"touch\"&&browser.browserType().name()!==\"chromium\"){t.skip(\"Native swipe requires Chromium CDP\");return;}\n  const {p,inventory,handlers,reads,posts}=await resourcesPage(t,{width,wheel:mode.includes(\"return\")&&mode!==\"raw return\"||mode===\"wheel small\"});\n  await p.setViewportSize({width,height:340});"
+      ],
+      [
+        "test(\"Chats · a changed audience remains reviewable by scrolling and keyboard\",async t=>{\n  const {p,start,channel,user,handlers,posts}=await chatDesk(t,320),room=handlers.conversation(\"group:7\").group;",
+        "for(const motion of [\"wheel\",\"mobile keyboard\"])test(\"Chats · a changed audience remains reviewable by scrolling and keyboard\"+(motion===\"wheel\"?\"\":\" · mobile keyboard and tap\"),async t=>{\n  const {p,start,channel,user,handlers,posts}=await chatDesk(t,320,{wheel:motion===\"wheel\"}),room=handlers.conversation(\"group:7\").group;"
+      ],
+      [
+        "  await p.mouse.move(chat.x+5,center);await p.mouse.wheel(0,Math.round(button.y+button.height/2-center));",
+        "  if(motion===\"wheel\"){await p.mouse.move(chat.x+5,center);await p.mouse.wheel(0,Math.round(button.y+button.height/2-center));}\n  else{await p.focus(\"#draft\");await nextAction(p,true);await nextAction(p,true);await p.waitForSelector(\"#audience:focus\");}"
+      ]
+    ],
+    "posthash": "ee28203d4d70c9cae0601337d42aef66d1adebf96d18f6683c5e17bd70955620"
+  }
+]
