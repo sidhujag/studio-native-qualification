@@ -372,7 +372,7 @@
     },
     {
       "name": "tests.test_org_skills",
-      "sha256": "304f3582c0fe1a0777ed9650f7f0844fab3c569db6540dc3cae0f774d5c203",
+      "sha256": "304f3582c0fe1a0777ed9650f7f0844fab3c569db6540dc3cae0f774d5b5c203",
       "rtc": false,
       "size": 19414
     },
