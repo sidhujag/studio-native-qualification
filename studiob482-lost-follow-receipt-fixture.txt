@@ -1,0 +1,3 @@
+c5cb819a63bdaea47ccd51cde1f43cf013028b2f
+cbe8d893368c75989735c4a0dea5585c9ecc6f30
+A committed Follow with a lost response shows the confirmed preference
