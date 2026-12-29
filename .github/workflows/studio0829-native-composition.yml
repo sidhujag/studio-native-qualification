@@ -1,0 +1,17 @@
+name: Studio current native composed candidate regression
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['expected-studio0829-native-composition.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-studio0829-native-composition.sh 0
