@@ -1,0 +1,21 @@
+name: Studio exact current Community choice persistence
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['studioceed-pr563-community-browser.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-studioceed-pr563-community-browser.sh "$PWD/run-studioceed-pr563-community-browser.sh" '${{matrix.engine}}' "$PWD/webkit-apps-engine.cjs"
