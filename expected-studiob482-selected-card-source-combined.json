@@ -366,46 +366,31 @@
   "modules": [
     {
       "name": "tests.test_agent_attention_cards",
-      "sha256": {
-        "sha256": "798caf18f3d5bcaa6842348e6e0e272e283c6e38c05bfe604b7443bc5b0c345c",
-        "size": 16631
-      },
+      "sha256": "798caf18f3d5bcaa6842348e6e0e272e283c6e38c05bfe604b7443bc5b0c345c",
       "size": 16631,
       "rtc": false
     },
     {
       "name": "tests.test_agent_signed_source_dispatch",
-      "sha256": {
-        "sha256": "24e030afdcaf740c19648c9723b3399793bfa57089ccab31efa85f0ce503386e",
-        "size": 14190
-      },
+      "sha256": "24e030afdcaf740c19648c9723b3399793bfa57089ccab31efa85f0ce503386e",
       "size": 14190,
       "rtc": false
     },
     {
       "name": "tests.test_agent_channel_media",
-      "sha256": {
-        "sha256": "a51c4dfad045a36d1865a87fb431d3004815316958037be98e3258e3c8ada59f",
-        "size": 14642
-      },
+      "sha256": "a51c4dfad045a36d1865a87fb431d3004815316958037be98e3258e3c8ada59f",
       "size": 14642,
       "rtc": false
     },
     {
       "name": "tests.test_agent_mail_media",
-      "sha256": {
-        "sha256": "15ec8c39b9593342eed6cabe1d798d1e4bee4518136f0ca620a26d273e150718",
-        "size": 23894
-      },
+      "sha256": "15ec8c39b9593342eed6cabe1d798d1e4bee4518136f0ca620a26d273e150718",
       "size": 23894,
       "rtc": false
     },
     {
       "name": "tests.test_agent_iterative",
-      "sha256": {
-        "sha256": "ade25d5f7812c75f0bfd65ccedd6a2f621637702c1c80975287e4b0a32a623de",
-        "size": 47351
-      },
+      "sha256": "ade25d5f7812c75f0bfd65ccedd6a2f621637702c1c80975287e4b0a32a623de",
       "size": 47351,
       "rtc": false
     }
