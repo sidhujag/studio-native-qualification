@@ -1,0 +1,17 @@
+name: Studio R93 unchanged Chromium guest footer checkout replay
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r93-guest-chromium-replay.txt']
+permissions:
+  contents: read
+jobs:
+  footer-chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-r93-active-chromium.sh "$PWD/run-r93-active-chromium.sh" footer
