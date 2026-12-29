@@ -1,0 +1,2 @@
+Exact fbc8f9b7d02965a1ac1c399a2263e1711a2eeedd 4c678874dbf69d496f2268674687e38fcada8150
+Three targeted jobs: Chromium 70 media cases; WebKit 52 supported cases, explicitly excluded 18 known unsupported names; WebKit exact photo replay.
