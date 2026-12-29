@@ -1,0 +1,29 @@
+name: Studio R109 original chooser return and native wheel/resize diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r109-chooser-reading.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [chooser-reading]
+        engine: [chromium,webkit]
+    name: ${{ matrix.mode }}-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-r109-chooser-reading-webkit.sh "$PWD/run-r109-chooser-reading-webkit.sh" focused "$PWD/webkit-apps-engine.cjs" "$PWD/r109-chooser-reading.json"
+          else
+            bash bootstrap-r109-chooser-reading-chromium.sh "$PWD/run-r109-chooser-reading-chromium.sh" focused "$PWD/r109-chooser-reading.json"
+          fi

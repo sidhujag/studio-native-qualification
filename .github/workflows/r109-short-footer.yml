@@ -1,0 +1,29 @@
+name: Studio R109 short-pane footer and guest mast exact
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r109-short-footer.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [footer]
+        engine: [chromium, webkit]
+    name: ${{ matrix.kind }}-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-r109-active-webkit.sh "$PWD/run-r109-active-webkit.sh" '${{ matrix.kind }}' "$PWD/webkit-apps-engine.cjs"
+          else
+            bash bootstrap-r109-active-chromium.sh "$PWD/run-r109-active-chromium.sh" '${{ matrix.kind }}'
+          fi
