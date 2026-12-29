@@ -1,0 +1,170 @@
+diff --git a/portal/app.js b/portal/app.js
+index 20915e5..d23d888 100644
+--- a/portal/app.js
++++ b/portal/app.js
+@@ -972,6 +972,21 @@ const toolbar=document.querySelector(".roster-toolbar"),mode=toolbar.querySelect
+ const finder=toolbar.querySelector(".search"),results=document.querySelector(".directory-results");
+ // Keep the existing launchers and their focus/return contracts. People and
+ // Hierarchy still share the directory, filters, contacts and reporting tree.
++// Preserve the compact decision/owner view on short screens. In a normal
++// viewport make the existing history route visible alongside the goal.
++const shortTeamHistory=matchMedia("(max-height:460px)");
++function placeTeamHistory(focused=document.activeElement===$("workspace-work")){
++  if(!teamEnabled||view!=="team")return;
++  const work=$("workspace-work"),goal=$("workspace-goal");
++  const host=shortTeamHistory.matches||goal.hidden&&!coordinatorId()?$("team-all"):goal.hidden?$("team-chat"):goal;
++  if(work.parentNode===host)return;
++  const retain=board.retainAction();
++  if(host===$("team-all"))host.prepend(work);else host.append(work);
++  if(focused&&document.activeElement===document.body&&work.getClientRects().length)
++    work.focus({preventScroll:true});
++  retain?.();
++}
++shortTeamHistory.addEventListener("change",()=>placeTeamHistory());
+ function teamLayout(enabled){
+   if(enabled!==teamEnabled){
+     teamEnabled=enabled;teamRendered=null;
+@@ -1011,11 +1026,10 @@ function teamLayout(enabled){
+   }
+   if(here){
+     if(goal.parentNode!==$("team-summary"))$("team-summary").prepend(goal);
+-    if(work.parentNode!==$("team-all"))$("team-all").prepend(work);
+     if(work.firstChild.textContent!=="All work & history")work.firstChild.textContent="All work & history";
+   }else{
+     if(goal.parentNode!==$("workspace"))$("team").before(goal);
+-    if(work.parentNode===$("team-all")){
++    if(work.parentNode===goal||$("directory").contains(work)){
+       $("work-back").after(work);
+       if(view!=="engineering"||!reviewContext)work.firstChild.textContent="Work";
+     }
+@@ -1419,7 +1433,9 @@ function render(scrollFocus=null){
+   teamLayout(enabled);
+   const savedGoal=owner()&&!onboarding&&(outside||enabled)&&(view==="team"||compact)&&typeof state.shared_work?.goal==="string"
+     ?state.shared_work.goal.trim():"";
++  const historyFocused=document.activeElement===$("workspace-work");
+   $("workspace-goal").hidden=!savedGoal;
++  placeTeamHistory(historyFocused);
+   $("workspace-goal-link").hidden=sharedPaused();
+   if(enabled)text("workspace-goal-link",view==="team"?"Shared goal":"View goal");
+   if($("workspace-goal-text").textContent!==savedGoal)text("workspace-goal-text",savedGoal);
+diff --git a/portal/team-board.css b/portal/team-board.css
+index 12999d4..febce09 100644
+--- a/portal/team-board.css
++++ b/portal/team-board.css
+@@ -84,8 +84,11 @@
+ }
+ #team-board{border-top:1px solid var(--hair);padding-top:14px}
+ #team-all{display:flex;align-items:center;gap:4px 12px;border-top:1px solid var(--hair);margin-top:16px;padding-top:10px;flex-wrap:wrap}
+-#team-all #workspace-work{display:flex;align-items:center;gap:6px;border:0;color:var(--mint);font-weight:500;white-space:normal}
+-#team-all #workspace-work::before{content:"";flex:none;width:13px;height:10px;background:repeating-linear-gradient(var(--mint) 0 1px,transparent 1px 4px);opacity:.9}
++.team-operating #workspace-work{display:flex;align-items:center;gap:6px;border:0;color:var(--mint);font-size:13px;font-weight:500;white-space:normal;padding:6px 4px;min-height:40px;max-width:13em;text-align:start}
++.team-operating #workspace-goal:has(#workspace-work){grid-template-columns:minmax(0,1fr) auto;padding-inline-end:0}
++.team-operating #workspace-goal:has(#workspace-work) p{grid-column:1/-1}
++.team-operating #workspace-goal #workspace-work{grid-area:1/2;justify-self:end;position:relative;z-index:1}
++.team-operating #workspace-work::before{content:"";flex:none;width:13px;height:10px;background:repeating-linear-gradient(var(--mint) 0 1px,transparent 1px 4px);opacity:.9}
+ #team-all .quiet{font-size:13px;padding:6px 4px;min-height:40px}
+ #team-all #board-times{margin-inline-start:auto;color:var(--muted);font-size:12px;order:2}
+ #team-all:has(#board-times[hidden]) #team-sharing{margin-inline-start:auto}
+@@ -488,7 +491,7 @@ html:has(#team-board:focus-within){overflow-anchor:none}
+   .team-overview .brand{height:max-content}
+   .team-overview :is(.brand,#nav){z-index:0}
+   .team-operating :is(#team-working,#ask-aster),
+-  #directory.team-operating .roster-mode button,#team-all .quiet,.lane-pages button.quiet,.board-retry{min-width:44px;min-height:44px}
++  #directory.team-operating .roster-mode button,#team-all .quiet,.team-operating #workspace-work,.lane-pages button.quiet,.board-retry{min-width:44px;min-height:44px}
+   /* Leave room for touch rounding between adjacent controls, even when the tabs wrap. */
+   #directory.team-operating,#directory.team-operating .roster-mode{row-gap:2px}
+   #workspace>#work-paused{display:flex;align-items:center;gap:8px}
+diff --git a/portal/team-board.js b/portal/team-board.js
+index 8b61430..8626ff9 100644
+--- a/portal/team-board.js
++++ b/portal/team-board.js
+@@ -68,7 +68,7 @@ export function teamBoard({api,visible,now,person,avatar,contact,elapsed,task,de
+     pages.clear();pendingTurn=null;
+   }
+   const focused=()=>root.contains(document.activeElement)?document.activeElement:null;
+-  const focusedAction=()=>document.activeElement?.closest("#team-all button,#work-back");
++  const focusedAction=()=>document.activeElement?.closest("#team-all button,#workspace-work,#work-back");
+   const motion=watchReaderScroll({events:document,scrollEvents:window,focused:()=>focused()||focusedAction(),
+     position:()=>scrollY,limit:()=>Math.max(0,document.scrollingElement.scrollHeight-innerHeight)});
+   // Keep keyboard and screen-reader order in step with the visual order
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+index b67a36e..8312be3 100644
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -39570,7 +39570,7 @@ for(const width of [320,1180])test("Team Work · full history and Back to Team k
+   await p.locator("#work-back").press("Enter");await p.waitForSelector("#team-board .team-card");
+   assert.ok(await visible("#workspace-work"),"Team origin");
+   await nextAction(p);
+-  assert.ok(await visible("#team-sharing"),"Next Team action");
++  assert.ok(await visible("#team-working"),"Next Team action");
+   await nextAction(p,true);
+   assert.ok(await visible("#workspace-work"),"Back to Team origin");
+   assert.ok(!reads.includes("messages"));
+@@ -39599,7 +39599,11 @@ test("Team Work · delayed Back keeps the reader's place after "+mode,async t=>{
+   const before=await position();
+   assert.ok(before.focused&&before.visible,JSON.stringify(before));
+   if(mode!=="stay"){
+-    await p.mouse.move(650,310);await boardWheel(p,-before.y);await boardWheel(p,before.y);
++    await p.mouse.move(650,310);
++    // The history launcher now starts at the top of a normal viewport.
++    // Visit the same reader position after actual motion, not a no-op wheel.
++    const delta=before.y?-before.y:Math.min(120,await p.evaluate(()=>document.scrollingElement.scrollHeight-innerHeight));
++    await boardWheel(p,delta);await boardWheel(p,-delta);
+     if(mode==="refocus"){await nextAction(p);await nextAction(p,true);}
+     assert.ok((await position()).focused);
+   }
+@@ -49738,3 +49742,54 @@ test("Work exact open Project brief reader · "+mode+" at "+width,async t=>{
+     }
+   }
+ });
++
++// The existing history route belongs in a normal first viewport, independently
++// of how many current lanes are populated. It still opens the same task search.
++for(const [width,height] of [[320,640],[1180,820]])test("Team Work · full history is discoverable in the first viewport at "+width,async t=>{
++  const {p,ready,posts,reads,cards,shared_work,handlers}=await boardDesk(t,width);
++  await p.setViewportSize({width,height});await ready();await pauseAfterSetup(p);
++  const all=p.locator("#workspace-work"),goal=p.locator("#workspace-goal-link");
++  const placement=()=>all.evaluate(el=>{
++    const r=el.getBoundingClientRect(),g=document.querySelector("#workspace-goal-link"),b=g.getBoundingClientRect();
++    return {y:scrollY,top:r.top,bottom:r.bottom,x:r.x+r.width/2,center:r.y+r.height/2,
++      hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),
++      goalHit:g.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)),
++      width:r.width,height:r.height,host:el.parentElement.id,focused:document.activeElement===el};
++  });
++  const initial=await placement(),original=await all.elementHandle();
++  assert.equal(await p.locator("#team-board .team-card").count(),cards.length);
++  assert.equal(await all.count(),1);assert.equal(await all.innerText(),"All work & history");
++  assert.ok(initial.y===0&&initial.top>=0&&initial.bottom<=height&&initial.hit&&initial.goalHit,JSON.stringify(initial));
++  assert.ok(initial.width>=44&&initial.height>=(width===320?44:40),JSON.stringify(initial));
++  const before=reads.filter(op=>op==="worklog").length;
++  if(width===320)await p.touchscreen.tap(initial.x,initial.center);else await p.mouse.click(initial.x,initial.center);
++  await p.waitForSelector("#activity #task-directory[open] .task-card");
++  assert.ok(await p.locator("#directory-work").getByRole("searchbox").isVisible());
++  assert.equal(reads.filter(op=>op==="worklog").length,before+1);
++  await p.locator("#work-back").press("Enter");await p.waitForSelector("#team-board .team-card");
++  const back=await placement();assert.ok(back.focused&&back.hit&&back.top>=0&&back.bottom<=height,JSON.stringify(back));
++  assert.ok(await original.evaluate(el=>el.isConnected&&el===document.activeElement));
++  // Keep the same action reachable across the compact layout and a return
++  // to portrait, without triggering another history request.
++  await resizeViewport(p,width,420);await p.clock.runFor(160);
++  const compact=await placement();assert.equal(compact.host,"team-all");assert.ok(compact.focused&&compact.hit,JSON.stringify(compact));
++  await resizeViewport(p,width,height);await p.clock.runFor(160);
++  const returned=await placement();assert.equal(returned.host,"workspace-goal");assert.ok(returned.focused&&returned.hit,JSON.stringify(returned));
++  const savedGoal=shared_work.goal;shared_work.goal="";
++  await p.clock.fastForward(5200);await p.waitForSelector("#workspace-goal[hidden]",{state:"attached"});
++  const noGoal=await placement();assert.equal(noGoal.host,"team-chat");assert.ok(noGoal.focused&&noGoal.hit,JSON.stringify(noGoal));
++  shared_work.goal=savedGoal;await p.clock.fastForward(5200);
++  await p.waitForSelector("#workspace-goal #workspace-work");
++  const restored=await placement();assert.ok(restored.focused&&restored.hit,JSON.stringify(restored));
++  // Non-Team routes keep their existing Work navigation, not the goal's
++  // hidden subtree. A return to Team still uses the same history button.
++  await p.locator("#prefs").press("Enter");await p.waitForSelector("#settings:visible");
++  assert.ok(await all.evaluate(el=>el.parentElement.classList.contains("workspace-heading")&&el.getClientRects().length));
++  await p.locator('[data-view="team"]').press("Enter");await p.waitForSelector("#team-board .team-card");
++  assert.ok(await all.evaluate(el=>el.parentElement.id==="workspace-goal"&&el.getClientRects().length));
++  console.log("TEAM_HISTORY_FIRST_VIEW",JSON.stringify({width,height,initial,back,compact,returned,noGoal,restored}));
++  await all.focus();
++  assert.ok(await original.evaluate(el=>el.isConnected&&el===document.activeElement));
++  assert.equal(reads.filter(op=>op==="worklog").length,before+1);
++  assert.ok(!reads.some(op=>["messages","conversation"].includes(op)));assert.ok(posts.every(post=>post.op==="apps"));
++});
