@@ -1,0 +1,21 @@
+name: Studio exact current literal citation combined browser
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['studioe8c-portrait-citation-browser.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-studioe8c-portrait-citation-browser.sh "$PWD/run-studioe8c-portrait-citation-browser.sh" '${{matrix.engine}}' "$PWD/webkit-apps-engine.cjs"
