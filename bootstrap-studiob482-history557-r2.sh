@@ -23,7 +23,7 @@ git -C source remote add origin https://github.com/sidhujag/syscoin-education-st
 git -C source fetch --no-tags --depth=1 origin 44d36221a83825332bcf9d1f71cfefe343b191b0
 git -C source checkout --detach FETCH_HEAD
 test "$(git -C source rev-parse HEAD)" = 44d36221a83825332bcf9d1f71cfefe343b191b0
-test "$(git -C source rev-parse 'HEAD^{tree}')" = 891adc08b7042bfdf9726cb05b757ab1300331ee
+test "$(git -C source rev-parse 'HEAD^{tree}')" = ee8f606222ac0618e05a7ea0f16254ab75e51cb0
 test -z "$(git -C source status --porcelain)"
 cp "$1" "$work/run-browser.sh"
 cp "$3" "$work/engine.cjs"
