@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+test "$(uname -m)" = x86_64
+work=/tmp/studio-r94-footer-native-settle-chromium
+mkdir -p "$work"
+cd "$work"
+version=24.24.0
+curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+test "$(wc -l < node.sum)" = 1
+sha256sum -c node.sum
+tar -xf "node-v$version-linux-x64.tar.xz"
+export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+test "$(node --version)" = "v$version"
+mkdir deps
+npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund @sparticuz/chromium@152.0.0 playwright-core@1.62.1
+git init source
+git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+git -C source fetch --no-tags --depth=1 origin d597c944cc623e38ce41833e1b7268bf05ed22f8
+git -C source checkout --detach FETCH_HEAD
+test "$(git -C source rev-parse HEAD)" = d597c944cc623e38ce41833e1b7268bf05ed22f8
+test "$(git -C source rev-parse 'HEAD^{tree}')" = ae0cbc9441e4c8471aa7c65f872dc051786c00c6
+test -z "$(git -C source status --porcelain)"
+cp "$1" "$work/run-browser.sh"
+cp "$3" "$work/patch.json"
+chmod 0700 "$HOME"
+sudo useradd --create-home --shell /bin/bash studio_r46
+sudo chmod 0700 /home/studio_r46
+uid=$(id -u studio_r46)
+sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+sudo chown -R studio_r46:studio_r46 "$work"
+sudo -u studio_r46 env -i HOME=/home/studio_r46 USER=studio_r46 LOGNAME=studio_r46 LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" WORK="$work" MODE="$2" bash "$work/run-browser.sh"
