@@ -1,0 +1,21 @@
+name: Studio current exact Settings and Apps WebKit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['studio-546-and-656-current-webkit.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: ['546','656']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-studio-546-and-656-current-webkit-${{matrix.pr}}.sh "$PWD/run-studio-546-and-656-current-webkit-${{matrix.pr}}.sh" webkit "$PWD/webkit-apps-engine.cjs"
