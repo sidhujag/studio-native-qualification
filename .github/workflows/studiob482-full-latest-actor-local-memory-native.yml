@@ -1,0 +1,17 @@
+name: Studio full actor-local memory guidance and provenance exact candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['expected-studiob482-full-latest-actor-local-memory-native.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-studiob482-full-latest-actor-local-memory-native.sh 0
