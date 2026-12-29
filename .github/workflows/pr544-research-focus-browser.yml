@@ -1,0 +1,21 @@
+name: Studio PR544 exact Research focus browser regression
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['pr544-research-focus-browser.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-pr544-research-focus-browser.sh "$PWD/run-pr544-research-focus-browser.sh" '${{ matrix.engine }}' "$PWD/webkit-apps-engine.cjs"
