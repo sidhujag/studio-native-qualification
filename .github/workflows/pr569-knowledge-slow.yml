@@ -1,0 +1,21 @@
+name: Studio PR569 exact Knowledge slow paging reader
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['pr569-knowledge-slow.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-pr569-knowledge-slow.sh "$PWD/run-pr569-knowledge-slow.sh" '${{matrix.engine}}' "$PWD/webkit-apps-engine.cjs"
