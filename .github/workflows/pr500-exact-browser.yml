@@ -1,0 +1,27 @@
+name: Studio PR500 exact Media pager browsers
+on:
+  push:
+    branches: [main]
+    paths: ['pr500-exact-browser.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium,webkit]
+    name: media-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-pr500-active-webkit.sh "$PWD/run-pr500-active-webkit.sh" media "$PWD/webkit-apps-engine.cjs"
+          else
+            bash bootstrap-pr500-active-chromium.sh "$PWD/run-pr500-active-chromium.sh" media
+          fi
