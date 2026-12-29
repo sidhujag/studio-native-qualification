@@ -1,0 +1,21 @@
+name: Studio Work exact single-module WebKit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['work-origin-r2-focused-webkit.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-work-origin-r2-focused-webkit.sh "$PWD/run-work-origin-r2-focused-webkit.sh" '${{matrix.engine}}' "$PWD/webkit-apps-engine.cjs"
