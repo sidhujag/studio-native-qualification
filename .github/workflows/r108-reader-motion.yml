@@ -1,0 +1,29 @@
+name: Studio R108 reader motion and container reflow pressure
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r108-reader-motion.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [reader-motion]
+        engine: [chromium,webkit]
+    name: ${{ matrix.mode }}-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-r108-reader-motion-webkit.sh "$PWD/run-r108-reader-motion-webkit.sh" focused "$PWD/webkit-apps-engine.cjs" "$PWD/r108-reader-motion.json"
+          else
+            bash bootstrap-r108-reader-motion-chromium.sh "$PWD/run-r108-reader-motion-chromium.sh" focused "$PWD/r108-reader-motion.json"
+          fi
