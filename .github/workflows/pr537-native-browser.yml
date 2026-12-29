@@ -1,0 +1,21 @@
+name: Studio PR537 Settings and Research selection browser workflow
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['pr537-native-browser.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-pr537-native-browser.sh "$PWD/run-pr537-native-browser.sh" '${{ matrix.engine }}' "$PWD/webkit-apps-engine.cjs"
