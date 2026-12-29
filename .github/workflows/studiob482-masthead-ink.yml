@@ -1,0 +1,21 @@
+name: Studio exact magnified masthead visible ink
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['run-studiob482-masthead-ink.sh']
+permissions:
+  contents: read
+jobs:
+  exact:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-studiob482-masthead-ink.sh "$PWD/run-studiob482-masthead-ink.sh" '${{ matrix.engine }}' "$PWD/webkit-apps-engine.cjs"
