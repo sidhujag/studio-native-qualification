@@ -1,0 +1,29 @@
+name: Studio R105 retired 408 and 429 conditional native reachability
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['r105-retired-reach.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [work-decision]
+        engine: [chromium,webkit]
+    name: ${{ matrix.mode }}-${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          if test '${{ matrix.engine }}' = webkit; then
+            bash bootstrap-r105-retired-reach-webkit.sh "$PWD/run-r105-retired-reach-webkit.sh" focused "$PWD/webkit-apps-engine.cjs" "$PWD/r105-retired-reach.json"
+          else
+            bash bootstrap-r105-retired-reach-chromium.sh "$PWD/run-r105-retired-reach-chromium.sh" focused "$PWD/r105-retired-reach.json"
+          fi
