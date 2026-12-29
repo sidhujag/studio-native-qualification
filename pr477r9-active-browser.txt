@@ -1,2 +1,1 @@
-Exact fbc8f9b7d02965a1ac1c399a2263e1711a2eeedd 4c678874dbf69d496f2268674687e38fcada8150
-Three targeted jobs: Chromium 70 media cases; WebKit 52 supported cases, explicitly excluded 18 known unsupported names; WebKit exact photo replay.
+Exact same R9 fbc8f9b7d02965a1ac1c399a2263e1711a2eeedd 4c678874dbf69d496f2268674687e38fcada8150; Chromium70/70 already passed. Correct qualifier shell syntax and exact failing-name manifest only; 52 supported WebKit media and 1 photo replay.
