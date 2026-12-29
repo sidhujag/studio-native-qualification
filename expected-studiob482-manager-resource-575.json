@@ -390,7 +390,7 @@
     },
     {
       "name": "tests.test_peer_hosts",
-      "sha256": "332978300ab374366c73bb7ab2a8b20c68d519471ed4b353f9aae76e4ab85c",
+      "sha256": "332978300ab374366c73bb7ab7a2b8a20c68d519471ed4b353f9aae76e4ab85c",
       "size": 51522,
       "rtc": false
     }
