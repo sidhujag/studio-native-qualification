@@ -1,0 +1,21 @@
+name: Studio PR546 R3 exact Settings settled geometry gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['pr546-r3-settings-browser.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-pr546-r3-settings-browser.sh "$PWD/run-pr546-r3-settings-browser.sh" '${{matrix.engine}}' "$PWD/webkit-apps-engine.cjs"
