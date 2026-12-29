@@ -1,0 +1,16 @@
+name: Studio PR497 actual native lineage paired measurement
+on:
+  push:
+    branches: [main]
+    paths: ['pr497-measure.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-pr497-measure.sh 0
