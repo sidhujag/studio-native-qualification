@@ -1,0 +1,1 @@
+Scratch-only probe, exact R3 source checkout and candidate patch. No product write. Both engines complete actual cases and raw JSON.
