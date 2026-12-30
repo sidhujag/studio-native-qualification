@@ -1,0 +1,999 @@
+diff --git a/portal/app.js b/portal/app.js
+index 995f8d0..83d732b 100644
+--- a/portal/app.js
++++ b/portal/app.js
+@@ -1,4 +1,4 @@
+-import { setAriaDisabled, setButtonDestination, $, node, text, statusText, channelTitle, channelDisambiguators, pathIcon, showProgress, departmentName, memberRole, memberDisambiguators, projectMemberLabels, identitySuffixes, memberIdentity, memberDisplayName, setMemberName, authoredDisplayName, memberMatcher, avatarInitials, avatarHue, rememberPosition, watchReaderScroll, followFocus, elementPlacement, ownedReader, recipientList, recipientLines } from "./ui.js";
++import { setAriaDisabled, setButtonDestination, $, node, text, statusText, channelTitle, channelDisambiguators, pathIcon, showProgress, departmentName, memberRole, memberDisambiguators, projectMemberLabels, identitySuffixes, memberIdentity, memberDisplayName, setMemberName, authoredDisplayName, memberMatcher, avatarInitials, avatarHue, rememberPosition, watchReaderScroll, followFocus, elementPlacement, ownedReader, recipientList, recipientLines, line } from "./ui.js";
+ import { paintPortrait, workspacePortraits } from "./portraits.js";
+ import { communityPanel } from "./community.js";
+ import { chatPanel, roleGuidance, messageSize, checkChannelButton, draftReader } from "./chat.js";
+@@ -2716,7 +2716,9 @@ function openHistory(key=null){
+   $("new-group").hidden=hasRail();
+   text("history-close",conversation()?"Back to chat":$("detail").open?"Back to Chats":view==="activity"?"Back to Work":"Back to Team");
+   $("chat-history").showModal();$("chat-history").scrollTop=0;
+-  $("history-close").focus({preventScroll:true});
++  const close=$("history-close");
++  close.focus({preventScroll:true});
++  if(!elementPlacement(close)?.full)close.scrollIntoView({block:"nearest",behavior:"instant"});
+   focusHistory=typeof key==="string"?key:null;
+   version++;refresh(undefined,false,undefined,true);
+ }
+@@ -2836,11 +2838,20 @@ function drawBriefing(next){
+   for(const row of next.threads)if(row.thread.startsWith("group:"))
+     channels.set(row.thread,{id:row.thread.slice(6),title:row.title||""});
+   const labels=channelDisambiguators(channels.values());
++  // Exact direct and paired conversations can have the same readable
++  // title. Reserve the actual History captions before local filtering.
++  const privateRows=new Map(next.threads.filter(row=>!channels.has(row.thread))
++    .map(row=>[row.thread,{id:row.thread,title:threadTitle(row)}]));
++  const privateMarks=identitySuffixes(privateRows.values(),item=>item.title,item=>"Conversation "+item.id,{
++    reserved:[...channels].map(([id,c])=>[id,channelTitle(c.title,c.id,"# ",labels.get(c.id))]),
++    labels:(item,mark)=>[line((item.id.startsWith("pair:")?"↔ ":"")+item.title,mark)]
++  });
+   const filtered=next.threads.filter(row=>!chatKind||row.thread.startsWith(chatKind+":")||
+     ((chatKind==="stale"||chatKind==="archived")&&row[chatKind]));
+   const presented=filtered.slice(0,maxChats).map(row=>{
+     const channel=channels.get(row.thread),identity=channel&&labels.get(channel.id);
+-    return {row,identity,title:channel?channelTitle(channel.title,channel.id,"# ",identity):threadTitle(row)};
++    return {row,identity,title:channel?channelTitle(channel.title,channel.id,"# ",identity):
++      line(privateRows.get(row.thread).title,privateMarks.get(row.thread))};
+   });
+   // Only the current History projection can invalidate its selectable rows.
+   // An unrelated Work update must not detach a reader's native selection.
+diff --git a/portal/chat-nav.js b/portal/chat-nav.js
+index defb373..ef72757 100644
+--- a/portal/chat-nav.js
++++ b/portal/chat-nav.js
+@@ -1,5 +1,5 @@
+ import { paintPortrait } from "./portraits.js";
+-import { $, node, text, channelLabel, showProgress, memberRole, channelDisambiguators, authoredDisplayName, memberDisplayName, setMemberName, memberMatcher, avatarInitials, avatarHue, rememberPosition, pathIcon, elementPlacement, searchResultFocus } from "./ui.js";
++import { $, node, text, channelLabel, showProgress, memberRole, channelDisambiguators, authoredDisplayName, memberDisplayName, setMemberName, memberMatcher, avatarInitials, avatarHue, rememberPosition, pathIcon, elementPlacement, searchResultFocus, trimUnicodeWhitespace } from "./ui.js";
+ import { knowledge } from "./knowledge.js";
+ 
+ // A navigation read carries titles and recent member IDs. Opening the list
+@@ -13,6 +13,22 @@ export function chatNavigation({api,allowed,roster,memberLabels,thread,tools,add
+   let request,timer,loaded=0,limit=40,stack=[],page,signature="",counts=new Map(),failed=null;
+   let hidden=false,showList=false,restore,expanded=false,attention;
+   const sections=rail.querySelectorAll(".rail-label h3 button"),more=$("rail-expand"),retry=$("rail-retry");
++  const searchTooLong="Use up to 128 characters for chat search.";
++  const searchText=()=>trimUnicodeWhitespace(query.value);
++  // The server counts Unicode code points, not native input UTF-16 units.
++  function searchProblem(term=searchText()){
++    let count=0;
++    for(const _ of term)if(++count>128)return searchTooLong;
++    return "";
++  }
++  function searchState(problem){
++    query.setCustomValidity(problem);
++    if(problem){
++      query.setAttribute("aria-invalid","true");query.setAttribute("aria-errormessage","rail-search-error");
++    }else{
++      query.removeAttribute("aria-invalid");query.removeAttribute("aria-errormessage");
++    }
++  }
+   const rowKeys=new WeakMap();
+   function expand(button,open){
+     $(button.getAttribute("aria-controls")).hidden=!open;
+@@ -190,6 +206,7 @@ export function chatNavigation({api,allowed,roster,memberLabels,thread,tools,add
+         const status=node("p","rail-empty");
+         if(empty==="loading")showProgress(status,"Loading…","Still loading channels…");
+         else status.textContent=empty;
++        if(empty===searchTooLong){status.id="rail-search-error";status.setAttribute("role","status");}
+         rowKeys.set(status,empty);target.replaceChildren(status);
+       }
+       return;
+@@ -326,14 +343,14 @@ export function chatNavigation({api,allowed,roster,memberLabels,thread,tools,add
+   function draw(expander,firstNewRow){
+     if(!visible())return;
+     const people=roster(),order=new Set([...(page?.recent||[]),...people.keys()]);
+-    const term=query.value.trim(),matches=memberMatcher(term);
+-    const contacts=Array.from(order,id=>people.get(id)).filter(p=>p&&matches(p));
++    const term=searchText(),problem=searchProblem(term),matches=memberMatcher(term,{unicodeWhitespace:true});
++    const contacts=problem?[]:Array.from(order,id=>people.get(id)).filter(p=>p&&matches(p));
+     const list=contacts.slice(0,limit);
+     const labels=memberLabels(),detail=p=>labels.get(p.id)||"";
+     const heads=!thread()&&attention?.rows.map(r=>[r,attention.name(r.sender),people.get(r.sender)?.portrait]);
+-    const next=JSON.stringify([page,term,expanded,thread(),list.map(p=>[p.id,p.name,p.role,p.sector,p.portrait,detail(p)]),contacts.length,[...counts],failed,heads,attention?.offpage,phone.matches]);
++    const next=JSON.stringify([page,problem,problem?"":term,expanded,thread(),list.map(p=>[p.id,p.name,p.role,p.sector,p.portrait,detail(p)]),contacts.length,[...counts],failed,heads,attention?.offpage,phone.matches]);
+     if(next===signature){highlight();return;}
+-    signature=next;
++    signature=next;searchState(problem);
+     const items=Array.from(rail.querySelectorAll("[data-thread]"));
+     const active=document.activeElement;
+     const focus=active?.dataset?.thread;
+@@ -347,7 +364,7 @@ export function chatNavigation({api,allowed,roster,memberLabels,thread,tools,add
+     const anchor=scroller.scrollTop&&items.find(b=>b.getClientRects().length&&b.getBoundingClientRect().bottom>top);
+     const y=anchor&&anchor.getBoundingClientRect().top;
+     drawInbox(people,term);
+-    const rooms=page?.channels||[];
++    const rooms=problem?[]:page?.channels||[];
+     const recent=rooms.filter((c,i)=>i<6||thread()==="group:"+c.id);
+     const extra=rooms.length-recent.length;
+     more.hidden=!extra||!!term;
+@@ -360,8 +377,8 @@ export function chatNavigation({api,allowed,roster,memberLabels,thread,tools,add
+       const identity=roomLabels.get(c.id);
+       return [{thread:"group:"+c.id,title:c.title,identity},null,identity];
+     });
+-    drawRows($("rail-channels"),channels,page?(term?"No matching channels":"No channels yet"):
+-      failed?"Channels unavailable":"loading");
++    drawRows($("rail-channels"),channels,problem||(page?(term?"No matching channels":"No channels yet"):
++      failed?"Channels unavailable":"loading"));
+     $("rail-more").hidden=!page?.before||(!more.hidden&&!expanded);
+     $("rail-newer").hidden=!stack.length;
+     $("rail-contacts").hidden=contacts.length<=limit;
+@@ -416,13 +433,15 @@ export function chatNavigation({api,allowed,roster,memberLabels,thread,tools,add
+   },{capture:true,passive:true});
+   async function load(next=stack){
+     if(!visible())return;
++    const term=searchText();
++    if(searchProblem(term))return;
+     clearTimeout(timer);
+     request?.abort();
+     const op=request=new AbortController(),moving=next!==stack;
+     // Keep an explicit failed destination through ordinary refreshes of
+     // the last good page. A different paging action supersedes that intent.
+     if(moving&&failed&&failed!==next){failed=null;draw();}
+-    const params=new URLSearchParams(),term=query.value.trim();
++    const params=new URLSearchParams();
+     if(term)params.set("search",term);
+     if(next.length)params.set("before",next.at(-1));
+     $("rail-channels").setAttribute("aria-busy","true");
+@@ -463,7 +482,7 @@ export function chatNavigation({api,allowed,roster,memberLabels,thread,tools,add
+   }
+   query.oninput=()=>{
+     resetSearch();draw();
+-    timer=setTimeout(()=>load(),150);
++    if(!searchProblem())timer=setTimeout(()=>load(),150);
+   };
+   $("rail-more").onclick=()=>{if(page?.before)load([...stack,page.before]);};
+   $("rail-newer").onclick=()=>load(stack.slice(0,-1));
+@@ -535,7 +554,7 @@ export function chatNavigation({api,allowed,roster,memberLabels,thread,tools,add
+     if(!thread()&&modal.open&&!start.hidden)modal.close();
+     resetSearch();
+     restore=null;showList=hidden=false;
+-    query.value="";
++    query.value="";searchState("");
+     tools.clearBoard();text("rail-board-title","Inbox");
+     summary.replaceChildren();priority.replaceChildren();text("rail-outcome","");
+     text("rail-channels","");text("rail-dms","");blocked(null);
+diff --git a/portal/groups.js b/portal/groups.js
+index 152b6fb..e1413e3 100644
+--- a/portal/groups.js
++++ b/portal/groups.js
+@@ -161,16 +161,19 @@ export function groups({api,opened,refresh,state,allowed,session,updated=refresh
+     handoff.finish(!confirm.hidden?confirm:saved&&!remove&&!copy.hidden?copy:person);
+     updated();
+   }
++  // Follow an actual text field visit or edit immediately. A later Tab
++  // release must not reverse a scroll, and either pending receipt owns its
++  // own return. Membership checkbox navigation remains unchanged.
++  function revealField({target,relatedTarget,isComposing,isTrusted}){
++    if(isTrusted&&!isComposing&&relatedTarget!==$("group-notice")&&(!panel||relatedTarget!==$("people-status"))&&
++       target===document.activeElement&&[title,search,person,email].includes(target)&&!elementPlacement(target)?.full)
++      target.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
++  }
++  for(const form of [$("group-form"),panel])if(form){
++    form.addEventListener("focusin",revealField);
++    form.addEventListener("input",revealField);
++  }
+   if(panel){
+-    // Follow a new field or actual edit immediately. A later Tab release
+-    // must not reverse a scroll, and a pending receipt owns its own return.
+-    function revealField({target,relatedTarget,isComposing,isTrusted}){
+-      if(isTrusted&&!isComposing&&relatedTarget!==$("people-status")&&target===document.activeElement&&
+-         target.matches("input")&&!elementPlacement(target)?.full)
+-        target.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"});
+-    }
+-    panel.addEventListener("focusin",revealField);
+-    panel.addEventListener("input",revealField);
+     humans.onclick=openPeople;
+     panel.onsubmit=e=>{e.preventDefault();if(e.submitter===$("people-add"))savePerson();};
+     confirm.onclick=()=>{
+diff --git a/portal/index.html b/portal/index.html
+index 412c02b..e66f280 100644
+--- a/portal/index.html
++++ b/portal/index.html
+@@ -382,7 +382,7 @@
+ <div class="rail-find">
+ <label class="rail-search" title="Find a channel or person">
+ <svg width="19" height="19" aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg>
+-<input type="search" id="rail-search" aria-label="Search channels and people" aria-controls="rail-channels rail-dms" placeholder="Find chats" maxlength="128" autocomplete="off"></label>
++<input type="search" id="rail-search" aria-label="Search channels and people" aria-controls="rail-channels rail-dms" placeholder="Find chats" autocomplete="off"></label>
+ </div>
+ <div class="rail-scroll" id="rail-scroll">
+ <div id="rail-priority"></div>
+diff --git a/portal/knowledge.js b/portal/knowledge.js
+index c1de6b3..082b800 100644
+--- a/portal/knowledge.js
++++ b/portal/knowledge.js
+@@ -106,11 +106,11 @@ export function knowledge({api,allowed,thread,dock,dismiss,task,showChat,addCita
+   const detail=$("knowledge-detail"),back=$("knowledge-back"),more=$("knowledge-more"),status=$("knowledge-status");
+   const scroll=$("knowledge-results"),open=$("open-knowledge"),launch=$("rail-knowledge");
+   let kind="",key="",before="",session,read,pick,timer,target,returnFocus,restoreFocus,composing=false;
+-  // The input's existing limit is measured in Unicode codepoints, not UTF-16.
++  // The owner search route accepts 240 Unicode codepoints, including copied citations.
+   const searchText=()=>trimUnicodeWhitespace(search.value);
+   function searchProblem(){
+     const problem=/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\uD800-\uDFFF]/u.test(search.value)?
+-      "Use plain text for knowledge search.":[...searchText()].length>128?"Use up to 128 characters for knowledge search.":"";
++      "Use plain text for knowledge search.":[...searchText()].length>240?"Use up to 240 characters for knowledge search.":"";
+     if(problem)search.setAttribute("aria-invalid","true");else search.removeAttribute("aria-invalid");
+     return problem;
+   }
+diff --git a/portal/media.js b/portal/media.js
+index 083e680..3ad4516 100644
+--- a/portal/media.js
++++ b/portal/media.js
+@@ -430,7 +430,9 @@ export function mediaViewer(api,refresh,{root=$("messages"),readOnly=false,remov
+     image.alt=video?"Video preview":"Image preview";
+     button.type="button";if(audio)button.classList.add("audio-file");else button.append(image);button.append(label);
+     const remove=node("button","delete-file");
+-    remove.type="button";remove.title=remove.ariaLabel="Remove attachment";
++    remove.type="button";
++    const ordinal=item.media?.indexOf(file);
++    remove.title=remove.ariaLabel=ordinal>=0&&item.id?"Remove attachment "+(ordinal+1)+" from message #"+item.id:"Remove attachment";
+     frame.append(button);
+     if(!readOnly){
+       const bin=pathIcon("M3 6h18M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M10 10v7m4-7v7");
+diff --git a/portal/style.css b/portal/style.css
+index f06dd2c..479f9df 100644
+--- a/portal/style.css
++++ b/portal/style.css
+@@ -128,7 +128,7 @@ main.shell:has(:is(#team,#activity):not([hidden])){padding-top:24px}
+ @media(any-pointer:coarse){
+  #directory #filters button{min-width:44px;min-height:44px}
+  header .mast :is(.brand,#nav button,#logout){min-width:44px;min-height:44px}
+- .roster-mode button,.directory-results button,.team-chat button,#workspace-work,#work-back,.workspace-goal a{min-height:44px}
++ .roster-mode button,.directory-results button,.team-chat button,#workspace-work,#work-back,.workspace-goal a,#assembly-team{min-height:44px}
+  #work-tools>details.learn-item>summary,#community>summary,#community-panel>[data-project]>summary,#peer-uses>summary,#report-help>summary,#hosting>summary,#succession>summary,#meet-connection>summary,#retired-mail>summary,:is(#experiments,#permissions) .learn-item>summary{min-height:44px;align-content:center}
+  #copy-calendar-tag{min-width:44px;min-height:44px}
+  /* Reuse the existing closed disclosure spacing as part of its native target. */
+@@ -138,7 +138,7 @@ main.shell:has(:is(#team,#activity):not([hidden])){padding-top:24px}
+  #work-tools>details[data-work-tool]:not([open])>summary,:is(#experiments,#permissions) .learn-item:not([open])>summary{padding-block-end:13px}
+  :is(#experiments,#permissions) .learn-item:last-child:not([open])>summary{padding-block-end:3px}
+  .workspace-goal{align-items:center}
+- .workspace-goal a{display:inline-flex;align-items:center}
++ .workspace-goal a,#assembly-team{display:inline-flex;align-items:center}
+ }
+ .map .person{border-radius:10px;padding:8px 12px;min-width:0;width:100%;gap:12px;text-align:left}
+ .map :is(.person.leader,.directory-contact:has(.leader)){border-color:#618e78;background:#1e3930;box-shadow:0 6px 24px #0b151340}
+diff --git a/portal/ui.js b/portal/ui.js
+index 70bdf75..1d7b1dd 100644
+--- a/portal/ui.js
++++ b/portal/ui.js
+@@ -1204,12 +1204,18 @@ function fitMention(list,option,prefix,preview,height){
+ const memberCasefoldDelta={"ß":"ss","ς":"σ","ᏸ":"Ᏸ","ᏹ":"Ᏹ","ᏺ":"Ᏺ","ᏻ":"Ᏻ","ᏼ":"Ᏼ","ᏽ":"Ᏽ","ᲀ":"в","ᲁ":"д","ᲂ":"о","ᲃ":"с","ᲄ":"т","ᲅ":"т","ᲆ":"ъ","ᲇ":"ѣ","ᲈ":"ꙋ","ꭰ":"Ꭰ","ꭱ":"Ꭱ","ꭲ":"Ꭲ","ꭳ":"Ꭳ","ꭴ":"Ꭴ","ꭵ":"Ꭵ","ꭶ":"Ꭶ","ꭷ":"Ꭷ","ꭸ":"Ꭸ","ꭹ":"Ꭹ","ꭺ":"Ꭺ","ꭻ":"Ꭻ","ꭼ":"Ꭼ","ꭽ":"Ꭽ","ꭾ":"Ꭾ","ꭿ":"Ꭿ","ꮀ":"Ꮀ","ꮁ":"Ꮁ","ꮂ":"Ꮂ","ꮃ":"Ꮃ","ꮄ":"Ꮄ","ꮅ":"Ꮅ","ꮆ":"Ꮆ","ꮇ":"Ꮇ","ꮈ":"Ꮈ","ꮉ":"Ꮉ","ꮊ":"Ꮊ","ꮋ":"Ꮋ","ꮌ":"Ꮌ","ꮍ":"Ꮍ","ꮎ":"Ꮎ","ꮏ":"Ꮏ","ꮐ":"Ꮐ","ꮑ":"Ꮑ","ꮒ":"Ꮒ","ꮓ":"Ꮓ","ꮔ":"Ꮔ","ꮕ":"Ꮕ","ꮖ":"Ꮖ","ꮗ":"Ꮗ","ꮘ":"Ꮘ","ꮙ":"Ꮙ","ꮚ":"Ꮚ","ꮛ":"Ꮛ","ꮜ":"Ꮜ","ꮝ":"Ꮝ","ꮞ":"Ꮞ","ꮟ":"Ꮟ","ꮠ":"Ꮠ","ꮡ":"Ꮡ","ꮢ":"Ꮢ","ꮣ":"Ꮣ","ꮤ":"Ꮤ","ꮥ":"Ꮥ","ꮦ":"Ꮦ","ꮧ":"Ꮧ","ꮨ":"Ꮨ","ꮩ":"Ꮩ","ꮪ":"Ꮪ","ꮫ":"Ꮫ","ꮬ":"Ꮬ","ꮭ":"Ꮭ","ꮮ":"Ꮮ","ꮯ":"Ꮯ","ꮰ":"Ꮰ","ꮱ":"Ꮱ","ꮲ":"Ꮲ","ꮳ":"Ꮳ","ꮴ":"Ꮴ","ꮵ":"Ꮵ","ꮶ":"Ꮶ","ꮷ":"Ꮷ","ꮸ":"Ꮸ","ꮹ":"Ꮹ","ꮺ":"Ꮺ","ꮻ":"Ꮻ","ꮼ":"Ꮼ","ꮽ":"Ꮽ","ꮾ":"Ꮾ","ꮿ":"Ꮿ"};
+ const memberCasefoldPattern=new RegExp("["+Object.keys(memberCasefoldDelta).join("")+"]","gu");
+ const memberDiscoveryText=value=>memberSearchText(value).replace(memberCasefoldPattern,c=>memberCasefoldDelta[c]);
+-export function memberMatcher(term){
+-  const query=term.trim();let words;
++export function memberMatcher(term,{unicodeWhitespace=false}={}){
++  const query=unicodeWhitespace?trimUnicodeWhitespace(term):term.trim();let words;
+   return p=>{
+     if(query===p.id||typeof term==="string"&&query==="")return true;
+     const searchable=memberDiscoveryText([p.name,p.role,departmentName(p.sector)].join(" "));
+-    return (words??=memberDiscoveryText(term).trim().split(/\s+/u)).every(word=>searchable.includes(word));
++    if(!words){
++      const normalized=memberDiscoveryText(term);
++      // Chats uses the server's plain-text boundary; retain legacy search
++      // behavior for other callers until their own boundaries are aligned.
++      words=unicodeWhitespace?trimUnicodeWhitespace(normalized).split(/\p{White_Space}+/u):normalized.trim().split(/\s+/u);
++    }
++    return words.every(word=>searchable.includes(word));
+   };
+ }
+ export function matchesMember(p,term){return memberMatcher(term)(p);}
+diff --git a/portal/worklog.js b/portal/worklog.js
+index afe5b38..7a82c48 100644
+--- a/portal/worklog.js
++++ b/portal/worklog.js
+@@ -127,6 +127,18 @@ export function taskBrowser({root,api,name,openChat,current,changed,contact,back
+   let searchVersion=0;
+   const clearSearchStatus=()=>{searchVersion++;searchStatus.textContent="";};
+   taskQuery.addEventListener("input",()=>{clearSearchStatus();checkSearch();});
++  if(embedded){
++    // Native Tab can deliver the first edit before scrolling the document.
++    // Follow a new text-field visit or actual edit, not a passive receipt,
++    // reader motion or the release of a previously held Tab.
++    const revealSearch=({type,isTrusted,isComposing,relatedTarget})=>{
++      if(isTrusted&&!isComposing&&current()&&document.activeElement===taskQuery&&
++         (type!=="focus"||relatedTarget?.getClientRects().length&&relatedTarget!==parkedStatus))
++        revealControl(taskQuery);
++    };
++    taskQuery.addEventListener("focus",revealSearch);
++    taskQuery.addEventListener("input",revealSearch);
++  }
+   searchBar.addEventListener("focusout",clearSearchStatus);
+   searchBar.append(taskQuery,searchSubmit,searchStatus);
+   searchBar.onsubmit=e=>{
+@@ -1726,7 +1738,20 @@ export function conversationTools({api,name,recipientLabels,rememberAudience,thr
+         [...next.children].every((el,i)=>el.isEqualNode(standing.children[i])))return;
+     const focus=standing.contains(document.activeElement)?document.activeElement:null;
+     const reveal=focus&&elementPlacement(focus)?.full,top=targets.profile.scrollTop;
+-    standing.replaceChildren(next);
++    // A current passive text row may still be selected when a neighboring
++    // receipt changes. Retain only an exact unique row, never an old action
++    // or a changed passage. Keep the actual native selection attached.
++    const selection=document.getSelection(),range=document.hasFocus()&&selection?.rangeCount===1&&!selection.isCollapsed&&
++      [targets.profile,document.body,modal].includes(document.activeElement)?selection.getRangeAt(0):null;
++    const previous=[...standing.children],fresh=[...next.children];
++    const selected=range&&previous.find(row=>row.matches("div")&&row.children.length===1&&
++      row.firstElementChild.matches("small")&&row.contains(range.startContainer)&&row.contains(range.endContainer));
++    const same=selected&&fresh.filter(row=>row.isEqualNode(selected));
++    if(same?.length===1&&previous.filter(row=>row.isEqualNode(selected)).length===1){
++      const index=fresh.indexOf(same[0]);
++      for(const row of previous)if(row!==selected)row.remove();
++      for(const [i,row] of fresh.entries())if(i!==index)standing.insertBefore(row,i<index?selected:null);
++    }else standing.replaceChildren(next);
+     let restored;
+     if(focus){
+       const same=focus.tagName==="BUTTON"&&Array.from(standing.querySelectorAll("button"))
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+index 2c4f3c1..7f000f6 100644
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -39798,7 +39798,8 @@ async function recordingReader(t,pane,video,history=false){
+ 
+ test("Chat media · saved attachment removal stays distinct from Close in a short thread",async t=>{
+   const {p,player,log,posts}=await recordingReader(t,"thread",true);
+-  const remove=log.getByRole("button",{name:"Remove attachment",exact:true}),dialogs=[];
++  const message=await log.locator("article[data-message]:has(.delete-file)").getAttribute("data-message");
++  const caption="Remove attachment 1 from message #"+message,remove=log.getByRole("button",{name:caption,exact:true}),dialogs=[];
+   await p.setViewportSize({width:320,height:180});
+   await p.emulateMedia({forcedColors:"active",reducedMotion:"reduce"});
+   p.on("dialog",d=>{dialogs.push(d.type());return d.dismiss();});
+@@ -39809,7 +39810,7 @@ test("Chat media · saved attachment removal stays distinct from Close in a shor
+   assert.ok(await player.isVisible()&&posts.every(r=>r.op==="media"));
+   assert.ok(await remove.evaluate(el=>{
+     const icon=el.querySelector('svg[aria-hidden="true"]'),r=el.getBoundingClientRect(),b=icon?.getBoundingClientRect();
+-    return el.title==="Remove attachment"&&el.matches(":focus-visible")&&r.width>=44&&r.height>=44&&
++    return el.title===el.ariaLabel&&el.title==="Remove attachment 1 from message #"+el.closest("article").dataset.message&&el.matches(":focus-visible")&&r.width>=44&&r.height>=44&&
+       !el.textContent.includes("×")&&icon?.getBBox().width>0&&Math.abs(b.left+b.right-r.left-r.right)<=1&&
+       Math.abs(b.top+b.bottom-r.top-r.bottom)<=1&&getComputedStyle(icon).stroke===getComputedStyle(el).color&&
+       el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+@@ -58197,3 +58198,358 @@ for(const width of [320,1180])for(const mode of ["FEFF prefix","FEFF only","raw
+    assert.equal(posts.length,1);assert.equal(posts[0].body.usage_ref,validRef);assert.ok(question.includes(validRef));
+  }
+ });
++
++for(const width of [320,1180])test("Chats rail · exact Unicode native search "+width,async t=>{
++  const {p,start,handlers,queries,reads,posts}=await chatDesk(t,width);
++  const original=handlers.conversations,prefix=String.fromCodePoint(0x20000).repeat(64);
++  const exact=prefix+"X",other=prefix+"Y",ascii="Review workshop";
++  assert.ok([...exact].length<=72&&exact.length>128);
++  const rows=[{id:71,title:exact},{id:72,title:other},{id:73,title:ascii}].map(row=>({...row,updated_at:now}));
++  handlers.conversations=(member,before,job,q)=>{
++    const page=original(member,before,job,q),term=q.get("search");
++    return {...page,channels:term?rows.filter(row=>row.title.toLowerCase().includes(term.toLowerCase())):[...page.channels,...rows],before:null};
++  };
++  await start();await pauseAfterSetup(p);
++  const field=p.locator("#rail-search"),result=p.locator("#rail-channels [data-thread]");
++  await field.evaluate(el=>{window.chatUnicodeInput=[];el.addEventListener("input",e=>chatUnicodeInput.push({trusted:e.isTrusted,type:e.inputType}));});
++  for(const [title,key] of [[ascii,"group:73"],[exact,"group:71"]]){
++    await field.fill("");await field.focus();const prior=queries.length;
++    await p.keyboard.insertText(title);
++    const actual=await field.inputValue();
++    await p.clock.fastForward(160);
++    await p.waitForFunction(()=>!document.querySelector("#rail-channels").hasAttribute("aria-busy"));
++    await result.first().waitFor();
++    const keys=await result.evaluateAll(rows=>rows.map(row=>row.dataset.thread));
++    const input=await p.evaluate(()=>chatUnicodeInput.at(-1));
++    console.log("CHAT_UNICODE_SEARCH",JSON.stringify({width,requestedPoints:[...title].length,requestedUnits:title.length,actualPoints:[...actual].length,actualUnits:actual.length,queryPoints:queries.slice(prior).map(q=>[...q.search].length),keys,input}));
++    assert.equal(input.trusted,true);
++    assert.equal(actual,title);
++    assert.deepEqual(queries.slice(prior),[{before:null,search:title}]);
++    assert.deepEqual(keys,[key]);
++    await p.keyboard.press("ArrowDown");
++    assert.ok(await result.first().evaluate(el=>el===document.activeElement));
++  }
++  assert.ok(!reads.includes("messages")&&!reads.includes("conversation"));assert.deepEqual(posts,[]);
++});
++
++for(const width of [320,1180])test("Chats rail · Unicode search limit recovery "+width,async t=>{
++  const {p,start,queries,reads,posts}=await chatDesk(t,width);
++  const field=p.locator("#rail-search"),error=p.locator("#rail-search-error");
++  const exact=String.fromCodePoint(0x20000).repeat(128),over=exact+"X";
++  await start();await pauseAfterSetup(p);
++  const prior=queries.length;
++  await field.focus();await p.keyboard.insertText(over);
++  assert.equal(await field.inputValue(),over);
++  assert.equal(await field.getAttribute("aria-invalid"),"true");
++  assert.equal(await field.getAttribute("aria-errormessage"),"rail-search-error");
++  assert.equal(await error.innerText(),"Use up to 128 characters for chat search.");
++  assert.equal(await error.getAttribute("role"),"status");
++  assert.ok(await field.evaluate(el=>el.validity.customError&&el===document.activeElement));
++  await p.keyboard.press("ArrowDown");
++  await p.clock.fastForward(16000);
++  assert.equal(queries.length,prior,"invalid search cannot become a request via Down or a passive refresh");
++  assert.equal(await p.locator("#rail-channels [data-thread],#rail-dms [data-thread]").count(),0);
++  assert.ok(await error.isVisible());
++  // The next native edit returns to the exact allowed 128 code points.
++  await field.press("End");await field.press("Backspace");
++  assert.equal(await field.inputValue(),exact);
++  assert.equal(await field.getAttribute("aria-invalid"),null);
++  assert.equal(await field.getAttribute("aria-errormessage"),null);
++  assert.ok(await field.evaluate(el=>el.validity.valid&&el===document.activeElement));
++  await p.clock.fastForward(160);await p.waitForFunction(()=>!document.querySelector("#rail-channels").hasAttribute("aria-busy"));
++  assert.deepEqual(queries.slice(prior),[{before:null,search:exact}]);
++  assert.equal(await error.count(),0);
++  // A valid existing result remains reachable, without opening the chat.
++  await field.fill("Café");await p.keyboard.press("ArrowDown");await p.clock.fastForward(160);
++  const match=p.locator('#rail-channels [data-thread="group:25"]');await match.waitFor();
++  assert.ok(await match.evaluate(el=>el===document.activeElement));
++  assert.ok(!reads.includes("messages")&&!reads.includes("conversation"));assert.deepEqual(posts,[]);
++});
++
++for(const width of [320,1180])test("Chats rail · significant Unicode search markers "+width,async t=>{
++  const {p,start,handlers,queries,reads,posts}=await chatDesk(t,width),base=handlers.conversations;
++  const marker="\ufeff",nel="\u0085",roster=handlers.snapshot().members;
++  Object.assign(roster.find(m=>m.id==="eng"),{name:"Alex Reed"});
++  Object.assign(roster.find(m=>m.id==="dev-1"),{name:marker+"Marked reader"});
++  const rows=[{id:74,title:marker+"Review"},{id:75,title:"Review"},{id:76,title:"Alex Reed"}].map(row=>({...row,updated_at:now}));
++  // Python _fold preserves FEFF and splits White_Space including NEL. The
++  // synthetic titles contain only ASCII, FEFF and NEL, not differing folds.
++  const fold=s=>s.toLowerCase().replace(/\p{White_Space}+/gu," ").replace(/^ +| +$/g,"");
++  handlers.conversations=(member,before,job,q)=>{
++    const page=base(member,before,job,q),term=fold(q.get("search")||"");
++    return {...page,channels:term?rows.filter(row=>fold(row.title).includes(term)):[...page.channels,...rows],before:null};
++  };
++  await start();await pauseAfterSetup(p);
++  const field=p.locator("#rail-search"),keys=selector=>p.locator(selector+" [data-thread]").evaluateAll(rows=>rows.map(e=>e.dataset.thread));
++  for(const [raw,query,channels,people] of [
++    [marker+"Review",marker+"Review",["group:74"],[]],
++    [marker,marker,["group:74"],["dm:dev-1"]],
++    ["Alex"+nel+"Reed","Alex"+nel+"Reed",["group:76"],["dm:eng"]],
++    [nel,"",["group:7","group:74","group:75","group:76"],null]
++  ]){
++    await field.fill("");await field.focus();const prior=queries.length;
++    await p.keyboard.insertText(raw);assert.equal(await field.inputValue(),raw);
++    await p.clock.fastForward(160);
++    await p.waitForFunction(()=>!document.querySelector("#rail-channels").hasAttribute("aria-busy"));
++    const actualChannels=await keys("#rail-channels"),actualPeople=await keys("#rail-dms"),actualQueries=queries.slice(prior);
++    console.log("CHAT_SEARCH_MARKERS",JSON.stringify({width,raw:[...raw].map(c=>c.codePointAt(0)),actualQueries,actualChannels,actualPeople}));
++    assert.deepEqual(actualQueries,[{before:null,search:query}]);
++    assert.deepEqual(actualChannels,channels);
++    if(people)assert.deepEqual(actualPeople,people);
++    else assert.ok(actualPeople.includes("dm:eng")&&actualPeople.includes("dm:dev-1"));
++    assert.ok(await field.evaluate(el=>el===document.activeElement));
++  }
++  assert.ok(!reads.includes("messages")&&!reads.includes("conversation"));assert.deepEqual(posts,[]);
++});
++
++for(const width of [320,1180])test("Chats rail · Unicode whitespace exact limit "+width,async t=>{
++  const {p,start,queries,reads,posts}=await chatDesk(t,width);
++  const field=p.locator("#rail-search"),error=p.locator("#rail-search-error"),ascii="a".repeat(128),marker="\ufeff",nel="\u0085";
++  await start();await pauseAfterSetup(p);
++  const prior=queries.length,over=marker+ascii;
++  await field.focus();await p.keyboard.insertText(over);
++  assert.equal(await field.inputValue(),over);
++  await p.keyboard.press("ArrowDown");await p.clock.fastForward(16000);
++  console.log("CHAT_SEARCH_MARKER_LIMIT",JSON.stringify({width,raw:[...over].length,queries:queries.slice(prior),invalid:await field.getAttribute("aria-invalid")}));
++  assert.equal(await field.getAttribute("aria-invalid"),"true");
++  assert.equal(await error.innerText(),"Use up to 128 characters for chat search.");
++  assert.equal(queries.length,prior);
++  assert.ok(await field.evaluate(el=>el.validity.customError&&el===document.activeElement));
++  await field.fill("");const allowed=nel+ascii+nel;
++  await p.keyboard.insertText(allowed);
++  assert.equal(await field.inputValue(),allowed);
++  assert.equal(await field.getAttribute("aria-invalid"),null);
++  assert.equal(await error.count(),0);
++  assert.ok(await field.evaluate(el=>el.validity.valid&&el===document.activeElement));
++  await p.clock.fastForward(160);
++  await p.waitForFunction(()=>!document.querySelector("#rail-channels").hasAttribute("aria-busy"));
++  assert.deepEqual(queries.slice(prior),[{before:null,search:ascii}]);
++  assert.ok(!reads.includes("messages")&&!reads.includes("conversation"));assert.deepEqual(posts,[]);
++});
++
++for(const width of [320,1180])test("Chats rail · Unicode whitespace native IME limit "+width,async t=>{
++  if(browser.browserType().name()!=="chromium"){t.skip("Native composition control requires Chromium CDP");return;}
++  const {p,start,queries,reads,posts}=await chatDesk(t,width),field=p.locator("#rail-search"),ascii="a".repeat(128);
++  const over="\ufeff"+ascii,allowed="\u0085"+ascii+"\u0085";
++  await start();await pauseAfterSetup(p);await field.focus();
++  const prior=queries.length,cdp=await p.context().newCDPSession(p);
++  const compose=text=>cdp.send("Input.imeSetComposition",{text,selectionStart:text.length,selectionEnd:text.length});
++  await compose(over);assert.equal(await field.inputValue(),over);
++  assert.equal(await field.getAttribute("aria-invalid"),"true");
++  await p.clock.fastForward(16000);assert.equal(queries.length,prior);
++  await cdp.send("Input.insertText",{text:over});assert.equal(await field.inputValue(),over);
++  assert.equal(await field.getAttribute("aria-invalid"),"true");
++  await p.clock.fastForward(160);assert.equal(queries.length,prior);
++  await field.fill("");await compose(allowed);
++  assert.equal(await field.inputValue(),allowed);
++  assert.equal(await field.getAttribute("aria-invalid"),null);
++  await cdp.send("Input.insertText",{text:allowed});assert.equal(await field.inputValue(),allowed);
++  assert.equal(queries.length,prior);
++  await p.clock.fastForward(160);
++  await p.waitForFunction(()=>!document.querySelector("#rail-channels").hasAttribute("aria-busy"));
++  assert.deepEqual(queries.slice(prior),[{before:null,search:ascii}]);
++  assert.ok(await field.evaluate(el=>el.validity.valid&&el===document.activeElement));
++  assert.ok(!reads.includes("messages")&&!reads.includes("conversation"));assert.deepEqual(posts,[]);
++});
++
++for(const [width,height,scale] of [[320,180,2],[1180,241,3]])for(const dir of ["ltr","rtl"])test("New channel · immediate native title and member field "+[width,height,scale,dir].join(" "),async t=>{
++  const {p,start,posts}=await chatDesk(t,width,{wheel:true,nativeClock:true});await start();await p.locator("#rail-new").press("Enter");
++  const dialog=p.locator("#group-picker"),title=p.locator("#group-name"),find=p.locator("#group-find"),close=p.locator("#group-close");
++  await dialog.waitFor();
++  await p.evaluate(dir=>document.documentElement.dir=dir,dir);
++  await dialog.evaluate((d,scale)=>{const nodes=[d,...d.querySelectorAll("*")],sizes=nodes.map(e=>parseFloat(getComputedStyle(e).fontSize));nodes.forEach((e,i)=>e.style.setProperty("font-size",sizes[i]*scale+"px","important"));},scale);
++  await p.setViewportSize({width,height});
++  await dialog.evaluate(async d=>{const {elementPlacement}=await import("/ui.js");
++    window.groupFieldSamples=[];d.addEventListener("input",e=>{
++      if(!e.isTrusted||!["group-name","group-find"].includes(e.target.id))return;
++      const el=e.target,g=elementPlacement(el),r=el.getBoundingClientRect();
++      groupFieldSamples.push({id:el.id,value:el.value,focus:el===document.activeElement,full:g?.full,
++        hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),rect:r.toJSON(),clip:g?.clip,outer:d.scrollTop});
++    });
++  });
++  const geometry=target=>target.evaluate(async e=>{const {elementPlacement}=await import("/ui.js"),g=elementPlacement(e),r=e.getBoundingClientRect();
++    return {focus:e===document.activeElement,full:g?.full,hit:e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),value:e.value,rect:r.toJSON(),clip:g?.clip,outer:e.closest("dialog").scrollTop};});
++  await close.focus();await p.keyboard.press("Tab");await p.keyboard.type("F");const name=await geometry(title);
++  await p.keyboard.press("Tab");await p.keyboard.type("S");const search=await geometry(find);
++  await p.waitForTimeout(180);const after=await geometry(find),samples=await p.evaluate(()=>groupFieldSamples);
++  console.log("GROUP_IMMEDIATE_FIELDS",JSON.stringify({width,height,scale,dir,name,search,after,samples}));
++  assert.deepEqual(samples.map(s=>[s.id,s.value]),[["group-name","F"],["group-find","S"]]);
++  assert.ok(name.focus&&name.full&&name.hit&&name.value==="F",JSON.stringify(name));
++  assert.ok(search.focus&&search.full&&search.hit&&search.value==="S",JSON.stringify(search));
++  assert.ok(samples.every(s=>s.focus&&s.full&&s.hit),JSON.stringify(samples));
++  assert.ok(after.focus&&after.full&&after.hit&&after.value==="S",JSON.stringify(after));assert.deepEqual(posts,[]);
++});
++
++for(const [width,height,scale,dir] of [[320,180,2,"ltr"],[1180,241,3,"rtl"]])test("New channel · held Tab preserves deliberately parked field "+[width,height,scale,dir].join(" "),async t=>{
++  const {p,start,posts}=await chatDesk(t,width,{wheel:true,nativeClock:true});await start();await p.locator("#rail-new").press("Enter");
++  const dialog=p.locator("#group-picker"),title=p.locator("#group-name");
++  await dialog.waitFor();
++  await p.evaluate(dir=>document.documentElement.dir=dir,dir);
++  await dialog.evaluate((d,scale)=>{const nodes=[d,...d.querySelectorAll("*")],sizes=nodes.map(e=>parseFloat(getComputedStyle(e).fontSize));nodes.forEach((e,i)=>e.style.setProperty("font-size",sizes[i]*scale+"px","important"));},scale);
++  await p.setViewportSize({width,height});
++  const geometry=()=>title.evaluate(async e=>{const {elementPlacement}=await import("/ui.js"),g=elementPlacement(e),r=e.getBoundingClientRect();
++    return {focus:e===document.activeElement,full:g?.full,hit:e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),value:e.value,rect:r.toJSON(),outer:e.closest("dialog").scrollTop};});
++  await p.locator("#group-close").focus();await p.keyboard.down("Tab");await p.waitForFunction(()=>document.activeElement?.id==="group-name");await p.waitForTimeout(120);
++  const before=await geometry();assert.ok(before.focus&&before.full&&before.hit,JSON.stringify(before));
++  await wheelReader(p,dialog,420);let parked=await geometry();
++  if(parked.full||parked.outer===before.outer){await wheelReader(p,dialog,-520);parked=await geometry();}
++  assert.ok(parked.focus&&!parked.full&&parked.outer!==before.outer,JSON.stringify({before,parked}));
++  await p.keyboard.up("Tab");await p.waitForTimeout(180);const released=await geometry();
++  assert.equal(released.outer,parked.outer);assert.ok(released.focus&&!released.full,JSON.stringify({parked,released}));
++  await dialog.evaluate(async d=>{const {elementPlacement}=await import("/ui.js");
++    window.groupParkedEdit=null;d.addEventListener("input",e=>{if(e.isTrusted&&e.target.id==="group-name"){
++      const a=e.target,r=a.getBoundingClientRect();groupParkedEdit={focus:a===document.activeElement,full:elementPlacement(a)?.full,hit:a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),value:a.value};
++    }});
++  });
++  await p.keyboard.type("F");const edited=await geometry(),actual=await p.evaluate(()=>groupParkedEdit);
++  console.log("GROUP_PARKED_FIELD",JSON.stringify({width,height,scale,dir,before,parked,released,edited,actual}));
++  assert.ok(edited.focus&&edited.full&&edited.hit&&edited.value==="F",JSON.stringify(edited));
++  assert.deepEqual(actual,{focus:true,full:true,hit:true,value:"F"});assert.deepEqual(posts,[]);
++});
++
++// A background Reviews & credit receipt can change a sibling without
++// invalidating the current passive text or its native selection.
++for(const width of [320,1180])for(const mode of ["sibling","changed","removed","newer"])
++test("Profile standing · exact selected passive count "+width+" "+mode,async t=>{
++ const {p,user,handlers,start,reads,posts}=await chatDesk(t,width,{wheel:true});
++ user.standing=true;
++ let summary={work:{approved:1,contributions:2,checked:1,used:1}};
++ handlers["member-standing"]=member=>({member,as_of:now,...summary});
++ await start();await p.click("#rail-dms [data-thread='dm:eng']");
++ await p.fill("#draft","Keep this fictional draft");
++ await p.locator("#profile-toggle").press("Enter");
++ const panel=p.locator("#profile-standing"),reader=p.locator("#person-more"),count=panel.getByText("1 approved",{exact:true});
++ await count.waitFor();await count.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
++ // A real pointer double-click selects the visible word. Do not fake a
++ // selection flag or activate the review/source action.
++ const point=await count.evaluate(el=>{const n=el.firstChild,r=new Range();r.setStart(n,4);r.setEnd(n,5);const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2,hit:el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))};});
++ assert.ok(point.hit,JSON.stringify(point));await p.mouse.dblclick(point.x,point.y);
++ const selection=()=>p.evaluate(()=>{const s=getSelection();return {text:s.toString(),anchor:s.anchorOffset,focus:s.focusOffset,
++   active:document.activeElement.id||document.activeElement.tagName,connected:window.standingSelectionNode?.isConnected,
++   owned:s.anchorNode===window.standingSelectionNode&&s.focusNode===window.standingSelectionNode,collapsed:s.isCollapsed};});
++ await count.evaluate(el=>window.standingSelectionNode=el.firstChild);
++ let before=await selection();assert.ok(before.owned&&!before.collapsed&&before.text==="approved",JSON.stringify(before));
++ const prior=await count.elementHandle(),oldNode=await count.evaluateHandle(el=>el.firstChild);
++ const held=Promise.withResolvers(),entered=Promise.withResolvers(),original=handlers["member-standing"];t.after(()=>held.resolve(original("eng")));
++ handlers["member-standing"]=member=>{entered.resolve(member);return held.promise;};
++ const n=reads.filter(op=>op==="member-standing").length,tick=p.clock.fastForward(13000);assert.equal(await entered.promise,"eng");
++ if(mode==="newer"){
++   // The newer native selection belongs to a different current profile
++   // caption, not the retired report. Test exact backward endpoints.
++   const heading=p.locator("#side-title");
++   await heading.evaluate(el=>{const n=el.firstChild;if(!n||n.nodeType!==Node.TEXT_NODE||n.length<2)throw Error("Missing profile name");
++     window.standingSelectionNode=n;getSelection().setBaseAndExtent(n,2,n,0);});
++   before=await selection();assert.ok(before.owned&&!before.collapsed&&before.anchor===2&&before.focus===0,JSON.stringify(before));
++ }
++ summary={work:{...(mode==="removed"?{}:{approved:mode==="changed"?2:1}),contributions:3,checked:1,used:1}};
++ handlers["member-standing"]=original;held.resolve(original("eng"));await tick;
++ await panel.getByText("3 contributions · 1 checked and 1 used by other operators",{exact:true}).waitFor();
++ const after=await selection(),attached=await prior.evaluate(el=>el.isConnected),textAttached=await oldNode.evaluate(n=>n.isConnected);
++ console.log("PROFILE_STANDING_PASSIVE_SELECTION",JSON.stringify({width,mode,before,after,attached,textAttached}));
++ if(mode==="sibling"){
++   assert.ok(attached&&textAttached&&after.owned&&!after.collapsed,JSON.stringify({before,after,attached,textAttached}));
++   assert.deepEqual([after.text,after.anchor,after.focus],[before.text,before.anchor,before.focus]);
++ }else if(mode==="newer"){
++   assert.ok(after.owned&&!after.collapsed);assert.deepEqual([after.text,after.anchor,after.focus],[before.text,before.anchor,before.focus]);
++ }else{
++   assert.ok(!attached&&!textAttached&&!after.owned);assert.notEqual(after.text,before.text);
++ }
++ assert.ok(await reader.isVisible());assert.equal(await p.locator("#draft").inputValue(),"Keep this fictional draft");
++ assert.equal(reads.filter(op=>op==="member-standing").length,n+1);assert.deepEqual(posts,[]);
++});
++
++for(const width of [320,1180])test("Pass57 Chat attachment removal · exact accessible source "+width,async t=>{
++ const {p,page,handlers,data,posts}=await privatePhotoFixture(t,width,420);
++ const first=page.items[0],second={...first.media[0],id:"fixture-photo-second"},third={...first.media[0],id:"fixture-photo-third"};first.media.push(second);
++ page.items.push({id:82,member_id:"owner",body:"Another fictional photo",created_at:now+1,media:[third]});
++ handlers.media=body=>{assert.equal(body.part,-1,"No original media read");return {data:data.preview};};
++ await p.clock.fastForward(5100);
++ const log=p.locator("#messages"),buttons=log.locator(".chat-file .delete-file");await buttons.nth(2).waitFor({state:"attached"});
++ const observe=()=>buttons.evaluateAll(es=>es.map(e=>({file:e.closest(".chat-file").dataset.file,aria:e.ariaLabel,title:e.title})));
++ const before=await observe(),ax=await log.ariaSnapshot();console.log("CHAT_MEDIA_REMOVE_AX",JSON.stringify({width,before,ax:ax.split("\n").filter(s=>s.includes("Remove attachment"))}));
++ assert.deepEqual(before.map(x=>x.file),["fixture-photo","fixture-photo-second","fixture-photo-third"]);
++ assert.equal(new Set(before.map(x=>x.aria)).size,3);
++ assert.deepEqual(before.map(x=>x.aria),["Remove attachment 1 from message #81","Remove attachment 2 from message #81","Remove attachment 1 from message #82"]);
++ for(const [i,item] of before.entries()){
++  const remove=log.getByRole("button",{name:item.aria,exact:true});assert.equal(await remove.count(),1);
++  await remove.focus();await remove.scrollIntoViewIfNeeded();
++  assert.ok(await remove.evaluate(async e=>{const {elementPlacement}=await import("/ui.js"),p=elementPlacement(e),r=p.rect;return e===document.activeElement&&p.full&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}));
++ }
++ assert.ok(posts.every(r=>r.op==="media"&&r.body.part===-1));
++});
++
++
++for(const width of [320,1180])test("Pass57 Chat attachment removal · thread source "+width,async t=>{
++ const {p,state,enter,posts}=await channelFixture(t,width);
++ const item=state.replies.at(-1);item.member_id="owner";
++ item.media=[{id:"a".repeat(32),mime:"audio/wav",size:12000},{id:"b".repeat(32),mime:"audio/wav",size:12000}];
++ await enter();await p.locator("#messages .thread-summary").first().click();
++ const article=p.locator('.discussion-list article[data-message="'+item.id+'"]'),buttons=article.locator(".delete-file");
++ await buttons.nth(1).waitFor({state:"attached"});
++ const expected=[1,2].map(index=>"Remove attachment "+index+" from message #"+item.id);
++ const actual=await buttons.evaluateAll(es=>es.map(e=>({file:e.closest(".chat-file").dataset.file,name:e.ariaLabel,title:e.title})));
++ const ax=await article.ariaSnapshot();
++ console.log("THREAD_REMOVE_AX",JSON.stringify({width,actual,ax:ax.split("\n").filter(s=>s.includes("Remove attachment"))}));
++ assert.deepEqual(actual.map(x=>x.file),item.media.map(x=>x.id));assert.deepEqual(actual.map(x=>x.name),expected);assert.deepEqual(actual.map(x=>x.title),expected);
++ await article.getByRole("button",{name:expected[1],exact:true}).focus();
++ assert.ok(await buttons.nth(1).evaluate(e=>e===document.activeElement));assert.deepEqual(posts,[]);
++});
++
++for(const [width,height,scale,dir] of [[320,180,2,"rtl"],[1180,241,3,"rtl"]])test("Direct Work · immediate native task search field "+[width,height,scale,dir].join(" "),async t=>{
++  const {p,user,open,handlers,posts}=await portal(t,{width,nativeClock:true,wheel:true});
++  Object.assign(user,{conversations:true,briefing:true});
++  const queries=[],card={key:"peer:31",title:"Fictional task",state:"working",updated:now,closed:false,creator:"eng",assignees:["eng"],stamp:"stable",audience:"studio"};
++  handlers.worklog=(member,b,c,q)=>{queries.push(q.get("search")||"");return {now,names:{eng:"Sam"},member:member||"",items:[card],before:"",search:q.get("search")||""};};
++  handlers.briefing=()=>({items:[],threads:[],retired:[]});
++  await open("/#activity");
++  const section=p.locator("#task-directory"),summary=section.locator(":scope > summary"),field=section.getByRole("searchbox",{name:"Search tasks by title or ID"});
++  await summary.waitFor();
++  if(!await section.evaluate(el=>el.open))await summary.press("Enter");
++  await field.waitFor();await section.locator(".task-card").first().waitFor();
++  await p.evaluate(({scale,dir})=>{document.documentElement.dir=dir;const box=document.querySelector("#workspace"),nodes=[box,...box.querySelectorAll("*")],sizes=nodes.map(e=>parseFloat(getComputedStyle(e).fontSize));nodes.forEach((e,i)=>e.style.setProperty("font-size",sizes[i]*scale+"px","important"));},{scale,dir});
++  await p.setViewportSize({width,height});
++  await section.evaluate(async d=>{const {elementPlacement}=await import("/ui.js");window.workFieldSample=null;d.addEventListener("input",e=>{
++    if(!e.isTrusted||!e.target.matches(".task-search input"))return;const a=e.target,r=a.getBoundingClientRect(),g=elementPlacement(a);
++    workFieldSample={focus:a===document.activeElement,full:g?.full,hit:a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),value:a.value,rect:r.toJSON(),clip:g?.clip,y:scrollY};
++  });});
++  const measure=()=>field.evaluate(async e=>{const {elementPlacement}=await import("/ui.js"),g=elementPlacement(e),r=e.getBoundingClientRect();return {focus:e===document.activeElement,full:g?.full,hit:e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),rect:r.toJSON(),clip:g?.clip,value:e.value,y:scrollY};});
++  const n=queries.length;
++  await summary.focus();await p.keyboard.press("Tab");await p.keyboard.type("F");
++  const current=await measure(),sample=await p.evaluate(()=>workFieldSample);await p.waitForTimeout(200);const settled=await measure();
++  console.log("DIRECT_WORK_FIELD",JSON.stringify({width,height,scale,dir,sample,current,settled,queries:queries.slice(n)}));
++  assert.ok(sample?.focus&&sample.full&&sample.hit&&sample.value==="F",JSON.stringify(sample));
++  assert.ok(current.focus&&current.full&&current.hit&&current.value==="F",JSON.stringify(current));
++  assert.ok(settled.focus&&settled.full&&settled.hit&&settled.value==="F",JSON.stringify(settled));
++  assert.deepEqual(queries.slice(n),[]);assert.deepEqual(posts,[]);
++});
++
++for(const [width,height,scale,dir] of [[320,180,2,"rtl"],[1180,241,3,"rtl"]])test("Direct Work · held Tab preserves deliberately parked task query "+[width,height,scale,dir].join(" "),async t=>{
++  const {p,user,open,handlers,posts}=await portal(t,{width,nativeClock:true,wheel:true});
++  Object.assign(user,{conversations:true,briefing:true});
++  const queries=[],cards=Array.from({length:18},(_,i)=>({key:"peer:"+(31+i),title:"Fictional task "+i,state:"working",updated:now,closed:false,creator:"eng",assignees:["eng"],stamp:"stable",audience:"studio"}));
++  handlers.worklog=(member,b,c,q)=>{queries.push(q.get("search")||"");return {now,names:{eng:"Sam"},member:member||"",items:cards,before:"",search:q.get("search")||""};};
++  handlers.briefing=()=>({items:[],threads:[],retired:[]});
++  await open("/#activity");
++  const section=p.locator("#task-directory"),summary=section.locator(":scope > summary"),field=section.getByRole("searchbox",{name:"Search tasks by title or ID"});
++  await summary.waitFor();
++  if(!await section.evaluate(el=>el.open))await summary.press("Enter");
++  await field.waitFor();await section.locator(".task-card").first().waitFor();
++  await p.evaluate(({scale,dir})=>{document.documentElement.dir=dir;const box=document.querySelector("#workspace"),nodes=[box,...box.querySelectorAll("*")],sizes=nodes.map(e=>parseFloat(getComputedStyle(e).fontSize));nodes.forEach((e,i)=>e.style.setProperty("font-size",sizes[i]*scale+"px","important"));},{scale,dir});
++  await p.setViewportSize({width,height});
++  const measure=()=>field.evaluate(async e=>{const {elementPlacement}=await import("/ui.js"),g=elementPlacement(e),r=e.getBoundingClientRect();return {focus:e===document.activeElement,full:g?.full,hit:e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),rect:r.toJSON(),value:e.value,y:scrollY};});
++  const n=queries.length;
++  await summary.focus();await p.keyboard.down("Tab");await p.waitForFunction(()=>document.activeElement.matches(".task-search input"));await p.waitForTimeout(120);
++  const before=await measure();assert.ok(before.focus&&before.full&&before.hit,JSON.stringify(before));
++  await p.evaluate(()=>{window.workWheel=[];window.workWheelEnd=[];window.addEventListener("wheel",e=>{if(e.isTrusted)workWheel.push(e.deltaY);},{capture:true,passive:true});document.addEventListener("scrollend",e=>{if(e.isTrusted)workWheelEnd.push(scrollY);});});
++  await p.mouse.move(10,height/2);await p.mouse.wheel(0,500);
++  await p.waitForFunction(y=>workWheel.includes(500)&&workWheelEnd.some(n=>n>y+100),before.y);
++  const parked=await measure();assert.ok(parked.focus&&!parked.full&&parked.y>before.y,JSON.stringify({before,parked}));
++  await p.keyboard.up("Tab");await p.waitForTimeout(180);const released=await measure();
++  assert.equal(released.y,parked.y);assert.ok(released.focus&&!released.full,JSON.stringify({parked,released}));
++  await section.evaluate(async d=>{const {elementPlacement}=await import("/ui.js");window.workParkedEdit=null;d.addEventListener("input",e=>{if(e.isTrusted&&e.target.matches(".task-search input")){const a=e.target,r=a.getBoundingClientRect();workParkedEdit={focus:a===document.activeElement,full:elementPlacement(a)?.full,hit:a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),value:a.value};}});});
++  await p.keyboard.type("F");const edited=await measure(),actual=await p.evaluate(()=>workParkedEdit);
++  console.log("DIRECT_WORK_PARKED",JSON.stringify({width,height,scale,dir,before,parked,released,edited,actual}));
++  assert.ok(edited.focus&&edited.full&&edited.hit&&edited.value==="F",JSON.stringify(edited));
++  assert.deepEqual(actual,{focus:true,full:true,hit:true,value:"F"});
++  assert.ok(queries.slice(n).every(q=>q===""),"Unsubmitted draft starts no search");assert.deepEqual(posts,[]);
++});
+diff --git a/tests/history_open_focus_static.cjs b/tests/history_open_focus_static.cjs
+new file mode 100644
+index 0000000..82340cd
+--- /dev/null
++++ b/tests/history_open_focus_static.cjs
+@@ -0,0 +1,51 @@
++// Detached History launcher focus: exercise the exact neutral opening code
++// against repository markup and styles, without a Studio session or requests.
++const {test,before,after}=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
++const {chromium,webkit}=require("playwright-core");
++const portal=path.join(__dirname,"../portal"),read=name=>fs.readFileSync(path.join(portal,name),"utf8");
++const app=process.env.STUDIO_HISTORY_PARENT?fs.readFileSync(process.env.STUDIO_HISTORY_PARENT,"utf8"):read("app.js"),ui=read("ui.js"),css=read("style.css"),html=read("index.html");
++const extract=(s,start,end)=>{const a=s.indexOf(start),b=s.indexOf(end,a);assert.ok(a>=0&&b>a);return s.slice(a,b).replace(/^export /,"");};
++const opening=extract(app,"function openHistory(","// An intervening focus move"),loading=extract(app,"function historyLoading(","function captureHistoryFocus("),placement=extract(ui,"export function elementPlacement(","// Unrounded distance");
++const dialog=html.match(/<dialog id="chat-history"[\s\S]*?<\/dialog>/)[0];
++const W=process.env.STUDIO_STATIC_WEBKIT==="1";let browser;
++before(async()=>{browser=await(W?webkit:chromium).launch(W?{}:{executablePath:process.env.CHROME_PATH});});
++after(async()=>browser?.close());
++for(const [width,height,scale] of [[568,118,1],[568,118,2],[568,118,3],[320,180,2],[320,180,3],[320,640,3],[1180,640,1]])for(const dir of ["ltr","rtl"])
++test(`History opening · ${width}×${height} ${scale}× ${dir}`,async t=>{
++  const p=await browser.newPage({viewport:{width,height},offline:true,serviceWorkers:"block"});let attempted=0;t.after(()=>p.close());
++  await p.route("**/*",route=>{attempted++;return route.abort();});
++  await p.setContent(`<!doctype html><html dir="${dir}"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><button id="launch">History</button><dialog id="detail"></dialog>${dialog}`);
++  await p.evaluate(({opening,loading,placement,scale})=>{
++    const d=document.querySelector("#chat-history"),items=[d,...d.querySelectorAll("*")].filter(e=>e instanceof HTMLElement),
++      sizes=items.map(e=>parseFloat(getComputedStyle(e).fontSize));
++    items.forEach((e,i)=>e.style.fontSize=sizes[i]*scale+"px");
++    // Only inert presentation dependencies. No actual service/request, records or action.
++    new Function(`
++      const $=id=>document.getElementById(id),node=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;e.textContent=text||"";return e;};
++      const text=(id,value)=>$(id).textContent=value,historyAllowed=()=>true,historyOpen=()=> $("chat-history").open,historyNotice=()=>{},hasRail=()=>false,conversation=()=>null;
++      const showProgress=(el,copy)=>{el.textContent=copy;return el;},refresh=()=>{};
++      let historyProjection,focusHistory,revealChats,briefing,chatKind="",version=0,view="activity";
++      ${placement}\n${loading}\n${opening}
++      window.historyRevealCalls=[];
++      const close=$("history-close"),scrollIntoView=close.scrollIntoView;
++      close.scrollIntoView=function(options){window.historyRevealCalls.push({full:elementPlacement(this).full,options});return scrollIntoView.call(this,options);};
++      $("launch").onclick=()=>{openHistory();const b=$("history-close"),at=elementPlacement(b),r=at.rect;window.historyOpenImmediate={focus:document.activeElement===b,full:at.full,hit:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),scroll:$("chat-history").scrollTop};};
++    `)();
++  },{opening,loading,placement,scale});
++  await p.locator("#launch").focus();await p.keyboard.press("Enter");
++  const measured=await p.evaluate(placement=>new Function(`${placement}
++    const b=document.querySelector("#history-close"),d=document.querySelector("#chat-history"),at=elementPlacement(b),r=at.rect;
++    const text=b.firstChild,range=new Range(),glyphs=[];
++    for(let i=0;i<text.length;i++){if(/\\s/.test(text.data[i]))continue;range.setStart(text,i);range.setEnd(text,i+1);
++      const g=range.getBoundingClientRect();
++      glyphs.push(g.top>=at.clip.top-.5&&g.bottom<=at.clip.bottom+.5&&g.left>=at.clip.left-.5&&g.right<=at.clip.right+.5&&b.contains(document.elementFromPoint(g.x+g.width/2,g.y+g.height/2)));
++    }
++    return {reveals:window.historyRevealCalls,immediate:window.historyOpenImmediate,focus:document.activeElement===b,keyboard:b.matches(":focus-visible"),full:at.full,hit:b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),scroll:d.scrollTop,rect:r.toJSON(),clip:at.clip,glyphs,overflow:d.scrollWidth-d.clientWidth};
++  `)(),placement);
++  assert.equal(attempted,0);
++  assert.ok(measured.immediate.focus&&measured.immediate.full&&measured.immediate.hit&&measured.focus&&measured.keyboard&&measured.full&&measured.hit&&measured.glyphs.length>0&&measured.glyphs.every(Boolean),JSON.stringify(measured));
++  assert.ok(measured.overflow<=1,JSON.stringify(measured));
++  assert.ok(measured.reveals.length<=1&&measured.reveals.every(call=>!call.full),JSON.stringify(measured));
++  if(measured.reveals.length)assert.deepEqual(measured.reveals[0].options,{block:"nearest",behavior:"instant"});
++  if(scale===1){assert.deepEqual(measured.reveals,[]);assert.deepEqual([measured.immediate.scroll,measured.scroll],[0,0],JSON.stringify(measured));}
++});
+diff --git a/tests/history_thread_title_static.cjs b/tests/history_thread_title_static.cjs
+new file mode 100644
+index 0000000..645b5e0
+--- /dev/null
++++ b/tests/history_thread_title_static.cjs
+@@ -0,0 +1,58 @@
++// Detached History label projection only, with fictional member names,
++// exact thread keys and visible comparison. No conversations or navigation.
++const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict"),{test}=require("node:test");
++const portal=path.resolve(__dirname,"../portal"),read=name=>fs.readFileSync(path.join(portal,name),"utf8");
++const source=read("app.js"),ui=import("data:text/javascript;base64,"+Buffer.from(read("ui.js")).toString("base64"));
++const threadTitle=source.slice(source.indexOf("function threadTitle("),source.indexOf("function loadingMessages("));
++const begin=source.indexOf("  const channels=new Map();",source.indexOf("if(!historyOpen())return;",source.indexOf("let workProjection,historyProjection;")));
++const end=source.indexOf("  // Only the current History projection",begin);
++assert.ok(threadTitle.includes("row.thread.split")&&begin>=0&&end>begin);
++assert.match(source,/if\(row\.thread\.startsWith\("pair:"\)\)copy.firstChild.prepend\("↔ "\);/);
++const project=Function("next","chatKind","maxChats","memberName","channelDisambiguators","channelTitle","identitySuffixes","line",
++ threadTitle+"\n"+source.slice(begin,end)+"\nreturn presented;");
++const key=n=>"member-"+n.toString(16).padStart(32,"0");
++const dm=n=>"dm:"+key(n),pair=(a,b)=>"pair:"+[key(a),key(b)].sort().join(":");
++const row=(thread,title)=>({thread,...(title===undefined?{}:{title}),preview:"Fictional update",created_at:1000});
++const display=item=>(item.row.thread.startsWith("pair:")?"↔ ":"")+item.title;
++const names=new Map([
++ [key(1),"A B"],[key(2),"A\u2800B"],[key(3),"Ada & Bert"],[key(4),"Cleo"],[key(5),"Ada"],[key(6),"Bert & Cleo"],
++ [key(7),"Independent"],[key(8),"Other"],[key(9),"# Shared"],[key(10),"A"],[key(11),"A\u115f"],
++ [key(12),"A · Conversation "+dm(10)]
++]);
++async function present(threads,kind="",max=128){
++ const {channelDisambiguators,channelTitle,identitySuffixes,line}=await ui;
++ return project({threads},kind,max,id=>names.get(id)||"Former member",channelDisambiguators,channelTitle,identitySuffixes,line);
++}
++test("Legal visible direct and pair title collisions keep exact separate rows",async()=>{
++ const {visibleName}=await ui;
++ const rows=[row(dm(1)),row(dm(2)),row(pair(3,4)),row(pair(5,6))],out=await present(rows);
++ assert.deepEqual(out.map(x=>x.row),rows);
++ assert.equal(new Set(out.map(x=>visibleName(display(x)).toLowerCase())).size,rows.length);
++ out.forEach(x=>{assert.ok(x.title.includes("Conversation "+x.row.thread));assert.equal(x.identity,undefined);});
++ assert.deepEqual((await present(rows,"dm")).map(x=>x.title),out.slice(0,2).map(x=>x.title));
++ assert.deepEqual((await present(rows,"pair")).map(x=>x.title),out.slice(2).map(x=>x.title));
++ assert.deepEqual((await present(rows,"",1)).map(x=>x.title),[out[0].title]);
++ const reversed=await present(rows.slice().reverse());
++ assert.deepEqual(reversed.map(x=>x.title),out.slice().reverse().map(x=>x.title));
++});
++test("Ordinary and group captions retain existing wording and exact group identities",async()=>{
++ const {channelDisambiguators,channelTitle,visibleName}=await ui;
++ const rows=[row(dm(7)),row(pair(7,8)),row("group:1","Shared"),row(dm(9)),row("group:2","Other room"),row("group:3","Other room")];
++ const out=await present(rows),groups=rows.filter(r=>r.thread.startsWith("group:")).map(r=>({id:r.thread.slice(6),title:r.title}));
++ const labels=channelDisambiguators(groups);
++ assert.equal(out[0].title,"Independent");assert.equal(out[1].title,"Independent & Other");
++ for(const x of out.filter(x=>x.row.thread.startsWith("group:"))){
++  const id=x.row.thread.slice(6);
++  assert.equal(x.title,channelTitle(x.row.title,id,"# ",labels.get(id)));
++  assert.equal(x.identity,labels.get(id));
++ }
++ assert.ok(out[3].title.includes("Conversation "+dm(9)),"Private title cannot imitate the already visible group caption");
++ assert.equal(new Set(out.map(x=>visibleName(display(x)).toLowerCase())).size,out.length);
++});
++test("Retired fallback and generated exact-marker spoof remain distinguishable",async()=>{
++ const {visibleName}=await ui;
++ const rows=[row(dm(10)),row(dm(11)),row(dm(12)),row(dm(13)),row(dm(14))],out=await present(rows);
++ assert.equal(new Set(out.map(x=>visibleName(display(x)).toLowerCase())).size,rows.length);
++ assert.ok(out[2].title.includes("Conversation "+dm(12)));
++ assert.equal((await present([row(dm(13))]))[0].title,"Former member");
++});
+diff --git a/tests/knowledge_search_bound_static.cjs b/tests/knowledge_search_bound_static.cjs
+new file mode 100644
+index 0000000..3c240d1
+--- /dev/null
++++ b/tests/knowledge_search_bound_static.cjs
+@@ -0,0 +1,51 @@
++// Detached native search field with the exact input validator and edit handler.
++// A local recorder stands in for the read; no application or network is mounted.
++const {test,before,after}=require("node:test");
++const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
++const {chromium,webkit}=require("playwright-core");
++const read=name=>fs.readFileSync(path.join(__dirname,"../portal",name),"utf8");
++const source=read("knowledge.js"),ui=read("ui.js"),html=read("index.html");
++const input=html.match(/<input[^>]+id="knowledge-search"[^>]*>/)?.[0];
++assert.ok(input&&!input.includes("maxlength"));
++function block(text,start,end){
++  const a=text.indexOf(start),b=text.indexOf(end,a);assert.ok(a>=0&&b>a);
++  return text.slice(a,b);
++}
++const trim=block(ui,"export function trimUnicodeWhitespace", "\n// Enter acts immediately").replace("export ","");
++const validation=block(source,"const searchText=()=>", "\n  const first=");
++const edit=block(source,"function editSearch(event)", "\n  const firstResult=");
++const useW=process.env.STUDIO_STATIC_WEBKIT==="1";let browser;
++before(async()=>browser=await (useW?webkit:chromium).launch(useW?{}:{executablePath:process.env.CHROME_PATH}));
++after(()=>browser?.close());
++for(const width of [320,1180])test("Knowledge accepts complete copied citations and owner search bounds at "+width,async t=>{
++  const p=await browser.newPage({viewport:{width,height:340},offline:true,serviceWorkers:"block"});t.after(()=>p.close());
++  const requests=[];await p.route("**/*",r=>{requests.push(r.request().url());return r.abort()});
++  await p.clock.install();
++  await p.setContent('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'+input+'<output id="status"></output>');
++  await p.addScriptTag({content:`${trim}\nconst search=document.getElementById("knowledge-search"),status=document.getElementById("status");
++    let timer,composing=false;window.reads=[];window.inputs=[];
++    function reset(){clearTimeout(timer);timer=null;}function load(){reads.push(searchText());}
++    ${validation}\n${edit}\nsearch.addEventListener("input",e=>inputs.push(e.isTrusted));`});
++  const field=p.getByRole("searchbox",{name:"Search knowledge",exact:true});
++  const longTitle=String.fromCodePoint(0x20000).repeat(125),citation="knowledge:7 · "+longTitle;
++  assert.equal([...citation].length,139);
++  const accepted=["knowledge:7 · "+"漢".repeat(125),citation,String.fromCodePoint(0x20000).repeat(240),"\u3000"+"a".repeat(240)+"\u3000"];
++  async function type(value){await field.focus();await p.keyboard.press("Control+A");await p.keyboard.insertText(value);await p.clock.runFor(160);assert.equal(await field.inputValue(),value);}
++  for(const value of accepted){
++    const expected=value.trim(),count=await p.evaluate(()=>reads.length);
++    await type(value);
++    assert.equal(await field.getAttribute("aria-invalid"),null);
++    assert.deepEqual(await p.evaluate(()=>reads.slice(-1)),[expected]);
++    assert.equal(await p.evaluate(()=>reads.length),count+1);
++  }
++  const count=await p.evaluate(()=>reads.length);
++  await type("a".repeat(241));
++  assert.equal(await field.getAttribute("aria-invalid"),"true");
++  assert.equal(await p.locator("#status").textContent(),"Use up to 240 characters for knowledge search.");
++  assert.equal(await p.evaluate(()=>reads.length),count);
++  await type(citation);
++  assert.equal(await field.getAttribute("aria-invalid"),null);
++  assert.deepEqual(await p.evaluate(()=>reads.slice(-1)),[citation]);
++  assert.ok(await p.evaluate(()=>inputs.length>=6&&inputs.every(Boolean)));
++  assert.deepEqual(requests,[]);
++});
+diff --git a/tests/knowledge_search_codepoints.cjs b/tests/knowledge_search_codepoints.cjs
+index 8954eb5..dff9f4d 100644
+--- a/tests/knowledge_search_codepoints.cjs
++++ b/tests/knowledge_search_codepoints.cjs
+@@ -29,20 +29,20 @@ for(const width of [320,1180])test('Knowledge native Unicode exact title search
+ });
+ for(const width of [320,1180])test('Knowledge native codepoint cap, controls and composition '+width,async t=>{
+  const p=await setup(t,width),field=p.locator('#knowledge-search'),status=p.locator('#knowledge-status');
+- const read=()=>p.evaluate(()=>calls.slice()),identity=await field.elementHandle(),exact=String.fromCodePoint(0x20000).repeat(127)+'X',over=exact+'Y';
++ const read=()=>p.evaluate(()=>calls.slice()),identity=await field.elementHandle(),exact=String.fromCodePoint(0x20000).repeat(239)+'X',over=exact+'Y';
+  const settle=()=>p.waitForTimeout(350);
+  await field.focus();await p.keyboard.insertText('\u00a0'+exact+'\u0085');
+  assert.equal(await field.inputValue(),'\u00a0'+exact+'\u0085');await p.waitForFunction(q=>calls.some(r=>r.search===q),exact);assert.equal(await field.getAttribute('aria-invalid'),null);
+  await p.locator('#knowledge-list .kb-card').first().waitFor();let prior=await read();
+  await field.selectText();await p.keyboard.insertText(over);assert.equal(await field.inputValue(),over);
+- await status.getByText('Use up to 128 characters for knowledge search.',{exact:true}).waitFor();assert.equal(await field.getAttribute('aria-invalid'),'true');
++ await status.getByText('Use up to 240 characters for knowledge search.',{exact:true}).waitFor();assert.equal(await field.getAttribute('aria-invalid'),'true');
+  await field.press('Enter');await field.press('ArrowDown');assert.ok(await field.evaluate(e=>e===document.activeElement));
+  await p.getByRole('button',{name:'Refresh',exact:true}).click();await settle();assert.deepEqual(await read(),prior);assert.equal(await field.inputValue(),over);
+  for(const control of ['\u000b','\u000c']){
+    await field.focus();await field.selectText();await p.keyboard.insertText(control+'topic'+control);
+    await status.getByText('Use plain text for knowledge search.',{exact:true}).waitFor();await field.press('Enter');await settle();assert.deepEqual(await read(),prior);
+  }
+- const meaningful='\ufeff'+String.fromCodePoint(0x20000).repeat(127);
++ const meaningful='\ufeff'+String.fromCodePoint(0x20000).repeat(239);
+  await field.selectText();await p.keyboard.insertText(meaningful);await p.waitForFunction(q=>calls.some(r=>r.search===q),meaningful);assert.equal(await field.getAttribute('aria-invalid'),null);
+  await p.locator('#knowledge-list .kb-card').first().waitFor();prior=await read();
+  await field.focus();await field.selectText();const cdp=await p.context().newCDPSession(p);
+diff --git a/tests/member_query_prepared.cjs b/tests/member_query_prepared.cjs
+index 6678919..01b96bd 100644
+--- a/tests/member_query_prepared.cjs
++++ b/tests/member_query_prepared.cjs
+@@ -62,7 +62,7 @@ test("Prepared terms are independent and direct call order remains exact",async(
+ test("Actual high-volume list callbacks prepare once per current term",()=>{
+   assert.match(read("app.js"),/const matches=memberMatcher\(term\),people=team.filter\(p=>\(.*?\)&&matches\(p\)\);/);
+   assert.match(read("groups.js"),/\.filter\(memberMatcher\(term\)\)/);
+-  assert.match(read("chat-nav.js"),/const term=query.value.trim\(\),matches=memberMatcher\(term\);/);
++  assert.match(read("chat-nav.js"),/const term=searchText\(\),problem=searchProblem\(term\),matches=memberMatcher\(term,\{unicodeWhitespace:true\}\);/);
+   assert.match(read("participants.js"),/members=overview.members.filter\(memberMatcher\(term\)\)/);
+   assert.match(source,/\(match\?\?=memberMatcher\(term\)\)\(person\)/);
+ });
+@@ -82,3 +82,21 @@ test("Discovery matches Unicode casefold aliases without changing raw name or ti
+   assert.equal(memberSearchText("Straße"),"straße");
+   assert.notEqual(memberSearchText("ᲀ"),memberSearchText("в"));
+ });
++
++
++test("Chats Unicode whitespace matching preserves significant markers without changing other callers",async()=>{
++  const {memberMatcher}=await ui,marker="\ufeff",nel="\u0085",people=[
++    {id:"alex",name:"Alex Reed",role:"Reader",sector:"studio"},
++    {id:"marked",name:marker+"Marked reader",role:"Reader",sector:"studio"}
++  ];
++  const matched=(term,options)=>people.filter(memberMatcher(term,options)).map(p=>p.id);
++  const chats={unicodeWhitespace:true};
++  assert.deepEqual(matched(marker,chats),["marked"]);
++  assert.deepEqual(matched(marker+"Marked",chats),["marked"]);
++  assert.deepEqual(matched("Alex"+nel+"Reed",chats),["alex"]);
++  assert.deepEqual(matched(nel,chats),["alex","marked"]);
++  assert.deepEqual(matched(nel+"alex"+nel,chats),["alex"]);
++  assert.deepEqual(matched(marker),["alex","marked"]);
++  assert.deepEqual(matched("Alex"+nel+"Reed"),[]);
++  assert.deepEqual(matched(nel),[]);
++});
+diff --git a/tests/settings_view_team_touch_static.cjs b/tests/settings_view_team_touch_static.cjs
+new file mode 100644
+index 0000000..cb135f9
+--- /dev/null
++++ b/tests/settings_view_team_touch_static.cjs
+@@ -0,0 +1,39 @@
++// Exact Settings View team anchor and its adjacent authored row. No navigation,
++// invitation actions, account data, requests or application scripts.
++const {before,after,test}=require("node:test"),assert=require("node:assert/strict");
++const fs=require("node:fs"),path=require("node:path"),{chromium}=require("playwright-core");
++const portal=path.resolve(__dirname,"../portal"),css=fs.readFileSync(path.join(portal,"style.css"),"utf8"),html=fs.readFileSync(path.join(portal,"index.html"),"utf8");
++const row=html.match(/<div class="buttons">\s*<button type="button" id="invite-agent"[\s\S]*?<\/div>/)?.[0].replace('id="invite-agent" hidden','id="invite-agent"').replace('href="#team" hidden','href="#team"');
++const heading=html.match(/<div class="row"><h3 id="assembly-heading"[^>]*>[\s\S]*?<\/div>/)?.[0];
++const host=html.match(/<details id="hosting"[^>]*>\s*(<summary[^>]*>[\s\S]*?<\/summary>)/)?.[1];
++assert.ok(row&&heading&&host&&row.includes(">View team</a>"));
++const oldCss=css.replace(/,#assembly-team(?=\{min-height:44px\})/,"").replace(/,#assembly-team(?=\{display:inline-flex;align-items:center\})/,"");
++let browser;before(async()=>browser=await chromium.launch({executablePath:process.env.CHROME_PATH}));after(()=>browser?.close());
++const nextAction=(p,reverse=false)=>p.keyboard.press((process.platform==="darwin"&&p.context().browser().browserType().name()==="webkit"?"Alt+":"")+(reverse?"Shift+":"")+"Tab");
++for(const width of [320,568,1180])for(const scale of [1,2])for(const dir of ["ltr","rtl"])for(const coarse of [false,true])test("Settings View team native touch "+[width,scale,dir,coarse?"coarse":"fine"].join(" "),async t=>{
++ const p=await browser.newPage({viewport:{width,height:720},offline:true,serviceWorkers:"block",hasTouch:coarse,isMobile:coarse});t.after(()=>p.close());
++ const requests=[];await p.route("**/*",r=>{requests.push(r.request().url());return r.abort();});
++ await p.setContent('<!doctype html><html dir="'+dir+'"><meta name="viewport" content="width=device-width,initial-scale=1"><style id="theme">'+oldCss+'</style><main class="shell"><section id="settings"><section class="panel" id="collaboration"><details id="hosting" open>'+host+'<div class="settings-stack"><section id="assembly"><form id="shared-work"><h3>Goal &amp; direction</h3><p>Fictional local goal.</p></form><section id="team-invitations">'+heading+'<p id="assembly-detail">The coordinator reviews new applications.</p>'+row+'</section></section></div></details></section></section></main></html>');
++ await p.evaluate(scale=>{const els=[...document.querySelectorAll("#settings,#settings *")],sizes=els.map(e=>parseFloat(getComputedStyle(e).fontSize));if(scale!==1)els.forEach((e,i)=>e.style.setProperty("font-size",sizes[i]*scale+"px","important"));},scale);
++ assert.equal(await p.evaluate(()=>matchMedia("(any-pointer:coarse)").matches),coarse);
++ const link=p.getByRole("link",{name:"View team",exact:true}),invite=p.locator("#invite-agent");
++ const measure=async()=>{await link.scrollIntoViewIfNeeded();return link.evaluate(el=>{
++   const r=el.getBoundingClientRect(),neighbor=document.getElementById("invite-agent"),b=neighbor.getBoundingClientRect(),x=r.left+r.width/2;
++   const hit=(x,y)=>el.contains(document.elementFromPoint(x,y)),glyphs=[],n=el.firstChild,range=new Range();
++   for(const m of n.data.matchAll(/\S/gu)){range.setStart(n,m.index);range.setEnd(n,m.index+m[0].length);const v=range.getBoundingClientRect();
++     glyphs.push({full:v.width>0&&v.height>0&&v.left>=r.left-.5&&v.right<=r.right+.5&&v.top>=r.top-.5&&v.bottom<=r.bottom+.5,hit:hit(v.left+v.width/2,v.top+v.height/2)});}
++   let run=0,longest=0;for(let y=Math.floor(r.top)-1;y<=Math.ceil(r.bottom);y++){if(hit(x,y))longest=Math.max(longest,++run);else run=0;}
++   return {rect:[r.left,r.top,r.width,r.height],neighbor:[b.left,b.top,b.width,b.height],hit:hit(r.left+1,r.top+r.height/2)&&hit(r.right-1,r.top+r.height/2),continuous:longest,
++    overlap:r.left<b.right&&r.right>b.left&&r.top<b.bottom&&r.bottom>b.top,doc:document.documentElement.scrollWidth-innerWidth,glyphs,href:el.getAttribute("href")};
++ });};
++ const focus=async()=>{await invite.focus();await nextAction(p);assert.ok(await link.evaluate(e=>e===document.activeElement&&e.matches(":focus-visible")&&getComputedStyle(e).outlineStyle!=="none"));await nextAction(p,true);assert.ok(await invite.evaluate(e=>e===document.activeElement));};
++ const old=await measure();await focus();
++ await p.evaluate(css=>document.getElementById("theme").textContent=css,css);
++ const next=await measure();await focus();
++ console.log("VIEW_TEAM_TARGET",JSON.stringify({width,scale,dir,coarse,old,next}));
++ assert.equal(next.href,"#team");assert.ok(next.glyphs.length===8&&next.glyphs.every(g=>g.full&&g.hit)&&next.hit&&!next.overlap&&next.doc<=1,JSON.stringify(next));
++ if(coarse)assert.ok(next.rect[3]>=44&&next.continuous>=44,JSON.stringify(next));
++ else assert.deepEqual(next,old);
++ if(coarse&&scale===1)assert.ok(old.rect[3]<44,"actual old short hit target");
++ assert.deepEqual(requests,[]);
++});

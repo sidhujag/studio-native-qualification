@@ -1,0 +1,191 @@
+name: Studio exact nine-PR UX native integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-nine-ux-browser.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: a3b96d3ca79c5801e8a69fbd269631a6b0be156d
+  STUDIO_QUAL_TREE: f727c6dfa20412d99075862299ca2120b44f1a23
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    env:
+      ENGINE: ${{ matrix.engine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-nine-ux-browser.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. No product or fixture overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          cp "$ci/studio-nine-ux-current-a3b96.patch" "$work/nine.patch"
+          echo 'b03db7733c90c92bbe36e9db15a40605c9be35a6638d258efd5293d19a02ff75  '"$work/nine.patch" | sha256sum -c -
+          git -C source apply --check --index "$work/nine.patch"
+          git -C source apply --index "$work/nine.patch"
+          git -C source diff --quiet
+          test "$(git -C source write-tree)" = cff24203f4a5e80ebff7c6724c00b76d897e1b25
+          test "$(git -C "$work/source" hash-object 'portal/app.js')" = '83d732b7567156d6942bb628dcecc881a4d1e832'
+          test "$(git -C "$work/source" hash-object 'portal/chat-nav.js')" = 'ef72757cffd79974ff5f43e57d9cb5186747eff5'
+          test "$(git -C "$work/source" hash-object 'portal/groups.js')" = 'e1413e31aed09815ebc8611db8a97ef2ce5a9428'
+          test "$(git -C "$work/source" hash-object 'portal/index.html')" = 'e66f280e1bee0e2a9c3db012462d9679c19c2f1f'
+          test "$(git -C "$work/source" hash-object 'portal/knowledge.js')" = '082b800ab18aa032f417b1417684a643d137a5d5'
+          test "$(git -C "$work/source" hash-object 'portal/media.js')" = '3ad4516447310b15efb0337a3ab5798572f00373'
+          test "$(git -C "$work/source" hash-object 'portal/style.css')" = '479f9dfb653c657731b58f9cc58ee34cd3f131f6'
+          test "$(git -C "$work/source" hash-object 'portal/ui.js')" = '1d7b1dd85ca41155c8388fe4aa4fd7eb76e1ec72'
+          test "$(git -C "$work/source" hash-object 'portal/worklog.js')" = '7a82c48e855ef9d3b10ae93f88973e5913294a5d'
+          test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = '7f000f6949385cd9e2ffef920488e3ebcd7422a2'
+          test "$(git -C "$work/source" hash-object 'tests/history_open_focus_static.cjs')" = '82340cd30be280cc83b24d64c42801b3cc8edd71'
+          test "$(git -C "$work/source" hash-object 'tests/history_thread_title_static.cjs')" = '645b5e038d51cde001af7c45b2afe2f210804651'
+          test "$(git -C "$work/source" hash-object 'tests/knowledge_search_bound_static.cjs')" = '3c240d17b26c38db8f39f24d12a067026c4092b4'
+          test "$(git -C "$work/source" hash-object 'tests/knowledge_search_codepoints.cjs')" = 'dff9f4d282299d4c5bd2079c22e57b10a33265b5'
+          test "$(git -C "$work/source" hash-object 'tests/member_query_prepared.cjs')" = '01b96bd4b0c792c6d4eac09f3bdf0f3b82535981'
+          test "$(git -C "$work/source" hash-object 'tests/settings_view_team_touch_static.cjs')" = 'cb135f9c2aa3c995e9a74ed6889fba691f2e321d'
+          test "$(git -C "$work/source" hash-object 'portal/chat.js')" = '62c518f8bacef7bc6fc4fc010124bd6360cefb7a'
+          test "$(git -C "$work/source" hash-object 'portal/knowledge.css')" = 'c23ddba3d27a376a3621b03075307749b56447ea'
+          test "$(git -C "$work/source" hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
+          test "$(git -C "$work/source" hash-object 'vercel.json')" = '973aae0c07c81889adc4e1235eed28a25384c69c'
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test "$(git write-tree)" = cff24203f4a5e80ebff7c6724c00b76d897e1b25
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+            export STUDIO_STATIC_WEBKIT=1
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          run_group history_projection 3 '.*' tests/history_thread_title_static.cjs
+          run_group history_navigation 1 '^All chats discovers older pages, pairs, empty groups and restored replies$' tests/cloud_portal.cjs
+          run_group group_labels 4 '^Channel labels · (history separates matching previews|Retry restores the exact history marker)' tests/cloud_portal.cjs
+          run_group history_filters 8 '^Work history · (empty .* filter names its current scope|complete remote Direct filter)' tests/cloud_portal.cjs
+          run_group history_more 4 '^History modal · keyboard local Show more reveals first new conversation' tests/cloud_portal.cjs
+          if [ "$ENGINE" = chromium ]; then
+            run_group history_selection 8 '^History native selected preview ·' tests/cloud_portal.cjs
+            run_group chat_search 10 '^Chats rail · (exact Unicode native search|Unicode search limit recovery|significant Unicode search markers|Unicode whitespace exact limit|Unicode whitespace native IME limit)' tests/cloud_portal.cjs
+          else
+            # Baseline and candidate both failed all eight preview selection
+            # preconditions, before exercising the product behavior. Keep that
+            # limitation separate; do not count these or Chromium CDP as passes.
+            echo 'KNOWN_UNQUALIFIED_WEBKIT history_selection 8; inherited selection precondition baseline and candidate 0/8'
+            echo 'UNSUPPORTED_WEBKIT Chromium CDP composition 2'
+            run_group chat_search 8 '^Chats rail · (exact Unicode native search|Unicode search limit recovery|significant Unicode search markers|Unicode whitespace exact limit)' tests/cloud_portal.cjs
+          fi
+          run_group chat_search_adjacent 6 '^Chats rail · (a new search starts a fresh loading timer|Down during search moves focus once unless the reader moves on|failed paging retries the requested page and clears stale intent)' tests/cloud_portal.cjs
+          run_group history_open 14 '^History opening ·' tests/history_open_focus_static.cjs
+          run_group new_channel_fields 12 '^(New channel · (immediate native title and member field|held Tab preserves deliberately parked field)|Channel People · (immediate first native field character|held Tab release preserves deliberate field parking))' tests/cloud_portal.cjs
+          run_group member_query 6 '.*' tests/member_query_prepared.cjs
+          run_group knowledge_bound 2 '^Knowledge accepts complete copied citations and owner search bounds' tests/knowledge_search_bound_static.cjs
+          run_group profile_selection 8 '^Profile standing · exact selected passive count' tests/cloud_portal.cjs
+          run_group profile_adjacent 8 '^Member standing · passive report retirement' tests/cloud_portal.cjs
+          run_group attachment_labels 4 '^Pass57 Chat attachment removal · (exact accessible source|thread source)' tests/cloud_portal.cjs
+          run_group direct_work_search 4 '^Direct Work · (immediate native task search field|held Tab preserves deliberately parked task query)' tests/cloud_portal.cjs
+          run_group direct_work_adjacent 4 '^Work task search · (pending input and passive reader preserve exact draft|wheel reader preserves focused draft)' tests/cloud_portal.cjs
+          # The next two standalone fixtures launch their browser directly.
+          # On WebKit, use the separately verified direct-launch adapter on
+          # the same isolated runner; the mounted cloud groups above retain
+          # the established wheel-capable adapter.
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/direct-engine.cjs"
+            echo 'UNSUPPORTED_WEBKIT Knowledge Chromium CDP composition 2'
+            run_group knowledge_mounted 2 '^Knowledge native Unicode exact title search' tests/knowledge_search_codepoints.cjs
+          else
+            run_group knowledge_mounted 4 '^Knowledge native (Unicode exact title search|codepoint cap, controls and composition)' tests/knowledge_search_codepoints.cjs
+          fi
+          run_group settings_team_touch 24 '^Settings View team native touch' tests/settings_view_team_touch_static.cjs
+          if [ "$ENGINE" = chromium ]; then
+            echo 'UX_TARGET chromium 134 (125 native, 9 pure)'
+          else
+            echo 'UX_TARGET webkit 122 (113 native, 9 pure; separate 8 inherited unqualified + 4 unsupported CDP)'
+          fi
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test "$(git write-tree)" = cff24203f4a5e80ebff7c6724c00b76d897e1b25
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
