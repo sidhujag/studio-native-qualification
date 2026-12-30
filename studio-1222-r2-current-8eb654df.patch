@@ -1,0 +1,241 @@
+diff --git a/portal/community.js b/portal/community.js
+--- a/portal/community.js
++++ b/portal/community.js
+@@ -1,4 +1,4 @@
+-import { $, node, button, ownedReader, watchReaderScroll, localTimestamp as date, statusText, identitySuffixes, line, trimUnicodeWhitespace } from "./ui.js";
++import { $, node, button, ownedReader, watchReaderScroll, elementPlacement, localTimestamp as date, statusText, identitySuffixes, line, trimUnicodeWhitespace } from "./ui.js";
+ 
+ // Each existing measure has its own sample unit. Withdrawals are people
+ // even on question-level measures, not omitted or withdrawn questions.
+@@ -119,28 +119,53 @@
+     const matches=boxes.filter(box=>box.dataset.project===id);
+     return id&&matches.length===1?matches[0]:null;
+   }
++  const draftField=field=>field?.matches("input,select,textarea")&&panel.contains(field)&&field.closest("[data-key]");
+   const projectMotion=watchReaderScroll({events:document,scrollEvents:window,focused:()=>{
+     if(!account||root.hidden||!root.open||panel.inert)return null;
+     const summary=document.activeElement,box=summary?.parentElement;
++    if(draftField(summary))return summary;
+     if(projectActions.has(summary)&&panel.contains(summary))return summary;
+     return box?.parentElement===panel&&box.dataset.project&&projectSummary(box)===summary?summary:null;
+   },position:()=>scrollY,limit:()=>Math.max(0,document.scrollingElement.scrollHeight-innerHeight)});
++  panel.addEventListener("input",event=>{
++    // A fresh edit resumes the exact form visit, even after reading elsewhere.
++    if(event.isTrusted&&event.target===document.activeElement&&draftField(event.target)){
++      projectMotion.reset();carriedMotion.delete(event.target);
++    }
++  });
++  function projectMarker(boxes,exclude){
++    for(const candidate of boxes){
++      if(candidate===exclude||uniqueProject(boxes,candidate.dataset.project)!==candidate)continue;
++      const summary=projectSummary(candidate),bounds=summary.getBoundingClientRect();
++      if(bounds.top<0||bounds.bottom>innerHeight||bounds.width<=0||bounds.height<=0)continue;
++      if(!summary.contains(document.elementFromPoint(bounds.left+bounds.width/2,bounds.top+bounds.height/2)))continue;
++      return {id:candidate.dataset.project,text:summary.textContent,top:bounds.top};
++    }
++  }
++  function restoreProjectMarker(marker,boxes){
++    const box=marker&&uniqueProject(boxes,marker.id),summary=box&&projectSummary(box);
++    if(!summary||summary.textContent!==marker.text)return false;
++    const delta=summary.getBoundingClientRect().top-marker.top;
++    if(Math.abs(delta)>1)scrollBy({top:delta,behavior:"instant"});
++    return true;
++  }
++  function parkedFieldReading(motionOwner){
++    const field=document.activeElement;
++    if(!document.hasFocus()||!draftField(field)||
++       motionOwner!==field&&!carriedMotion.has(field))return null;
++    return {field,marker:projectMarker(projectBoxes(),field.closest("[data-project]")),scroll:scrollY};
++  }
++  function restoreParkedField(reading,target){
++    if(!reading||document.activeElement!==target)return;
++    if(!restoreProjectMarker(reading.marker,projectBoxes())&&scrollY!==reading.scroll)
++      scrollTo({top:reading.scroll,behavior:"instant"});
++  }
+   function projectReading(boxes,focused,motionOwner){
+     const box=boxes.find(box=>projectSummary(box)===focused);
+     if(!box)return null;
+     const r=focused.getBoundingClientRect(),moved=motionOwner===focused||carriedMotion.has(focused);
+     const reveal=!moved&&r.top>=0&&r.bottom<=innerHeight;
+-    let marker;
+-    if(moved||r.bottom<=0||r.top>=innerHeight){
+-      for(const candidate of boxes){
+-        if(candidate===box||uniqueProject(boxes,candidate.dataset.project)!==candidate)continue;
+-        const summary=projectSummary(candidate),bounds=summary.getBoundingClientRect();
+-        if(bounds.top<0||bounds.bottom>innerHeight||bounds.width<=0||bounds.height<=0)continue;
+-        if(!summary.contains(document.elementFromPoint(bounds.left+bounds.width/2,bounds.top+bounds.height/2)))continue;
+-        marker={id:candidate.dataset.project,text:summary.textContent,top:bounds.top};
+-        break;
+-      }
+-    }
++    const marker=moved||r.bottom<=0||r.top>=innerHeight?projectMarker(boxes,box):null;
+     return {id:box.dataset.project,unique:uniqueProject(boxes,box.dataset.project)===box,moved,reveal,scroll:scrollY,marker};
+   }
+   function restoreProjectReading(reading){
+@@ -161,12 +186,8 @@
+       if(r.top<0||r.bottom>innerHeight)restoreFocus(target,target,true);
+     }
+     if(document.activeElement!==target||reading.reveal)return;
+-    const marker=reading.marker&&uniqueProject(boxes,reading.marker.id);
+-    const summary=marker&&projectSummary(marker);
+-    if(summary&&summary.textContent===reading.marker.text){
+-      const delta=summary.getBoundingClientRect().top-reading.marker.top;
+-      if(Math.abs(delta)>1)scrollBy({top:delta,behavior:"instant"});
+-    }else if(scrollY!==reading.scroll)scrollTo({top:reading.scroll,behavior:"instant"});
++    if(!restoreProjectMarker(reading.marker,boxes)&&scrollY!==reading.scroll)
++      scrollTo({top:reading.scroll,behavior:"instant"});
+   }
+   function updateReaderRows(children){
+     // A current selection belongs to its actual retained DOM, not to saved
+@@ -248,16 +269,19 @@
+       if(!payload&&redraw&&!data.can_invite&&!data.projects.length&&
+          root.contains(document.activeElement))hiddenOwned=document.activeElement;
+       const motionOwner=!payload&&passive?projectMotion.snapshot():null;
++      // Removing the old warning is already a layout change. Sample the
++      // exact parked field and its visible landmark before that mutation.
++      const fieldReading=!payload&&passive&&(redraw||readInfo.isConnected)?parkedFieldReading(motionOwner):null;
+       readInfo.replaceChildren();readInfo.remove();
+       if(redraw){
+-        last=tag;draw(data,payload,!payload&&passive,motionOwner);
+-      }
++        last=tag;draw(data,payload,!payload&&passive,motionOwner,fieldReading);
++      }else if(fieldReading)restoreParkedField(fieldReading,fieldReading.field);
+       if(restoreRead)restoreFocus(refreshControl());
+       else if(restoreRefresh)restoreFocus(refreshControl(),document.body,bounds.top>=0&&bounds.bottom<=innerHeight);
+     }catch(e){
+       if(call!==seq||!account)return;
+       reader?.beforeApply();
+-      if(!payload&&passive)projectMotion.snapshot();
++      const fieldReading=!payload&&passive?parkedFieldReading(projectMotion.snapshot()):null;
+       const feedback=payload?info:readInfo;
+       const restoreRead=!payload&&readInfo.contains(document.activeElement);
+       if(e.status===428){
+@@ -274,6 +298,7 @@
+           "Could not confirm the update. Try again or refresh.";
+       }
+       if(!feedback.isConnected)panel.prepend(feedback);
++      if(fieldReading)restoreParkedField(fieldReading,fieldReading.field);
+       if(restoreRead)restoreFocus(readInfo.querySelector("a")||refreshControl());
+     }finally{
+       if(reader)parking.removeEventListener("click",reader.close);
+@@ -380,7 +405,7 @@
+     }
+     return box;
+   }
+-  function draw({owner,can_invite,projects,now},sent,passive=false,motionOwner=null){
++  function draw({owner,can_invite,projects,now},sent,passive=false,motionOwner=null,parkedReading=null){
+     root.hidden=!can_invite&&!projects.length;
+     const passiveReader=passive&&!owner&&!can_invite;
+     // Every visible top-level project can own its disclosure focus. Only
+@@ -391,6 +416,11 @@
+     // Carry a draft only to the same form, topic and audience. The account's
+     // whole panel is cleared when the user or permission changes.
+     const forms=new Map(),focused=document.activeElement;
++    const fieldReading=passive&&document.hasFocus()&&draftField(focused);
++    const fieldMoved=fieldReading&&(motionOwner===focused||carriedMotion.has(focused));
++    const fieldReveal=fieldReading&&!fieldMoved&&elementPlacement(focused)?.full;
++    const fieldAnchor=fieldMoved&&parkedReading?.field===focused?parkedReading:null;
++    let parkedField=null;
+     const action=passive&&document.hasFocus()&&panel.contains(focused)&&projectActions.get(focused);
+     const actionMoved=action&&(motionOwner===focused||carriedMotion.has(focused));
+     const bounds=action&&focused.getBoundingClientRect();
+@@ -478,13 +508,30 @@
+         replacement.value=field.value;
+         fieldChecks.get(replacement)?.();
+         baselineContexts.get(replacement)?.();
+-        if(field===focused)replacement.focus({preventScroll:true});
++        if(field===focused){
++          if(fieldReading){
++            // Follow a stationary exact field only. A genuine reading
++            // gesture still owns the viewport, including across replacement.
++            const from=document.activeElement;
++            if(from===document.body||from===focused||from===replacement)
++              restoreFocus(replacement,from,fieldReveal);
++            if(fieldMoved&&document.activeElement===replacement&&replacement!==focused){
++              parkedField=replacement;
++              carriedMotion.add(replacement);
++              replacement.addEventListener("blur",()=>carriedMotion.delete(replacement),{once:true});
++            }
++          }else replacement.focus({preventScroll:true});
++        }
+         // A reader can move from an exact draft to its project disclosure
+         // before a refresh; preserve the draft's selection for their return.
+         if((field===focused||retainedReadingProject&&retainedReadingProject.contains(replacement))&&field.selectionStart!=null)
+           replacement.setSelectionRange(field.selectionStart,field.selectionEnd,field.selectionDirection);
+       });
+     }
++    // The parked editor's exact visit still owns the reading position.
++    // DOM replacement and native anchoring vary by engine; preserve the
++    // same visible project summary, not merely the old absolute offset.
++    if(parkedField)restoreParkedField(fieldAnchor,parkedField);
+     restoreProjectReading(reading);
+     // The passive read may replace an unchanged authorized contribution
+     // action while another project changed. Only its exact current revision
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -58843,3 +58843,64 @@
+   assert.deepEqual(actual,{focus:true,full:true,hit:true,value:"F"});
+   assert.ok(queries.slice(n).every(q=>q===""),"Unsubmitted draft starts no search");assert.deepEqual(posts,[]);
+ });
++
++
++for(const width of [320,1180])for(const mode of ["stationary","parked","parked without native anchoring","parked recovery","newer"])test("Pass59 Community · passive form field reading "+width+" "+mode,async t=>{
++ const {p,open,user,handlers,posts,reads}=await portal(t,{role:"viewer",width,wheel:true});user.community=true;
++ const id=i=>"00000000000040008000"+i.toString(16).padStart(12,"0");
++ const project=(i,member=false)=>{
++   const start=now-(i<100?1000+i*10:100+(i-100)*10);
++   return {id:id(i),label:"Generic feedback project "+i,brief:"Review ordinary workflow feedback.",kind:"general",start,initial_end:start+604800,end:start+1209600,
++     members:[{id:i+5,revision:1,state:member?"active":"invited",credit:"",first_action:null,returned:null,posts:[]}]};
++ };
++ let projects=Array.from({length:16},(_,i)=>project(i,i===4));
++ const fresh=()=>({owner:false,can_invite:false,now,projects});handlers.community=fresh;
++ await p.setViewportSize({width,height:340});await pauseBeforeOpen(p,2);await open("/#activity");await p.click("#community > summary");
++ const panel=p.locator("#community-panel"),summary=panel.locator('[data-project="'+id(4)+'"] > summary'),field=panel.locator('[data-project="'+id(4)+'"] [data-key="post-9"] [name="body"]'),outside=p.locator("#logout");
++ await summary.press("Enter");await field.fill("Keep this private draft");await field.focus();
++ await p.keyboard.press("Shift+Tab");await p.keyboard.press("Tab");
++ await field.evaluate(e=>{e.setSelectionRange(2,8,"backward");e.scrollIntoView({block:"center",behavior:"instant"});});
++ const state=locator=>locator.evaluate(async e=>{const {elementPlacement}=await import("/ui.js"),x=elementPlacement(e),r=e.getBoundingClientRect();return {focus:e===document.activeElement,keyboard:e.matches(":focus-visible"),full:x?.full,hit:e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),top:r.top,bottom:r.bottom,y:scrollY};});
++ const initial=await state(field);assert.ok(initial.focus&&initial.keyboard&&initial.full&&initial.hit,JSON.stringify(initial));
++ if(mode.startsWith("parked")){
++  if(mode.endsWith("native anchoring")||mode==="parked recovery")await p.evaluate(()=>{document.documentElement.style.overflowAnchor="none";});
++  await p.evaluate(()=>{window.fieldWheel=false;window.fieldEnd=false;document.addEventListener("wheel",e=>{if(e.isTrusted)window.fieldWheel=true;},{once:true,passive:true});function end(){if(window.fieldWheel){window.fieldEnd=true;document.removeEventListener("scrollend",end);}}document.addEventListener("scrollend",end);});
++  await p.mouse.move(6,160);await p.mouse.wheel(0,500);await p.waitForFunction(()=>window.fieldEnd);
++  const parked=await state(field);assert.ok(parked.focus&&!parked.full&&!parked.hit&&parked.y>initial.y,JSON.stringify(parked));
++ }
++ if(mode==="newer"){await outside.focus();assert.ok((await state(outside)).focus);}
++ const before=await state(mode==="newer"?outside:field),count=reads.filter(op=>op==="community").length;
++ const marker=mode.startsWith("parked")?await panel.evaluate((el,focusedProject)=>{
++   for(const s of el.querySelectorAll(":scope > [data-project] > summary")){
++    if(s.parentElement.dataset.project===focusedProject)continue;
++    const r=s.getBoundingClientRect();if(r.top>=0&&r.bottom<=innerHeight&&s.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))return {id:s.parentElement.dataset.project,top:r.top,text:s.textContent};
++   }
++ },id(4)):null;
++ if(mode.startsWith("parked"))assert.ok(marker,JSON.stringify(before));
++ if(mode==="parked recovery"){
++  const started=Promise.withResolvers(),response=Promise.withResolvers();
++  handlers.community=()=>{started.resolve();return response.promise;};
++  const failure=p.clock.fastForward(23000);await started.promise;
++  assert.ok((await state(field)).focus);
++  response.resolve({status:503,error:"Synthetic project refresh unavailable."});await failure;
++  await panel.getByText("Could not refresh projects. Try again.",{exact:true}).waitFor();
++  const failed=await state(field),failedMarker=await panel.locator('[data-project="'+marker.id+'"] > summary').evaluate(el=>{const r=el.getBoundingClientRect();return {top:r.top,text:el.textContent,hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};});
++  console.log("COMMUNITY_FORM_PASSIVE_FAILURE",JSON.stringify({width,before,failed,marker,failedMarker}));
++  assert.ok(failed.focus&&!failed.full&&!failed.hit&&failedMarker.hit&&failedMarker.text===marker.text&&Math.abs(failedMarker.top-marker.top)<=1,JSON.stringify({failed,marker,failedMarker}));
++  assert.deepEqual(await field.evaluate(e=>[e.selectionStart,e.selectionEnd,e.selectionDirection]),[2,8,"backward"]);
++  handlers.community=fresh;
++ }
++ projects=[...Array.from({length:8},(_,i)=>project(100+i)),...projects];
++ await p.clock.fastForward(23000);await panel.locator('[data-project="'+id(100)+'"] > summary').waitFor();
++ await p.waitForFunction(()=>!document.querySelector("#community-panel").inert);
++ assert.equal(await panel.getByText("Could not refresh projects. Try again.",{exact:true}).count(),0);
++ const after=await state(mode==="newer"?outside:field);
++ const afterMarker=marker?await panel.locator('[data-project="'+marker.id+'"] > summary').evaluate(el=>{const r=el.getBoundingClientRect();return {top:r.top,text:el.textContent,hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};}):null;
++ console.log("COMMUNITY_FORM_PASSIVE_FIELD",JSON.stringify({width,mode,initial,before,after,marker,afterMarker}));
++ assert.equal(await field.inputValue(),"Keep this private draft");
++ if(mode!=="newer")assert.deepEqual(await field.evaluate(e=>[e.selectionStart,e.selectionEnd,e.selectionDirection]),[2,8,"backward"]);
++ assert.ok(after.focus,JSON.stringify(after));
++ if(mode==="stationary"||mode==="newer")assert.ok(after.full&&after.hit,JSON.stringify(after));
++ else assert.ok(!after.full&&!after.hit&&afterMarker.hit&&afterMarker.text===marker.text&&Math.abs(afterMarker.top-marker.top)<=1,JSON.stringify({before,after,marker,afterMarker}));
++ assert.equal(reads.filter(op=>op==="community").length,count+(mode==="parked recovery"?2:1));assert.deepEqual(posts,[]);
++});
