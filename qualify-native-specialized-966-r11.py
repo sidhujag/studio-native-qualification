@@ -21,7 +21,7 @@ out.mkdir(mode=0o700)
 def git(*args): return subprocess.check_output(["git",*args],text=True).strip()
 head,tree=git("rev-parse","HEAD"),git("rev-parse","HEAD^{tree}")
 assert not git("status","--porcelain"),"Qualify only the clean published tree"
-assert (head,tree)==(expected["head"],expected["tree"])==("20f98df58514181f93456f06eaf93d8578497f51","813b32675ccda44e5b7365befaf5a4186bfc7cd9")
+assert (head,tree)==(expected["head"],expected["tree"])==("0726b070fe355c5b52a60a710fff14a071bcd1e2","d048a0977e3f38c91786816a003b89fe176cc6ae")
 assert sys.version_info[:3]==(3,14,11) and sys.version==expected['python'],sys.version
 import sqlite3
 assert sqlite3.sqlite_version=='3.55.0' and hasattr(sqlite3.Connection,'serialize')
