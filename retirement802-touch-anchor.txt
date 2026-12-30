@@ -1,0 +1,1 @@
+Diagnostic-only source+fixture logs, original assertions and timing intact, paired parent/R4. Exact synthetic trusted touch case.
