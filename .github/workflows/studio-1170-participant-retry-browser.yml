@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: e2a5d14ed521745f59fc06675b385d8cf00b65a3
-  STUDIO_QUAL_TREE: 67d3dab6d77f7702ed06d55d898ae277752e591a
+  STUDIO_QUAL_HEAD: e4c6fa1402f974acc4e253058afa713ee9658cab
+  STUDIO_QUAL_TREE: 63c2cb94bb5220a49d92c8d1e2f39b9152577113
 jobs:
   exact-native:
     strategy:
@@ -57,16 +57,16 @@ jobs:
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
           test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
           test -z "$(git -C source status --porcelain)"
-          test "$(git -C "$work/source" hash-object 'portal/participants.js')" = 'ddcba2185e30eb8645aa8b2af059f323e89c9a0b'
-          test "$(git -C "$work/source" hash-object 'tests/participants.cjs')" = '7aad699266696005873f004587a9273d1d81e5ba'
+          test "$(git -C "$work/source" hash-object 'portal/participants.js')" = '4a13c5bcef08c6eda0216048e215c669b8d4347a'
+          test "$(git -C "$work/source" hash-object 'tests/participants.cjs')" = 'b552d4a96e830550a4014d536d25356ef0c5c676'
           test "$(git -C "$work/source" hash-object 'portal/participants.css')" = 'eb683f46f2e98de48abbdda7b4e5cba1ba57b265'
           test "$(git -C "$work/source" hash-object 'portal/style.css')" = 'b7791728f23f612a95b746594451959d9036b2f1'
-          test "$(git -C "$work/source" hash-object 'portal/chat.js')" = 'ab71b23fbc651647281fc21458472b37d6af0bf8'
-          test "$(git -C "$work/source" hash-object 'portal/ui.js')" = 'f2325eecb1a860e2dabb8e6bd0970466a394e61a'
+          test "$(git -C "$work/source" hash-object 'portal/chat.js')" = '6bceab6bfc73d5b88bb69f8906d75d4fa57e73c2'
+          test "$(git -C "$work/source" hash-object 'portal/ui.js')" = '70bdf75f753231e5f64b18880dc7132337ecbf6e'
           test "$(git -C "$work/source" hash-object 'portal/portraits.js')" = '762d4e1dc11e46e78f520c987a7fdb82e03a3441'
           test "$(git -C "$work/source" hash-object 'portal/portraits.css')" = '2c9cc46c5f35b86853bc6002e81f6708a035a705'
           test "$(git -C "$work/source" hash-object 'portal/learning.js')" = '3f0a63335de0d9b332c94860f96e3dedcb9fe6d8'
-          test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = '0b1f6995453ab3358b81636d562905df7550c922'
+          test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = '8471bde1c82a655a0475b21242e29f459cfac98c'
           # Exact previously successful test-only adapter from the qualification repo.
           # It runs exclusively on this authorized disposable runner, below the same
           # egress isolation. It does not alter the candidate or test assertions.
@@ -116,10 +116,11 @@ jobs:
               echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
             fi
           }
-          run_group retry_focus 16 '^Participant terminal workspace · retry focus ' tests/participants.cjs
+          run_group retry_focus 20 '^Participant terminal workspace · retry focus ' tests/participants.cjs
           run_group terminal_focus 8 '^Participant terminal workspace · passive focus ' tests/participants.cjs
           run_group terminal_readability 2 '^Participant terminal authorization notice is readable at 320x180 · ' tests/participants.cjs
-          echo "Combined tested target $ENGINE: 26 participant tests (16 repeated-denial/recovery and 10 prior)"
+          run_group study_retirement 16 '^Learning · native partial Study summary retirement ' tests/cloud_portal.cjs
+          echo "Combined tested target $ENGINE: 30 participant tests (20 repeated-denial/recovery and 10 prior), 16 Study tests"
           test "$failed" = 0
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
           test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
