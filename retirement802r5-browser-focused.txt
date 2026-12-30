@@ -1,0 +1,3 @@
+29c6341416ff20dee2eb681ec79f7ab801173965
+fd4e1708d2e95b4f49bc2c7404893455c891f250
+All six original active fixture families, native current C, no overlay or assertion changes.
