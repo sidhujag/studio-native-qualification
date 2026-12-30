@@ -1,0 +1,57 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+index 37ab40a..0aab158 100644
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -16743,8 +16743,8 @@ for(const width of [320,1180])test("Independent CPU pressure · own grant change
+  assert.ok(await box.locator(":scope > summary").evaluate(el=>el===document.activeElement));
+ });
+ 
+-async function sharedUsePage(t,{width=390,fresh=300}={}){
+-  const f=await portal(t,{width}),{p,open,user,handlers}=f;
++async function sharedUsePage(t,{width=390,fresh=300,wheel=false}={}){
++  const f=await portal(t,{width,wheel}),{p,open,user,handlers}=f;
+   user.fresh_until=now+fresh;
+   const base={actor:"peer",name:"Ren",at:now-10,allowed:true,blocked:false,reason:"",state:"delivered",
+     reference:0,request:{signature:"hidden proof"},notes:"hidden note",query:"hidden query",code:"hidden source"};
+@@ -18166,8 +18166,9 @@ test("Shared Files detail keyboard · "+control+" downstream anchor at "+width+(
+  const start=await handoutFocus(p);assert.ok(start.top>=start.paneTop&&start.bottom<=start.paneBottom,JSON.stringify(start));
+  const geometry=()=>marker.evaluate(el=>{const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};});
+  const movement=Math.round((await geometry()).top-start.paneTop-35),b=await pane.boundingBox();
++ await pane.evaluate(el=>{window.shelfDownstreamSettled=false;el.addEventListener("scrollend",()=>window.shelfDownstreamSettled=true,{once:true});});
+  await p.mouse.move(b.x+b.width-8,b.y+20);await p.mouse.wheel(0,movement);
+- await p.waitForFunction(y=>Math.abs(document.querySelector("#side-shared").scrollTop-y)<=1,start.scroll+movement);
++ await p.waitForFunction(y=>window.shelfDownstreamSettled&&Math.abs(document.querySelector("#side-shared").scrollTop-y)<=1,start.scroll+movement);
+  const before=await handoutFocus(p),prior=await geometry();assert.ok(await focused.evaluate(el=>el===document.activeElement));
+  assert.ok(before.bottom<before.paneTop&&prior.hit&&prior.top>=before.paneTop&&prior.bottom<=before.paneBottom,JSON.stringify({before,prior}));
+  const count=state.reads,readCount=reads.filter(op=>op==="briefing").length;
+@@ -18215,6 +18216,12 @@ for(const [width,height] of [[320,340],[1180,280]])for(const position of ["offsc
+   const {p,state,page,item,posts,reads}=await passiveHandoutIndex(t,width,"pager",{height,long:true});
+   const earlier=p.locator(".shelf-older");await earlier.focus();
+   const pane=p.locator("#side-shared");
++  // Establish an actual visible focused origin before moving it offscreen.
++  // WebKit can defer native focus scrolling until after the next script.
++  await earlier.evaluate(el=>el.scrollIntoView({block:"nearest",behavior:"instant"}));
++  await p.clock.runFor(50);
++  const origin=await handoutFocus(p);
++  assert.ok(origin.cls==="shelf-older"&&origin.scroll>0&&origin.top>=origin.paneTop&&origin.bottom<=origin.paneBottom,JSON.stringify(origin));
+   await earlier.evaluate((el,position)=>{
+     const pane=el.closest("#side-shared"),r=el.getBoundingClientRect(),b=pane.getBoundingClientRect();
+     if(position==="offscreen")pane.scrollTop=0;
+@@ -31009,7 +31016,7 @@ for(const width of [320,1180])for(const mode of ["confirmed","uncertain"])test("
+ });
+ 
+ for(const width of [320,1180])test("Shared resource keyboard · approval expiry retains safe focus at "+width,async t=>{
+- const {p,cards,posts,queries}=await sharedUsePage(t,{width,fresh:14});await p.setViewportSize({width,height:340});
++ const {p,cards,posts,queries}=await sharedUsePage(t,{width,fresh:14,wheel:true});await p.setViewportSize({width,height:340});
+  await cards.locator("summary").first().click();const action=cards.getByRole("button",{name:"Restrict",exact:true}),confirm=p.locator("#uses-confirm a");
+  await cards.locator("summary").first().focus();await p.keyboard.press("Tab");await action.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));const before=await receiptFocus(action);assert.ok(before.focus&&before.full&&before.hit&&(width!==320||before.height>=44),JSON.stringify(before));
+  await p.clock.fastForward(15000);await confirm.waitFor();assert.ok(await action.isDisabled());
+@@ -31110,7 +31117,7 @@ for(const width of [320,1180])for(const newer of ["wheel","focus"])test("Shared
+ });
+ 
+ for(const width of [320,1180])for(const newer of ["wheel","focus"])test("Shared resource keyboard guard · expiry respects newer "+newer+" at "+width,async t=>{
+- const {p,cards,posts,queries}=await sharedUsePage(t,{width,fresh:14});await p.setViewportSize({width,height:340});
++ const {p,cards,posts,queries}=await sharedUsePage(t,{width,fresh:14,wheel:true});await p.setViewportSize({width,height:340});
+  await cards.locator("summary").first().click();const action=cards.getByRole("button",{name:"Restrict",exact:true}),confirm=p.locator("#uses-confirm a"),outside=p.locator("#work-back");
+  await cards.locator("summary").first().focus();await p.keyboard.press("Tab");await action.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+  const before=await receiptFocus(action);assert.ok(before.focus&&before.full&&before.hit,JSON.stringify(before));
