@@ -1,0 +1,28 @@
+name: Exact passive receipt reader source correction parent and R5
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['retirement802-public-receipt-candidate.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: parent
+            head: 4ae74c2698982eea2b5d4adcbbe9f356bc635373
+            tree: fcc3056bb6ce8469b56e195be97fd623dec8fd4f
+          - label: retirement
+            head: 29c6341416ff20dee2eb681ec79f7ab801173965
+            tree: fd4e1708d2e95b4f49bc2c7404893455c891f250
+    name: 'public-receipt-${{ matrix.label }}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-retirement802-public-receipt-candidate.sh "$PWD/run-retirement802-public-receipt-candidate.sh" chromium "$PWD/webkit-native-wheel-engine.cjs" "${{ matrix.head }}" "${{ matrix.tree }}" "$PWD/public-receipt-candidate.patch"

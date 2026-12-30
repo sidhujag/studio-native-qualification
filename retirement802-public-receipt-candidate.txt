@@ -1,0 +1,1 @@
+Source-only diagnostic correction, no original assertion changes. Actual parent clipped case and current retained R5 receipt suite.
