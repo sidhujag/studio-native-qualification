@@ -1,0 +1,1 @@
+Exact R3 scratch native per-paragraph inline isolation; raw text/selection equality, mixed/physical alignment and significant original spaces. Offline synthetic.
