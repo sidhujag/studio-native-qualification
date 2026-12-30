@@ -1,0 +1,25 @@
+name: Exact R6 picker passive wheel geometry
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['retirement802-r6-picker-wheel.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: r6
+            head: 534c0355b14d4d883e0b598b25d7a83f1790412a
+            tree: fe230a967d90dfb72ce9c4f6e2754ac3423321a5
+    name: 'picker-${{ matrix.label }}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-retirement802-r6-picker-wheel.sh "$PWD/run-retirement802-r6-picker-wheel.sh" chromium "$PWD/webkit-native-wheel-engine.cjs" "${{ matrix.head }}" "${{ matrix.tree }}" "$PWD/retirement802-r6-picker-wheel.patch"

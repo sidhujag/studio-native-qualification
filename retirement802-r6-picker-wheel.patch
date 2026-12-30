@@ -1,0 +1,25 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -8452,8 +8452,21 @@
+    }
+    assert.ok(edge.max>0&&edge.hit&&edge.full,JSON.stringify(edge));assert.equal(edge.y,edge.max);
+    if(mode!=="boundary stationary"){
++     if(process.env.STUDIO_PICKER_WHEEL_GEOMETRY)await dialog.evaluate(el=>{
++       const form=el.querySelector("#group-form"),list=el.querySelector("#group-people"),notice=el.querySelector("#group-notice");
++       const rect=e=>e.getBoundingClientRect().toJSON();
++       const sample=()=>{const b=rect(el),f=rect(form),s=getComputedStyle(el),padding=parseFloat(s.paddingBottom),border=parseFloat(s.borderBottomWidth);
++         return {viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,y:el.scrollTop,max:el.scrollHeight-el.clientHeight,scrollHeight:el.scrollHeight,clientHeight:el.clientHeight,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,
++           box:b,form:f,notice:rect(notice),list:rect(list),listY:list.scrollTop,listMax:list.scrollHeight-list.clientHeight,padding,border,overflow:s.overflow,overscroll:s.overscrollBehavior,
++           gap:f.bottom+padding-(b.bottom-border),active:document.activeElement.id};};
++       window.groupWheelGeometry=[{type:"before",sample:sample()}];
++       for(const type of ["pointermove","wheel","scroll","scrollend"])el.addEventListener(type,e=>{
++         if(groupWheelGeometry.length<24)groupWheelGeometry.push({type:e.type,trusted:e.isTrusted,delta:e.deltaY,target:e.target.id||e.target.tagName,sample:sample()});
++       },{capture:true,passive:true});window.groupWheelSample=sample;
++     });
+      await dialog.evaluate(el=>{window.groupBoundaryInput=[];el.addEventListener("wheel",e=>groupBoundaryInput.push({trusted:e.isTrusted,delta:e.deltaY}),{passive:false});});
+      await outerWheel(mode==="boundary inward"?-1:10000);
++     if(process.env.STUDIO_PICKER_WHEEL_GEOMETRY)console.log("GROUP_PICKER_WHEEL_EDGE",JSON.stringify({width,height,mode,parked,edge,trace:await p.evaluate(()=>[...groupWheelGeometry,{type:"after",sample:groupWheelSample()}])}));
+      assert.ok(await p.evaluate(()=>groupBoundaryInput.some(e=>e.trusted)));
+      if(mode==="boundary inward")assert.ok((await geometry()).y<edge.y);
+      else{
