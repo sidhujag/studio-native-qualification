@@ -1,0 +1,1 @@
+Mixed-wrapped patch includes the first native AUTO overlay; apply it directly, followed by exact preview restoration. No duplicate patch application.
