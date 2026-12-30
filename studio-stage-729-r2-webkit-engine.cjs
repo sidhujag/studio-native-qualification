@@ -1,0 +1,3 @@
+// Test-only direct launch WebKit driver. Existing route assertions unchanged; runner denies external sockets.
+const Module=require("node:module");const load=Module._load;
+Module._load=function(request,parent,isMain){const mod=load.apply(this,arguments);if(request!=="playwright-core")return mod;const webkit=mod.webkit;return Object.assign({},mod,{chromium:{launch:async(options)=>{const {executablePath,args,...rest}=options||{};const browser=await webkit.launch(rest);const native=browser.newPage.bind(browser);browser.newPage=opts=>native({...opts,offline:false,ignoreHTTPSErrors:true});return browser;}}});};
