@@ -1,0 +1,32 @@
+--- a/tests/apps_records.cjs
++++ b/tests/apps_records.cjs
+@@ -1029,17 +1029,19 @@
+ for(const width of [320,1180])test("Scalar table native paragraphs preserve exact separators and blank lines · "+width,async t=>{
+  const value="Result  1!\n\nمرحبا  2!\r\nLast  3!\u2029Final  4!\n",data={columns:["Finding","Count"],rows:[[value,5]]};
+  const p=await mount(t,width,{summary:"Fictional observations",data}),field=p.locator(".ap-result tbody td").first();await field.scrollIntoViewIfNeeded();
+- const observed=await field.evaluate(el=>{
+-   const words=["Result","مرحبا","Last","Final"],content=el.textContent,original=[...el.childNodes];
+-   function selection(){const r=document.createRange(),s=getSelection();r.selectNodeContents(el);s.removeAllRanges();s.addRange(r);const text=s.toString();s.removeAllRanges();return text;}
+-   function tops(){const out={},walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let n;while(n=walker.nextNode())for(const word of words){const i=n.data.indexOf(word);if(i<0)continue;const r=new Range();r.setStart(n,i);r.setEnd(n,i+1);out[word]=r.getBoundingClientRect().top;}return out;}
+-   const actual={selected:selection(),tops:tops()};el.textContent=content;const reference={selected:selection(),tops:tops()};el.replaceChildren(...original);
+-   return {actual,reference,restored:el.textContent,paragraphs:[...el.querySelectorAll(":scope > bdi[dir=auto]")].map(e=>e.textContent)};
++ const observed=await field.evaluate(async el=>{
++   const {elementPlacement}=await import("/ui.js"),{rect,clip}=elementPlacement(el),lineHeight=parseFloat(getComputedStyle(el).lineHeight),
++     paragraphs=[...el.querySelectorAll(":scope > bdi[dir=auto]")];
++   const range=document.createRange(),selection=getSelection();range.selectNodeContents(el);selection.removeAllRanges();selection.addRange(range);const selected=selection.toString();selection.removeAllRanges();
++   const lines=paragraphs.map(paragraph=>{const n=paragraph.firstChild,boxes=[];for(let i=0;i<n.length;i++){if(/\s/u.test(n.data[i]))continue;range.setStart(n,i);range.setEnd(n,i+1);const glyphs=[...range.getClientRects()].filter(r=>r.width&&r.height);if(glyphs.length!==1)throw Error("Missing glyph");boxes.push(glyphs[0]);}
++     const top=boxes[0].top;return {text:n.data,count:boxes.length,top,one:boxes.every(r=>Math.abs(r.top-top)<1),full:boxes.every(r=>r.top>=Math.max(rect.top,clip.top)-.5&&r.bottom<=Math.min(rect.bottom,clip.bottom)+.5&&r.left>=Math.max(rect.left,clip.left)-.5&&r.right<=Math.min(rect.right,clip.right)+.5&&paragraph.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))};});
++   return {selected,raw:el.textContent,lineHeight,lines};
+  });
+- assert.deepEqual(observed.paragraphs,["Result  1!","مرحبا  2!","Last  3!","Final  4!"]);assert.equal(observed.restored,value);
+- assert.equal(observed.actual.selected,observed.reference.selected);
+- for(const word of Object.keys(observed.reference.tops))assert.ok(Math.abs(observed.actual.tops[word]-observed.reference.tops[word])<=.5,JSON.stringify(observed));
+- assert.ok(observed.actual.tops["مرحبا"]-observed.actual.tops.Result>1.5*(observed.actual.tops.Last-observed.actual.tops["مرحبا"]),JSON.stringify(observed));
++ console.log("SCALAR_PARAGRAPH_BREAKS",JSON.stringify({width,observed}));
++ assert.deepEqual(observed.lines.map(l=>l.text),["Result  1!","مرحبا  2!","Last  3!","Final  4!"]);assert.equal(observed.raw,value);assert.equal(observed.selected,value);
++ assert.ok(observed.lines.every(l=>l.one&&l.full&&l.count===[...l.text].filter(c=>/\S/u.test(c)).length),JSON.stringify(observed));
++ // Two LF retain one empty line; CRLF and U+2029 each end one line.
++ for(const [i,breaks] of [2,1,1].entries())assert.ok(Math.abs(observed.lines[i+1].top-observed.lines[i].top-breaks*observed.lineHeight)<=.5,JSON.stringify(observed));
+  await p.locator(".ap-json summary").click();assert.deepEqual(JSON.parse(await p.textContent(".ap-json pre")),data);
+ });
+ 

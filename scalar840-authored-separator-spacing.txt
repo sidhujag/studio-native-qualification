@@ -1,0 +1,1 @@
+Authored exact literal separator spacing (two LF=blank line, CRLF one, U+2029 one), original text/selection/full glyph assertions, no threshold relaxation. Offline.
