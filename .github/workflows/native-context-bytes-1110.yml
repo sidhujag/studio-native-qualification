@@ -1,0 +1,22 @@
+name: Studio exact final context byte fit native qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['expected-context-bytes-1110-*.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        lane: [1,2,3,4,5,6,7,8,9,10]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-context-bytes-1110.sh 0 ${{ matrix.lane }}
