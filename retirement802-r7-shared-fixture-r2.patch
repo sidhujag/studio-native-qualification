@@ -1,0 +1,97 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+index 37ab40a..ef1700c 100644
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -16743,8 +16743,8 @@ for(const width of [320,1180])test("Independent CPU pressure · own grant change
+  assert.ok(await box.locator(":scope > summary").evaluate(el=>el===document.activeElement));
+ });
+ 
+-async function sharedUsePage(t,{width=390,fresh=300}={}){
+-  const f=await portal(t,{width}),{p,open,user,handlers}=f;
++async function sharedUsePage(t,{width=390,fresh=300,wheel=false}={}){
++  const f=await portal(t,{width,wheel}),{p,open,user,handlers}=f;
+   user.fresh_until=now+fresh;
+   const base={actor:"peer",name:"Ren",at:now-10,allowed:true,blocked:false,reason:"",state:"delivered",
+     reference:0,request:{signature:"hidden proof"},notes:"hidden note",query:"hidden query",code:"hidden source"};
+@@ -18166,8 +18166,9 @@ test("Shared Files detail keyboard · "+control+" downstream anchor at "+width+(
+  const start=await handoutFocus(p);assert.ok(start.top>=start.paneTop&&start.bottom<=start.paneBottom,JSON.stringify(start));
+  const geometry=()=>marker.evaluate(el=>{const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};});
+  const movement=Math.round((await geometry()).top-start.paneTop-35),b=await pane.boundingBox();
++ await pane.evaluate(el=>{window.shelfDownstreamSettled=false;el.addEventListener("scrollend",()=>window.shelfDownstreamSettled=true,{once:true});});
+  await p.mouse.move(b.x+b.width-8,b.y+20);await p.mouse.wheel(0,movement);
+- await p.waitForFunction(y=>Math.abs(document.querySelector("#side-shared").scrollTop-y)<=1,start.scroll+movement);
++ await p.waitForFunction(y=>window.shelfDownstreamSettled&&Math.abs(document.querySelector("#side-shared").scrollTop-y)<=1,start.scroll+movement);
+  const before=await handoutFocus(p),prior=await geometry();assert.ok(await focused.evaluate(el=>el===document.activeElement));
+  assert.ok(before.bottom<before.paneTop&&prior.hit&&prior.top>=before.paneTop&&prior.bottom<=before.paneBottom,JSON.stringify({before,prior}));
+  const count=state.reads,readCount=reads.filter(op=>op==="briefing").length;
+@@ -18213,13 +18214,23 @@ for(const width of [320,1180])test("Shared Files · repeated failed metadata rea
+ });
+ for(const [width,height] of [[320,340],[1180,280]])for(const position of ["offscreen","clipped"])test("Shared Files · deliberately "+position+" metadata pager does not reveal replacement at "+width,async t=>{
+   const {p,state,page,item,posts,reads}=await passiveHandoutIndex(t,width,"pager",{height,long:true});
+-  const earlier=p.locator(".shelf-older");await earlier.focus();
+-  const pane=p.locator("#side-shared");
+-  await earlier.evaluate((el,position)=>{
++  const earlier=p.locator(".shelf-older"),pane=p.locator("#side-shared");
++  // Let the real positive focus scroll be delivered before deliberately
++  // moving away. A coalesced round trip to zero is not reader evidence.
++  await pane.evaluate(el=>{window.shelfPagerScrolls=[];el.addEventListener("scroll",e=>{if(e.isTrusted)shelfPagerScrolls.push(el.scrollTop);});});
++  await earlier.focus();await earlier.evaluate(el=>el.scrollIntoView({block:"nearest",behavior:"instant"}));
++  await p.waitForFunction(()=>shelfPagerScrolls.some(y=>y>0));
++  const origin=await handoutFocus(p);
++  assert.ok(origin.cls==="shelf-older"&&origin.scroll>0&&origin.top>=origin.paneTop&&origin.bottom<=origin.paneBottom,JSON.stringify(origin));
++  const seen=await p.evaluate(()=>shelfPagerScrolls.length);
++  const departed=await earlier.evaluate((el,position)=>{
+     const pane=el.closest("#side-shared"),r=el.getBoundingClientRect(),b=pane.getBoundingClientRect();
+     if(position==="offscreen")pane.scrollTop=0;
+     else pane.scrollTop+=r.top-(b.top+pane.clientTop+pane.clientHeight-r.height/2);
++    return pane.scrollTop;
+   },position);
++  await p.waitForFunction(({seen,departed})=>shelfPagerScrolls.slice(seen).includes(departed),{seen,departed});
++  console.log("SHELF_PAGER_SCROLLS",JSON.stringify({origin,departed,events:await p.evaluate(()=>shelfPagerScrolls)}));
+   const prior=await handoutFocus(p);
+   assert.ok(prior.cls==="shelf-older"&&(position==="offscreen"?prior.top>=prior.paneBottom&&prior.scroll===0:
+     prior.top<prior.paneBottom&&prior.bottom>prior.paneBottom),JSON.stringify(prior));
+@@ -31009,9 +31020,19 @@ for(const width of [320,1180])for(const mode of ["confirmed","uncertain"])test("
+ });
+ 
+ for(const width of [320,1180])test("Shared resource keyboard · approval expiry retains safe focus at "+width,async t=>{
+- const {p,cards,posts,queries}=await sharedUsePage(t,{width,fresh:14});await p.setViewportSize({width,height:340});
++ const {p,cards,posts,queries}=await sharedUsePage(t,{width,fresh:14,wheel:true});await p.setViewportSize({width,height:340});
+  await cards.locator("summary").first().click();const action=cards.getByRole("button",{name:"Restrict",exact:true}),confirm=p.locator("#uses-confirm a");
+- await cards.locator("summary").first().focus();await p.keyboard.press("Tab");await action.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));const before=await receiptFocus(action);assert.ok(before.focus&&before.full&&before.hit&&(width!==320||before.height>=44),JSON.stringify(before));
++ const origin=cards.locator("summary").first();await origin.focus();await p.keyboard.press("Tab");
++ if(width===320&&browser.browserType().name()==="webkit"&&!await action.evaluate(el=>el===document.activeElement)){
++   // Narrow touch WebKit's native Tab may stay on the summary even while
++   // the adjacent enabled button is eligible. Test the expiry handoff
++   // from that exact control, without claiming the unsupported Tab path.
++   assert.ok(await origin.evaluate(el=>el===document.activeElement));
++   assert.ok(await action.evaluate(el=>!el.disabled&&el.tabIndex===0&&el.closest("details").open));
++   console.log("Native narrow WebKit Tab stayed on the focused summary; explicit focus for expiry handoff");
++   await focusReceipt(action);
++ }
++ await action.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));const before=await receiptFocus(action);assert.ok(before.focus&&before.full&&before.hit&&(width!==320||before.height>=44),JSON.stringify(before));
+  await p.clock.fastForward(15000);await confirm.waitFor();assert.ok(await action.isDisabled());
+  const after=await receiptFocus(confirm);
+  assert.deepEqual(posts,[]);assert.deepEqual(queries,[null]);assert.ok(after.focus&&after.full&&after.hit&&(width!==320||after.height>=44),JSON.stringify(after));assert.ok(await confirm.evaluate(el=>el.matches(":focus-visible")));
+@@ -31110,9 +31131,19 @@ for(const width of [320,1180])for(const newer of ["wheel","focus"])test("Shared
+ });
+ 
+ for(const width of [320,1180])for(const newer of ["wheel","focus"])test("Shared resource keyboard guard · expiry respects newer "+newer+" at "+width,async t=>{
+- const {p,cards,posts,queries}=await sharedUsePage(t,{width,fresh:14});await p.setViewportSize({width,height:340});
++ const {p,cards,posts,queries}=await sharedUsePage(t,{width,fresh:14,wheel:true});await p.setViewportSize({width,height:340});
+  await cards.locator("summary").first().click();const action=cards.getByRole("button",{name:"Restrict",exact:true}),confirm=p.locator("#uses-confirm a"),outside=p.locator("#work-back");
+- await cards.locator("summary").first().focus();await p.keyboard.press("Tab");await action.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
++ const origin=cards.locator("summary").first();await origin.focus();await p.keyboard.press("Tab");
++ if(width===320&&browser.browserType().name()==="webkit"&&!await action.evaluate(el=>el===document.activeElement)){
++   // Narrow touch WebKit's native Tab may stay on the summary even while
++   // the adjacent enabled button is eligible. Test the expiry handoff
++   // from that exact control, without claiming the unsupported Tab path.
++   assert.ok(await origin.evaluate(el=>el===document.activeElement));
++   assert.ok(await action.evaluate(el=>!el.disabled&&el.tabIndex===0&&el.closest("details").open));
++   console.log("Native narrow WebKit Tab stayed on the focused summary; explicit focus for expiry handoff");
++   await focusReceipt(action);
++ }
++ await action.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+  const before=await receiptFocus(action);assert.ok(before.focus&&before.full&&before.hit,JSON.stringify(before));
+  if(newer==="wheel"){
+   const r=await action.boundingBox();await p.mouse.move(r.x+r.width/2,r.y+r.height/2);await p.mouse.wheel(0,-4000);await p.waitForFunction(()=>scrollY===0);

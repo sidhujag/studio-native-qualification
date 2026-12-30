@@ -1,0 +1,1 @@
+Exact R7 test-only real scroll arrival/departure and portable narrow native summary focus setup; original expiry/reader assertions preserved, explicitly note unsupported Tab route.
