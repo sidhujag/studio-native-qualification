@@ -1,0 +1,497 @@
+{
+  "head": "802a51e2793335134c784b18f1a51b8882ad2275",
+  "tree": "ea3cf3dcc9438f4d6e22624a5be0c1013183166a",
+  "python": "3.14.11 (main, Dec 11 2026, 14:43:08) [Clang 23.1.3 ]",
+  "packages": [
+    [
+      "PyJWT",
+      "2.15.1"
+    ],
+    [
+      "PyYAML",
+      "6.0.5"
+    ],
+    [
+      "aiohappyeyeballs",
+      "2.7.1"
+    ],
+    [
+      "aiohttp",
+      "3.14.5"
+    ],
+    [
+      "aioice",
+      "0.15.1"
+    ],
+    [
+      "aiortc",
+      "1.18.0"
+    ],
+    [
+      "aiosignal",
+      "1.4.0"
+    ],
+    [
+      "anam",
+      "0.17.0"
+    ],
+    [
+      "annotated-doc",
+      "0.0.7"
+    ],
+    [
+      "annotated-types",
+      "0.8.0"
+    ],
+    [
+      "anyio",
+      "4.16.0"
+    ],
+    [
+      "asyncssh",
+      "2.24.2"
+    ],
+    [
+      "attrs",
+      "26.1.0"
+    ],
+    [
+      "av",
+      "18.1.1"
+    ],
+    [
+      "bcrypt",
+      "5.1.0"
+    ],
+    [
+      "certifi",
+      "2026.11.20"
+    ],
+    [
+      "cffi",
+      "2.1.1"
+    ],
+    [
+      "charset-normalizer",
+      "3.5.3"
+    ],
+    [
+      "click",
+      "8.5.1"
+    ],
+    [
+      "cryptography",
+      "51.0.1"
+    ],
+    [
+      "dnspython",
+      "2.9.2"
+    ],
+    [
+      "fastapi",
+      "0.168.1"
+    ],
+    [
+      "filelock",
+      "4.7.0"
+    ],
+    [
+      "flatbuffers",
+      "26.12.11"
+    ],
+    [
+      "frozenlist",
+      "1.8.0"
+    ],
+    [
+      "fsspec",
+      "2026.9.0"
+    ],
+    [
+      "google-auth",
+      "2.63.7"
+    ],
+    [
+      "google-crc32c",
+      "1.9.1"
+    ],
+    [
+      "griffelib",
+      "2.5.0"
+    ],
+    [
+      "h11",
+      "0.16.0"
+    ],
+    [
+      "hf-xet",
+      "1.8.2"
+    ],
+    [
+      "httpcore2",
+      "2.18.2"
+    ],
+    [
+      "httpx2",
+      "2.18.2"
+    ],
+    [
+      "huggingface_hub",
+      "2.8.0"
+    ],
+    [
+      "idna",
+      "3.22"
+    ],
+    [
+      "ifaddr",
+      "0.2.0"
+    ],
+    [
+      "jiter",
+      "0.21.0"
+    ],
+    [
+      "jsonschema",
+      "4.26.0"
+    ],
+    [
+      "jsonschema-specifications",
+      "2025.9.1"
+    ],
+    [
+      "mcp",
+      "2.3.0"
+    ],
+    [
+      "mcp-types",
+      "2.3.0"
+    ],
+    [
+      "multidict",
+      "7.3.0"
+    ],
+    [
+      "numpy",
+      "2.5.5"
+    ],
+    [
+      "onnxruntime",
+      "1.32.0"
+    ],
+    [
+      "openai",
+      "3.72.0"
+    ],
+    [
+      "openai-agents",
+      "0.27.0"
+    ],
+    [
+      "opentelemetry-api",
+      "1.46.2"
+    ],
+    [
+      "packaging",
+      "26.4"
+    ],
+    [
+      "pillow",
+      "13.0.0"
+    ],
+    [
+      "pip",
+      "26.3.1"
+    ],
+    [
+      "propcache",
+      "0.5.4"
+    ],
+    [
+      "protobuf",
+      "7.37.1"
+    ],
+    [
+      "psycopg",
+      "3.3.10"
+    ],
+    [
+      "psycopg-binary",
+      "3.3.10"
+    ],
+    [
+      "psycopg-pool",
+      "3.3.4"
+    ],
+    [
+      "pyOpenSSL",
+      "26.5.1"
+    ],
+    [
+      "pyasn1",
+      "0.6.5"
+    ],
+    [
+      "pyasn1_modules",
+      "0.4.2"
+    ],
+    [
+      "pycparser",
+      "3.12"
+    ],
+    [
+      "pydantic",
+      "2.14.4"
+    ],
+    [
+      "pydantic_core",
+      "2.50.5"
+    ],
+    [
+      "pyee",
+      "16.1.2"
+    ],
+    [
+      "pylibsrtp",
+      "1.2.0"
+    ],
+    [
+      "python-dotenv",
+      "1.2.5"
+    ],
+    [
+      "python-multipart",
+      "0.0.37"
+    ],
+    [
+      "referencing",
+      "0.37.0"
+    ],
+    [
+      "requests",
+      "2.34.2"
+    ],
+    [
+      "rpds-py",
+      "2026.12.2"
+    ],
+    [
+      "setuptools",
+      "84.2.1"
+    ],
+    [
+      "sniffio",
+      "1.3.1"
+    ],
+    [
+      "sse-starlette",
+      "5.0.0"
+    ],
+    [
+      "starlette",
+      "1.11.2"
+    ],
+    [
+      "tokenizers",
+      "0.23.3"
+    ],
+    [
+      "tqdm",
+      "4.70.2"
+    ],
+    [
+      "truststore",
+      "0.10.5"
+    ],
+    [
+      "typing-inspection",
+      "0.4.5"
+    ],
+    [
+      "typing_extensions",
+      "4.16.0"
+    ],
+    [
+      "urllib3",
+      "2.8.1"
+    ],
+    [
+      "uvicorn",
+      "0.57.0"
+    ],
+    [
+      "wasmtime",
+      "51.0.0"
+    ],
+    [
+      "webrtcvad-wheels",
+      "2.0.14.post1"
+    ],
+    [
+      "websockets",
+      "17.4"
+    ],
+    [
+      "wheel",
+      "0.48.0"
+    ],
+    [
+      "yarl",
+      "1.25.1"
+    ],
+    [
+      "pluralizer",
+      "2.0.0"
+    ],
+    [
+      "lemminflect",
+      "0.2.4"
+    ]
+  ],
+  "fixture": {
+    "checkpoint_completion_target": "0.2",
+    "fsync": "on",
+    "max_connections": "96",
+    "max_locks_per_transaction": "2048",
+    "max_wal_size": "512",
+    "server_version": "19.0 (Ubuntu 19.0-2.pgdg24.04+1)",
+    "shared_buffers": "8192",
+    "synchronous_commit": "on"
+  },
+  "extensions": [
+    [
+      "plpgsql",
+      "1.0"
+    ],
+    [
+      "vector",
+      "1.0.0"
+    ]
+  ],
+  "shards": 2,
+  "timeout": 1200,
+  "recycle": 12,
+  "modules": [
+    {
+      "name": "tests.test_agent_peer_choice",
+      "sha256": "01c61ebb0b929a925518a7f03799ff26a5c06654d9988576394fa4262fedb941",
+      "size": 25375,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_arrival_earlier",
+      "sha256": "46456cd675ea6a2e60eb3fe466355120d1c150d71610aa5613cbd371bedd0940",
+      "size": 19558,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_appearance",
+      "sha256": "1fe2c33ff353a075eb6befd9495ff5e0d6cc75b5de29f353d0b50615970e1fd1",
+      "size": 70112,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_initiative_resources",
+      "sha256": "6f57ae44b5d2b3aaeff99f0c3e5397b910123b24a56d45775047a48c336773ca",
+      "size": 29965,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_owner_progress",
+      "sha256": "8e5a0c05a0987b0b2e4957f45619eab9c9eff93946d62cd3e8148ef429ae44c1",
+      "size": 11824,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_initiative",
+      "sha256": "fc3e9726aa28e963d2ffe0ecb8d134a12bfa882841572431c394305ae7b26605",
+      "size": 32250,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_host_introductions",
+      "sha256": "2b90dfebd02994005e6e20d77b9916f8881aeeed484c3cbcc809620237757ba4",
+      "size": 22072,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_commitment_progress",
+      "sha256": "2e4fe2edd72090379905d23f328b3eaa3b0d16dd17ac88381cfaa1b2ebfed0f1",
+      "size": 29262,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_org_requests",
+      "sha256": "5caa80936bbf2347254eaaae68cd915318755b97a499271f9796b444d82a505f",
+      "size": 5499,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_resource_numbers",
+      "sha256": "e8b956a9572d3d119eac1551f3c2e7e785466bd66885e95021feeb2ee669830c",
+      "size": 10922,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_affordability",
+      "sha256": "a63f92edc43dacdc353d146415678dab39bc3ed1e2e2673c9c8964ed69b5bc53",
+      "size": 26516,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_active_call_context",
+      "sha256": "f786550ee742c7bcf48d15dd13e3c9f0ea8981710302c2625ca2a2201838340c",
+      "size": 7129,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_activity_scale",
+      "sha256": "a71668caeb5563283da61643fb6a1b3ef3ffad62bd8ec728711f74aadb2b4a34",
+      "size": 10067,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_actions",
+      "sha256": "1b5fe58733adc257b145210dcdbb3423926b3ce821e352740673c89a77ba4c6f",
+      "size": 35739,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_continuation",
+      "sha256": "68f5e902bace31354e613b6dd9e5497e8a9e7e238cea75bfbbeaa4a2d954f0ea",
+      "size": 9873,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_inspect_loops",
+      "sha256": "54ddffdb6527e16435106acaeae4209a998e36a41621b639868e76a580777c6c",
+      "size": 7361,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_peer_participation",
+      "sha256": "e549e357bccb703c688c27aadf604ed14d1b75f7701ba09331ba8d972dc85b03",
+      "size": 54325,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_public_scope",
+      "sha256": "be93d393952b3fd7be3aac65f01ca18590a571fea612a6b49992198c97d60c59",
+      "size": 51664,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_initiative_revisit",
+      "sha256": "eb1d1807870d75232a6bb30fec6e3832f9e3e8e6b99c912a5398f7779de252a5",
+      "size": 19825,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_introduction",
+      "sha256": "39cfc31eb35a703433697a658e51194288d1a34e9661dccf01ace1853c138a4d",
+      "size": 22649,
+      "rtc": false
+    }
+  ],
+  "qualifier_revision": "context-bytes-1110-r2"
+}
