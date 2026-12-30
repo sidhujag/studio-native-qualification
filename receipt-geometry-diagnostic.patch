@@ -1,0 +1,53 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+index 46c19a2..ef33e06 100644
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -33488,9 +33488,11 @@ for(const width of [320,1180])for(const kind of ["Local feed · @Education · me
+  }else if(mode==="removed"){
+    report.channels=report.channels.filter(r=>r!==(kind.startsWith("Local feed")?post:question));
+  }else if(mode!=="unchanged")post.destination="Updated observation";
++ await p.evaluate(()=>{window.receiptReveal=[];const reveal=Element.prototype.scrollIntoView,scroll=window.scrollBy;Element.prototype.scrollIntoView=function(...args){receiptReveal.push(["reveal",this.id||this.tagName]);return reveal.apply(this,args);};window.scrollBy=function(...args){receiptReveal.push(["scroll",...args]);return scroll.apply(this,args);};});
+  held.resolve(inventory);await tick;await p.waitForSelector("#resource-refresh:enabled");
+- assert.equal(await old.evaluate(el=>el.isConnected),mode==="unchanged");
+  const expected=moved?outside:mode.startsWith("changed")||mode==="removed"?heading:target,after=await projectReceiptGeometry(expected);
++ console.log("RECEIPT_DIAG_OWNERSHIP",JSON.stringify({width,kind,mode,initial,prior,after,oldConnected:await old.evaluate(el=>el.isConnected),max:await p.evaluate(()=>document.scrollingElement.scrollHeight-innerHeight),reveals:await p.evaluate(()=>receiptReveal)}));
++ assert.equal(await old.evaluate(el=>el.isConnected),mode==="unchanged");
+  console.log("PASS22 RECEIPT OWNERSHIP",JSON.stringify({width,kind,mode,prior,after,calls:[calls,count()],posts}));
+  assert.ok(after.focus,JSON.stringify(after));
+  if(mode==="same clipped"||mode==="changed offscreen")assert.equal(after.scroll,prior.scroll,"passive redraw should not reveal a deliberately clipped/offscreen focus");
+@@ -33521,7 +33523,12 @@ for(const width of [320,1180])for(const mode of ["changed wheel","same wheel","c
+  const tick=p.clock.fastForward(31000);await started.promise;
+  if(mode==="changed no motion")await p.evaluate(()=>document.addEventListener("wheel",e=>{e.preventDefault();window.receiptWheelCanceled=e.isTrusted&&e.defaultPrevented;},{once:true,passive:false}));
+  if(mode==="changed key")await p.keyboard.press("ArrowDown");
+- else{await p.mouse.move(150,150);await p.mouse.wheel(0,20);}
++ else{
++   await p.evaluate(()=>{window.receiptWheelTrace=[];document.addEventListener("wheel",e=>receiptWheelTrace.push({trusted:e.isTrusted,delta:e.deltaY,target:e.target.tagName,id:e.target.id,x:e.clientX,y:e.clientY,scroll:scrollY,max:document.scrollingElement.scrollHeight-innerHeight}),{once:true,capture:true,passive:true});});
++   console.log("RECEIPT_DIAG_BEFORE",JSON.stringify({width,mode,before,actual:await p.evaluate(()=>({scroll:scrollY,max:document.scrollingElement.scrollHeight-innerHeight,hit:document.elementFromPoint(150,150)?.outerHTML.slice(0,200)}))}));
++   await p.mouse.move(150,150);await p.mouse.wheel(0,20);
++   await p.waitForTimeout(200);console.log("RECEIPT_DIAG_WHEEL",JSON.stringify({width,mode,actual:await p.evaluate(()=>({scroll:scrollY,max:document.scrollingElement.scrollHeight-innerHeight,events:receiptWheelTrace}))}));
++ }
+  if(mode!=="changed no motion")await p.waitForFunction(y=>scrollY>y,before.scroll);
+  await p.waitForTimeout(200);
+  const chosen=await projectReceiptGeometry(target);assert.ok(chosen.focus&&chosen.hit&&chosen.top>=0&&chosen.bottom<=chosen.height,JSON.stringify({before,chosen}));
+@@ -33544,7 +33551,12 @@ for(const width of [320,1180])for(const mode of ["next report","refocus same","f
+  const center=el=>el.evaluate(e=>{e.scrollIntoView({block:"center",behavior:"instant"});e.focus({preventScroll:true});});
+  await center(target);await p.keyboard.press("Enter");const before=await projectReceiptGeometry(target),calls=count();assert.ok(before.focus&&before.hit&&before.top>=0&&before.bottom<=before.height);
+  const held=Promise.withResolvers(),started=Promise.withResolvers();t.after(()=>held.resolve(inventory));handlers.resources=()=>{started.resolve();return held.promise;};
+- const tick=p.clock.fastForward(31000);await started.promise;await p.mouse.move(150,150);await p.mouse.wheel(0,20);await p.waitForFunction(y=>scrollY>y,before.scroll);await p.waitForTimeout(200);
++ const tick=p.clock.fastForward(31000);await started.promise;
++ await p.evaluate(()=>{window.receiptWheelTrace=[];document.addEventListener("wheel",e=>receiptWheelTrace.push({trusted:e.isTrusted,delta:e.deltaY,target:e.target.tagName,id:e.target.id,x:e.clientX,y:e.clientY,scroll:scrollY,max:document.scrollingElement.scrollHeight-innerHeight}),{once:true,capture:true,passive:true});});
++ console.log("RECEIPT_DIAG_BEFORE",JSON.stringify({width,mode,before,actual:await p.evaluate(()=>({scroll:scrollY,max:document.scrollingElement.scrollHeight-innerHeight,hit:document.elementFromPoint(150,150)?.outerHTML.slice(0,200)}))}));
++ await p.mouse.move(150,150);await p.mouse.wheel(0,20);await p.waitForTimeout(200);
++ console.log("RECEIPT_DIAG_WHEEL",JSON.stringify({width,mode,actual:await p.evaluate(()=>({scroll:scrollY,max:document.scrollingElement.scrollHeight-innerHeight,events:receiptWheelTrace}))}));
++ await p.waitForFunction(y=>scrollY>y,before.scroll);await p.waitForTimeout(200);
+  const moved=await projectReceiptGeometry(target);assert.ok(moved.focus&&moved.hit&&moved.top>=0&&moved.bottom<=moved.height);
+  const old=await target.elementHandle();
+  if(mode==="refocus same"){await p.locator('#resources > summary').focus();await center(target);post.revision++;}
+@@ -37375,6 +37387,7 @@ for(const [width,height,scale] of [[320,340,2],[568,300,2],[1180,760,1]])test(`W
+     return [...range.getClientRects()].filter(r=>r.width&&r.height&&(r.left<box.left-.5||r.right>box.right+.5))
+       .map(r=>({text:n.textContent,box:[box.left,box.right],glyph:[r.left,r.right]}));
+   })));
++  console.log("WORK_GLYPH_DIAG",JSON.stringify({width,height,scale,glyphOverflow,blocker:await first.locator("dd").nth(3).evaluate(el=>{const b=el.getBoundingClientRect(),s=getComputedStyle(el),leaf=el.querySelector(".task-report-text")||el,ls=getComputedStyle(leaf),lb=leaf.getBoundingClientRect(),n=leaf.firstChild,chars=[];for(let i=0;i<n.length;i++){const r=new Range();r.setStart(n,i);r.setEnd(n,i+1);for(const q of r.getClientRects())if(q.width&&q.height)chars.push({c:n.data[i],x:q.x,y:q.y,w:q.width,h:q.height,overflow:q.right>b.right+.5});}return {box:[b.left,b.right],leaf:[lb.left,lb.right],font:s.fontFamily,size:s.fontSize,whiteSpace:ls.whiteSpace,overflowWrap:ls.overflowWrap,scroll:leaf.scrollWidth,client:leaf.clientWidth,chars};})}));
+   assert.deepEqual(glyphOverflow,[],"Authored and labelled text fragments must fit their own cells");
+   assert.equal(await reports.locator("button,a,input").count(),0);assert.doesNotMatch(await scope.innerText(),/Unshared body must not appear/);
+   const before=reads.filter(op=>op==="worklog").length;withdrawn=true;

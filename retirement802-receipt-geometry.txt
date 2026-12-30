@@ -1,0 +1,1 @@
+Diagnostic-only real geometry and reveal logs, paired base and retirement, assertions remain. No product source change.
