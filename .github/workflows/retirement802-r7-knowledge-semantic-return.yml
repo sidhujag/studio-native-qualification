@@ -1,0 +1,26 @@
+name: Exact WebKit Knowledge semantic return with deliberate negative controls
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['retirement802-r7-knowledge-semantic-return.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: r7
+            patch: r7
+            head: 0fe26c86566473102aca92049ac34db1fd09cd85
+            tree: 05e61ffd7614b0077f034823c92393c853727b64
+    name: 'knowledge-semantic-${{ matrix.label }}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-retirement802-r7-knowledge-semantic-return.sh "$PWD/run-retirement802-r7-knowledge-semantic-return.sh" webkit "$PWD/webkit-native-wheel-engine.cjs" "${{ matrix.head }}" "${{ matrix.tree }}" "$PWD/retirement802-r7-knowledge-semantic-return-${{ matrix.patch }}.patch"

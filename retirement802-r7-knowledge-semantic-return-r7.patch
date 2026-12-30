@@ -1,0 +1,73 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+index 37ab40a..a806e41 100644
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -23755,6 +23755,14 @@ for(const width of [320,1180])test("Pass27 passive Knowledge evidence cues disti
+     "Independence unconfirmed is visually pending, not independently verified");
+ });
+ 
++// Widening can keep the same raw scroll offset, or the browser can keep
++// the identical visible source passage at its previous visual position
++// after reflow. Neither permits moving to a different reading position.
++function knowledgeReturnPreservesPassage(before,after,returned){
++ return returned.mark===before.mark&&returned.mark===after.mark&&returned.visible&&
++   (returned.y===before.y||Math.abs(returned.top-after.top)<=1);
++}
++
+ for(const width of [320,568])for(const mode of ["alternate visible","alternate clipped","newer detail","newer header","wide only","mobile rotation","closed before rotation"])test("Knowledge selected reader · exact alternate result rotation "+mode+" to "+width,async t=>{
+  const {p,open,handlers,user,posts}=await portal(t,{width:mode==="mobile rotation"?320:1180});await p.setViewportSize({width:1180,height:700});
+  if(mode==="mobile rotation")await p.emulateMedia({forcedColors:"active",reducedMotion:"reduce"});
+@@ -23789,7 +23797,7 @@ for(const width of [320,568])for(const mode of ["alternate visible","alternate c
+    const lines=text.data.split("\n"),length=lines[0].length+1;
+    const line=n=>{range.setStart(text,n*length);range.setEnd(text,n*length+lines[n].length);return range.getBoundingClientRect();};
+    if(mark===null){for(let i=0;i<lines.length;i++){const r=line(i);if(r.top>=pane.top+80&&r.bottom<=pane.bottom-80){mark=i;break;}}}
+-   const r=line(mark);return {mark,y:el.scrollTop,top:r.top-pane.top,visible:r.top>=pane.top&&r.bottom<=pane.bottom,focus:document.activeElement.id||document.activeElement.dataset.item||(document.activeElement.tagName==="BUTTON"?document.activeElement.textContent:document.activeElement.tagName)};
++   const r=line(mark);return {mark,y:el.scrollTop,top:r.top-pane.top,visible:r.top>=pane.top+el.clientTop&&r.bottom<=pane.top+el.clientTop+el.clientHeight&&r.left>=pane.left+el.clientLeft&&r.right<=pane.left+el.clientLeft+el.clientWidth,focus:document.activeElement.id||document.activeElement.dataset.item||(document.activeElement.tagName==="BUTTON"?document.activeElement.textContent:document.activeElement.tagName)};
+  },mark);
+  const before=await read(null);assert.ok(before.mark!==null&&before.visible&&before.y>=400,JSON.stringify(before));
+  assert.equal(before.focus,mode==="newer detail"?"Copy reference":mode==="newer header"?"knowledge-close":rows[4].key);
+@@ -23807,7 +23815,7 @@ for(const width of [320,568])for(const mode of ["alternate visible","alternate c
+  assert.equal(await current.getAttribute("aria-current"),"true");assert.equal(await alternate.getAttribute("aria-current"),null);assert.equal(await detail.locator("h3").textContent(),rows[0].title);
+  if(mode!=="wide only"){
+    await p.setViewportSize({width:1180,height:700});await current.waitFor();
+-   const returned=await read(before.mark);assert.equal(returned.focus,expected);assert.equal(returned.y,before.y,JSON.stringify({before,after,returned}));assert.ok(returned.visible,JSON.stringify({before,after,returned}));
++   const returned=await read(before.mark);assert.equal(returned.focus,expected);assert.ok(knowledgeReturnPreservesPassage(before,after,returned),JSON.stringify({before,after,returned}));
+  }
+  await box.locator("#knowledge-back").press("Enter");await current.waitFor();assert.equal(await current.getAttribute("aria-current"),null);
+  assert.deepEqual(calls,["list",rows[0].key]);assert.deepEqual(posts,[]);
+@@ -23850,7 +23858,7 @@ for(const [width,mode] of [[320,"selected"],[568,"selected"],[320,"selected enla
+  const read=mark=>detail.evaluate((el,{mark,minTop})=>{const pane=el.getBoundingClientRect(),text=el.querySelector(".kb-text").firstChild,range=new Range(),lines=text.data.split("\n"),length=lines[0].length+1;
+    const line=n=>{range.setStart(text,n*length);range.setEnd(text,n*length+lines[n].length);return range.getBoundingClientRect();};
+    if(mark===null)for(let i=0;i<lines.length;i++){const r=line(i);if(r.top>=pane.top+minTop&&r.bottom<=pane.bottom-80){mark=i;break;}}
+-   const r=line(mark),active=document.activeElement;return {mark,y:el.scrollTop,top:r.top-pane.top,visible:r.top>=pane.top&&r.bottom<=pane.bottom,focus:active.id||active.dataset.item||(active.tagName==="BUTTON"?active.textContent:active.tagName)};
++   const r=line(mark),active=document.activeElement;return {mark,y:el.scrollTop,top:r.top-pane.top,visible:r.top>=pane.top+el.clientTop&&r.bottom<=pane.top+el.clientTop+el.clientHeight&&r.left>=pane.left+el.clientLeft&&r.right<=pane.left+el.clientLeft+el.clientWidth,focus:active.id||active.dataset.item||(active.tagName==="BUTTON"?active.textContent:active.tagName)};
+  },{mark,minTop:mode==="selected enlarged"?0:70});
+  const before=await read(null);assert.ok(before.mark!==null&&before.visible&&before.y>=400,JSON.stringify(before));
+  const expectedPrior=mode==="deliberate blur"?"BODY":mode==="newer detail"?"Copy reference":mode==="newer header"?"knowledge-close":mode.includes("search")?"knowledge-search":mode==="container alternate"?rows[4].key:mode==="row action"?"Details":mode==="filter"?"All":paging?"knowledge-status":rows[0].key;
+@@ -23865,7 +23873,25 @@ for(const [width,mode] of [[320,"selected"],[568,"selected"],[320,"selected enla
+  assert.equal(await current.getAttribute("aria-current"),"true");assert.equal(await detail.locator("h3").textContent(),rows[0].title);
+  if(paging){held.resolve(extra);await box.locator('[data-item="'+next.key+'"]').waitFor({state:"attached"});assert.ok(await detail.evaluate(el=>el===document.activeElement));assert.equal((await read(before.mark)).y,before.y);}
+  if(container)await setContainer(740.25);else await p.setViewportSize({width:1180,height:700});
+- await current.waitFor();const returned=await read(before.mark);assert.equal(returned.focus,expected);assert.equal(returned.y,before.y);assert.ok(returned.visible);
++ await current.waitFor();const returned=await read(before.mark);assert.equal(returned.focus,expected);assert.ok(knowledgeReturnPreservesPassage(before,after,returned),JSON.stringify({before,after,returned}));
++ if(mode==="selected enlarged"&&width===320){
++   const wrong=await read(before.mark+1);
++   assert.ok(wrong.visible&&!knowledgeReturnPreservesPassage(before,after,wrong),JSON.stringify({before,after,returned,wrong}));
++   await detail.evaluate(el=>el.scrollTop=el.scrollHeight);
++   const offscreen=await read(before.mark);
++   assert.ok(!offscreen.visible&&!knowledgeReturnPreservesPassage(before,after,offscreen),JSON.stringify({before,after,returned,offscreen}));
++   await detail.evaluate((el,y)=>el.scrollTop=y,returned.y);
++   // A different actual offset of the same still-visible text must fail
++   // both valid alternatives; restore the exact reader before continuing.
++   const delta=[24,-24,40,-40].find(d=>returned.y+d!==before.y&&Math.abs(returned.top-d-after.top)>1&&returned.top-d>=0);
++   assert.ok(delta!==undefined);
++   await detail.evaluate((el,d)=>el.scrollTop+=d,delta);
++   const changed=await read(before.mark);
++   assert.ok(changed.visible&&changed.y!==returned.y&&!knowledgeReturnPreservesPassage(before,after,changed),JSON.stringify({before,after,returned,changed}));
++   await detail.evaluate((el,y)=>el.scrollTop=y,returned.y);
++   const restored=await read(before.mark);
++   assert.ok(knowledgeReturnPreservesPassage(before,after,restored)&&restored.focus===expected,JSON.stringify({returned,restored}));
++ }
+  await box.locator("#knowledge-back").press("Enter");await current.waitFor();assert.equal(await current.getAttribute("aria-current"),null);
+  assert.deepEqual(calls,["list",rows[0].key,...(paging?["next:synthetic"]:[])]);assert.deepEqual(posts,[]);
+ });
