@@ -1,0 +1,1 @@
+Original actual fixture and assertions unchanged except gated geometry logging in paired exact parent/R4.
