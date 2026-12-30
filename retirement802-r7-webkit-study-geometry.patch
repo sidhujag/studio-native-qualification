@@ -1,0 +1,79 @@
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -11382,6 +11382,13 @@
+  const source=mode==="invoice"?study.locator("details > summary").filter({hasText:"Shared invoice"}):nested;await source.waitFor();
+  const held=Promise.withResolvers(),started=Promise.withResolvers();handlers.learning=()=>{started.resolve();return held.promise;};t.after(()=>held.resolve(data));
+  const count=reads.filter(op=>op==="learning").length;await refresh.press("Enter");await started.promise;
++ await p.evaluate(()=>{
++   window.studyTiming=[];
++   const record=(phase,e)=>{const active=document.activeElement,r=active.getBoundingClientRect();studyTiming.push({phase,at:Math.round(performance.now()),y:scrollY,target:active.textContent?.slice(0,65),rect:[r.top,r.bottom],full:r.height>0&&r.top>=0&&r.bottom<=innerHeight,source:e?.type,details:active.closest("details[data-study-id]")?.dataset.studyId});};
++   for(const type of ["focusin","scroll","wheel","keydown"])window.addEventListener(type,e=>{if(type==="keydown"&&e.key!=="Tab")return;record(type,e);if(type==="focusin")requestAnimationFrame(()=>record("focus-frame"));},{capture:true,passive:true});
++   for(const name of ["scrollTo","scrollBy"]){const original=window[name];window[name]=function(...args){record("JS-"+name);return original.apply(this,args);};}
++   record("pending");
++ });
+  const geometry=()=>p.evaluate(()=>{const a=document.activeElement,r=a.getBoundingClientRect(),body=document.querySelector("#experiments");const marker=[...body.querySelectorAll("[data-study-id] > summary")].find(e=>{const b=e.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight&&e!==a;});return {active:a.tagName+":"+(a.textContent||"").slice(0,80),y:scrollY,rect:[r.top,r.bottom],h:innerHeight,hit:r.width>0&&r.height>0&&a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),marker:marker?{id:marker.parentElement.dataset.studyId,top:marker.getBoundingClientRect().top}:null};});
+  if(mode==="visible"||mode==="invoice"){
+   const trace=[];for(let i=0;i<20;i++){await p.keyboard.press("Tab");trace.push(await p.evaluate(()=>document.activeElement.textContent?.slice(0,80)||document.activeElement.tagName));if(await source.evaluate(e=>e===document.activeElement))break;}assert.ok(await source.evaluate(e=>e===document.activeElement),JSON.stringify(trace));await p.waitForTimeout(80);console.log("STUDY_NATIVE_TRAVERSE",JSON.stringify({width,scale,mode,trace}));
+@@ -11402,7 +11409,7 @@
+  const preserved=["clipped","wheel return","raw small"].includes(mode);await p.evaluate(()=>{window.studyReveals=[];const original=Element.prototype.scrollIntoView;Element.prototype.scrollIntoView=function(...args){if(this.closest("#experiments"))studyReveals.push(this.textContent);return original.apply(this,args);};});
+  const response={...data,studies:mode==="removed"?data.studies.filter(s=>s.id!==7):data.studies.map(s=>s.id===7?{...s,revision:s.revision+1}:s)};
+  held.resolve(response);await waitPassiveLearningRefresh(p);if(mode==="removed")await study.waitFor({state:"detached"});else await heading.waitFor();
+- const after=await geometry();console.log("STUDY_NESTED_FOCUS",JSON.stringify({width,scale,mode,before,chosen,after}));
++ const after=await geometry();console.log("STUDY_FOCUS_TIMING",JSON.stringify({width,scale,mode,timing:await p.evaluate(()=>studyTiming),reveals:await p.evaluate(()=>studyReveals)}));console.log("STUDY_NESTED_FOCUS",JSON.stringify({width,scale,mode,before,chosen,after}));
+  assert.deepEqual(posts,[]);assert.equal(reads.filter(op=>op==="learning").length,count+1);
+  const target=mode==="removed"||mode==="newer"?outer:heading;assert.ok(await target.evaluate(e=>e===document.activeElement),JSON.stringify(after));
+  if(!preserved)assert.ok(after.hit&&after.rect[0]>=-1&&after.rect[1]<=after.h+1,JSON.stringify(after));
+@@ -24741,7 +24748,7 @@
+   assert.deepEqual(posts,[]);assert.equal(reads.filter(op=>op==="knowledge").length,2);
+ });
+ 
+-for(const type of ["guide","note"])for(const [width,height] of [[568,280],[1180,340]])for(const mode of ["visible","clipped","offscreen","newer"])test("Public "+type+" reading rotation · "+mode+" source narrows at "+width+"x"+height,async t=>{
++for(const type of ["guide","note"])for(const [width,height] of [[568,280],[1180,340]])for(const mode of ["visible","clipped","offscreen","newer","native-visible"])test("Public "+type+" reading rotation · "+mode+" source narrows at "+width+"x"+height,async t=>{
+   const {p,open,handlers,user,reads,posts}=await portal(t,{width});
+   await p.setViewportSize({width,height});
+   Object.assign(user,{conversations:true,briefing:true});
+@@ -24775,11 +24782,25 @@
+   assert.ok(await box.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   assert.ok(await detail.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight>el.clientHeight));
+   if(type==="guide")assert.ok(await pre.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+-  await source.focus();
++  await p.evaluate(()=>{
++    const d=document.getElementById("knowledge-detail"),a=d.querySelector(".kb-source a");
++    window.guideTiming=[];
++    const snap=(phase,e)=>{const r=a.getBoundingClientRect(),b=d.getBoundingClientRect();guideTiming.push({phase,at:Math.round(performance.now()),y:d.scrollTop,active:document.activeElement?.tagName,source:document.activeElement===a,rect:[r.top,r.bottom],clip:[b.top,b.bottom],event:e?.type});};
++    window.guideSnap=snap;
++    for(const type of ["focusin","scroll"])d.addEventListener(type,e=>{snap(type,e);if(type==="focusin")requestAnimationFrame(()=>snap("focus-frame"));},{capture:true,passive:true});
++    snap("before");
++  });
++  if(mode==="native-visible"){
++    for(let n=0;n<16&&!(await source.evaluate(el=>el===document.activeElement));n++)await p.keyboard.press("Tab");
++    assert.ok(await source.evaluate(el=>el===document.activeElement));
++    await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
++  }else await source.focus();
+   const visible=await source.evaluate(el=>{
+     const r=el.getBoundingClientRect(),d=el.closest("#knowledge-detail").getBoundingClientRect();
+     return {focus:el===document.activeElement,top:r.top,bottom:r.bottom,left:r.left,right:r.right,clipTop:d.top,clipBottom:d.bottom,y:el.closest("#knowledge-detail").scrollTop};
+   });
++  await p.evaluate(async()=>{guideSnap("immediate");await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));guideSnap("settled");});
++  console.log("GUIDE_SOURCE_TIMING",JSON.stringify({type,width,height,mode,timing:await p.evaluate(()=>guideTiming)}));
+   assert.ok(visible.focus&&visible.left>=0&&visible.right<=width&&visible.top>=Math.max(0,visible.clipTop)-1&&visible.bottom<=Math.min(height,visible.clipBottom)+1,JSON.stringify(visible));
+   const frames=()=>p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   await frames();
+@@ -24809,7 +24830,7 @@
+     const r=el.getBoundingClientRect(),d=el.closest("#knowledge-detail").getBoundingClientRect();
+     return {focus:el===document.activeElement,top:r.top,bottom:r.bottom,left:r.left,right:r.right,clipTop:d.top,clipBottom:d.bottom,y:el.closest("#knowledge-detail").scrollTop};
+   });
+-  if(mode==="visible"){
++  if((mode==="visible"||mode==="native-visible")){
+     assert.ok(narrowed.focus&&narrowed.left>=0&&narrowed.right<=320&&narrowed.top>=Math.max(0,narrowed.clipTop)&&narrowed.bottom<=Math.min(240,narrowed.clipBottom),JSON.stringify({visible,narrowed}));
+     // Widen back without a read or a focus handoff.
+     await p.setViewportSize({width,height});await frames();
+@@ -24821,7 +24842,7 @@
+     assert.ok(narrowed.focus&&narrowed.top>=narrowed.clipBottom&&narrowed.y===0,JSON.stringify({prior,narrowed}));
+   }else assert.ok(narrowed.focus&&(narrowed.top<narrowed.clipTop||narrowed.bottom>narrowed.clipBottom),JSON.stringify({prior,narrowed}));
+   const writes=await detail.evaluate(el=>{const values=el.probeWrites.slice();delete el.scrollTop;delete el.probeWrites;return values;});
+-  if(mode==="visible")assert.ok(writes.length>0);
++  if((mode==="visible"||mode==="native-visible"))assert.ok(writes.length>0);
+   else assert.deepEqual(writes,[],JSON.stringify({prior,narrowed}));
+   await p.locator("#knowledge-back").press("Enter");await card.waitFor();
+   await p.locator("#knowledge-close").press("Enter");await box.waitFor({state:"hidden"});

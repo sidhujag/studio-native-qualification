@@ -1,0 +1,1 @@
+Exact R7 passive Study native Tab, refresh fallback and guide focus timing/geometry; independent native Tab control, original assertions retained.
