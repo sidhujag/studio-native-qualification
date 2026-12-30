@@ -1,0 +1,1 @@
+Diagnostic overlay only, original assertions/deadlines/trusted pointer target unchanged. Paired parent/R4.

@@ -1,0 +1,16 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -1981,8 +1981,11 @@
+  const wheel=async delta=>{
+    const before=await list.evaluate(el=>el.scrollTop);const box=await list.boundingBox();
+    await p.evaluate(()=>{window.realInboxWheel=null;window.addEventListener("wheel",e=>window.realInboxWheel={trusted:e.isTrusted,delta:e.deltaY},{once:true,capture:true,passive:true});});
++   const diag=()=>p.evaluate(({x,y})=>{const l=document.getElementById("inbox-items"),d=document.getElementById("chat-inbox"),e=document.elementFromPoint(x,y);return {list:l.getBoundingClientRect().toJSON(),dialog:d.getBoundingClientRect().toJSON(),listY:l.scrollTop,dialogY:d.scrollTop,max:l.scrollHeight-l.clientHeight,point:[x,y],hit:l.contains(e),element:e?.id||e?.className,active:document.activeElement.id,wheel:window.realInboxWheel};},{x:box.x+box.width/2,y:box.y+box.height/2});
++   const first=await diag();
+    await p.mouse.move(box.x+box.width/2,box.y+box.height/2);await p.mouse.wheel(0,delta);
+-   await p.waitForFunction(y=>Math.abs(document.getElementById("inbox-items").scrollTop-y)<=1,before+delta);
++   try{await p.waitForFunction(y=>Math.abs(document.getElementById("inbox-items").scrollTop-y)<=1,before+delta);}catch(error){console.log("INBOX_WHEEL_DIAGNOSTIC",JSON.stringify({first,last:await diag(),before,delta}));throw error;}
++   console.log("INBOX_WHEEL_DIAGNOSTIC",JSON.stringify({first,last:await diag(),before,delta}));
+    assert.deepEqual(await p.evaluate(()=>realInboxWheel),{trusted:true,delta});
+  };
+  const countOnly=mode.startsWith("count"),atTop=mode==="top"||mode==="count at top",newer=mode.endsWith("newer viewport");
