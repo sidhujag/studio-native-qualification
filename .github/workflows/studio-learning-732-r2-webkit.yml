@@ -1,0 +1,17 @@
+name: Studio Learning exact unchanged reader R2 WebKit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['studio-learning-732-r2-webkit.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-studio-learning-732-r2-webkit.sh "$PWD/run-studio-learning-732-r2-webkit.sh" webkit "$PWD/webkit-desktop-wheel-engine.cjs"
