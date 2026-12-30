@@ -1,0 +1,28 @@
+name: Exact Resources Help reader candidate paired parent and retirement
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['retirement802-help-candidate.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: parent
+            head: 4ae74c2698982eea2b5d4adcbbe9f356bc635373
+            tree: fcc3056bb6ce8469b56e195be97fd623dec8fd4f
+          - label: retirement
+            head: c14bd810a78145096f1ea8415e0dfe0dab657204
+            tree: a72099ab83e83b9416376f2a0b2d0c8d8a06f2d9
+    name: 'help-${{ matrix.label }}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-retirement802-help-candidate.sh "$PWD/run-retirement802-help-candidate.sh" chromium "$PWD/webkit-native-wheel-engine.cjs" "${{ matrix.head }}" "${{ matrix.tree }}" "$PWD/help-drift-candidate.patch"
