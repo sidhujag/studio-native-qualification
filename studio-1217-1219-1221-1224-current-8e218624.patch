@@ -1,0 +1,320 @@
+diff --git a/portal/hosting.js b/portal/hosting.js
+--- a/portal/hosting.js
++++ b/portal/hosting.js
+@@ -84,6 +84,8 @@
+     const note=message.value.trim();
+     // Match the server's Unicode character count, even for emoji.
+     message.setCustomValidity([...note].length>240?"Use up to 240 characters.":
++      // Python isprintable() rejects separators other than ordinary space.
++      /[^\p{L}\p{M}\p{N}\p{P}\p{S} ]/u.test(note)?"Use one line of printable text.":
+       /[\p{C}\p{Zl}\p{Zp}<>@]|:\/\/|www\.|join1_/iu.test(note.normalize("NFKC"))?
+       "Use plain text without addresses, links or codes.":"");
+     const invalid=message.validity.customError;
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -15392,12 +15392,20 @@
+   f.submit=()=>{email.invites=[pendingEmail];return f.submitReceipt();};
+   await p.fill("#invite-address",inviteAddress);
+   const hint=await p.innerText("#invite-message-hint");
+-  for(const bad of [note+"a","Two\u2028lines","Email me@example.invalid","https://example.invalid"]){
++  let reviews=0;
++  const unexpectedReview=d=>{reviews++;return d.dismiss();};
++  p.on("dialog",unexpectedReview);
++  for(const bad of [note+"a","Two\u2028lines","Email me@example.invalid","https://example.invalid",
++    "Bonjour équipe\u00a0!","Bonjour équipe\u202f!","Bonjour équipe\u2009!"]){
+     await p.fill("#invite-message",bad);await p.click("#email-send");
+     assert.ok(await p.locator("#invite-message:invalid").count());
+     assert.equal(await p.getAttribute("#invite-message","aria-invalid"),"true");
+     assert.equal(await p.innerText("#invite-message-hint"),await p.locator("#invite-message").evaluate(input=>input.validationMessage));
++    assert.equal(await p.inputValue("#invite-message"),bad);
++    assert.equal(await p.inputValue("#invite-address"),inviteAddress);
+   }
++  p.off("dialog",unexpectedReview);
++  assert.equal(reviews,0);
+   assert.deepEqual(posts,[]);
+   await p.fill("#invite-message",note);
+   assert.equal(await p.getAttribute("#invite-message","aria-invalid"),null);
+@@ -58197,3 +58205,121 @@
+    assert.equal(posts.length,1);assert.equal(posts[0].body.usage_ref,validRef);assert.ok(question.includes(validRef));
+  }
+ });
++
++// Losing the Inbox projection on a successful same-owner Work snapshot
++// retires the dialog and its original launcher, not a newer focus.
++for(const width of [320,1180])for(const mode of ["open reader","launcher","same","newer"])
++test("Work Inbox · passive projection retirement "+width+" "+mode,async t=>{
++ const {p,open,handlers,posts,reads}=await inboxFixture(t,width);
++ let projection={unread:1,latest:[{thread:"decision:13",id:18,kind:"decision",sender:"eng",title:"Fictional question",count:1}]};
++ handlers.inbox=()=>projection;await open("/#activity");await p.setViewportSize({width,height:340});await pauseAfterSetup(p);
++ const opener=p.locator("#open-inbox"),heading=p.locator("#work-tools-heading"),dialog=p.locator("#chat-inbox"),
++   row=dialog.locator('[data-thread="decision:13"]'),outside=p.locator("#logout");
++ const measure=locator=>locator.evaluate(async el=>{const {elementPlacement}=await import("/ui.js"),r=el.getBoundingClientRect();return {focus:el===document.activeElement,keyboard:el.matches(":focus-visible"),full:elementPlacement(el)?.full,
++   hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),y:scrollY};});
++ await opener.focus();
++ if(mode!=="launcher"){
++   await p.keyboard.press("Enter");await row.waitFor();await row.focus();
++   await p.keyboard.press("Shift+Tab");await p.keyboard.press("Tab");
++   assert.ok((await measure(row)).focus&&(await measure(row)).keyboard);
++ }
++ const target=mode==="launcher"?opener:row,before=await measure(target);
++ assert.ok(before.focus&&before.full&&before.hit,JSON.stringify(before));
++ if(mode==="newer"){
++   await p.keyboard.press("Escape");await dialog.waitFor({state:"hidden"});await outside.focus();
++   assert.ok((await measure(outside)).focus);
++ }
++ const count=reads.filter(op=>op==="snapshot").length,read=p.waitForResponse(r=>r.url().includes("op=snapshot"));
++ projection=mode==="same"?{unread:1,latest:[{...projection.latest[0],title:"Updated fictional question"}]}:undefined;
++ await p.clock.fastForward(5200);await (await read).finished();
++ if(mode==="same")await row.getByText("Decision needed · Updated fictional question",{exact:true}).waitFor();
++ else{await opener.waitFor({state:"hidden"});await dialog.waitFor({state:"hidden"});}
++ const after=await measure(mode==="same"?row:mode==="newer"?outside:heading);
++ console.log("WORK_INBOX_PROJECTION_RETIRE",JSON.stringify({width,mode,before,after,active:await p.evaluate(()=>document.activeElement.id||document.activeElement.tagName)}));
++ assert.ok(after.focus&&after.full&&after.hit,JSON.stringify(after));
++ assert.equal(await dialog.evaluate(el=>el.open),mode==="same");
++ assert.equal(reads.filter(op=>op==="snapshot").length,count+1);
++ assert.deepEqual(posts,[]);
++});
++
++for(const [width,height,scale,dir] of [[1180,241,3,"ltr"],[1180,241,3,"rtl"],[1180,760,1,"ltr"],[1180,760,1,"rtl"],[320,640,1,"ltr"],[320,180,2,"rtl"]])
++test("Team directory · native search aperture "+[width,height,scale,dir].join(" "),async t=>{
++  const {p,ready,posts}=await boardDesk(t,width,{wheel:true});
++  await ready();await p.locator("#team-people").press("Enter");
++  const field=p.locator("#find"),directory=p.locator("#directory");await field.waitFor();
++  await p.evaluate(({scale,dir})=>{document.documentElement.dir=dir;const box=document.querySelector("#workspace"),nodes=[box,...box.querySelectorAll("*")],sizes=nodes.map(e=>parseFloat(getComputedStyle(e).fontSize));nodes.forEach((e,i)=>e.style.setProperty("font-size",sizes[i]*scale+"px","important"));},{scale,dir});
++  await p.setViewportSize({width,height});
++  await directory.evaluate(async d=>{const {elementPlacement}=await import("/ui.js");window.teamApertureSample=null;d.addEventListener("input",e=>{
++    if(!e.isTrusted||e.target.id!=="find")return;const a=e.target,r=a.getBoundingClientRect(),g=elementPlacement(a);
++    teamApertureSample={focus:a===document.activeElement,full:g?.full,hit:a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),value:a.value};
++  });});
++  const geometry=()=>field.evaluate(async field=>{
++    const {elementPlacement}=await import("/ui.js"),row=field.closest("#roster-query"),filters=row.querySelector("#filters"),r=field.getBoundingClientRect(),b=filters.getBoundingClientRect(),q=row.getBoundingClientRect(),style=getComputedStyle(field),ctx=document.createElement("canvas").getContext("2d");
++    ctx.font=style.font;
++    const controls=[...filters.querySelectorAll("button,select")].map(e=>{const z=e.getBoundingClientRect();return {name:e.textContent||e.getAttribute("aria-label"),within:z.left>=b.left-.5&&z.right<=b.right+.5,width:z.width,height:z.height};});
++    return {focus:field===document.activeElement,full:elementPlacement(field)?.full,hit:field.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),value:field.value,
++      rect:r.toJSON(),filter:b.toJSON(),row:q.toJSON(),sameLine:r.top<b.bottom&&r.bottom>b.top,
++      overlap:Math.max(0,Math.min(r.right,b.right)-Math.max(r.left,b.left))*Math.max(0,Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top)),
++      content:field.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight),glyph:ctx.measureText(field.value).width,font:parseFloat(style.fontSize),
++      scroll:row.scrollWidth-row.clientWidth,filterScroll:filters.scrollWidth-filters.clientWidth,select:!!filters.querySelector("select"),controls};
++  });
++  // Actual keyboard traversal and the first editable glyph, not a programmatic value set.
++  await field.focus();await p.keyboard.press("Shift+Tab");await p.keyboard.press("Tab");await p.keyboard.type("N");
++  const sample=await p.evaluate(()=>teamApertureSample),after=await geometry();
++  console.log("TEAM_SEARCH_APERTURE",JSON.stringify({width,height,scale,dir,sample,after}));
++  assert.deepEqual(sample,{focus:true,full:true,hit:true,value:"N"});
++  assert.ok(after.focus&&after.full&&after.hit&&after.content>=after.glyph+after.font,JSON.stringify(after));
++  assert.ok(after.overlap<=1&&after.scroll<=1&&after.filterScroll<=1,JSON.stringify(after));
++  assert.ok(after.controls.length>0&&after.controls.every(c=>c.name&&c.within&&c.width>0&&c.height>0));
++  assert.equal(after.select,width<560);
++  if(width===1180&&scale===1)assert.ok(after.sameLine,"Existing ordinary desktop layout fits on one line");
++  if(width===1180&&scale===3)assert.ok(!after.sameLine,"Magnified departments wrap rather than erase Search");
++  await p.locator("#directory-clear").press("Enter");
++  const immediate=await geometry();await p.waitForTimeout(200);
++  const cleared=await geometry();
++  // Clear owns its value and focus; native focus scrolling may settle
++  // separately. The layout must retain a usable, nonoverlapping aperture.
++  console.log("TEAM_SEARCH_CLEAR",JSON.stringify({width,height,scale,dir,immediate,cleared}));
++  assert.ok(cleared.focus&&cleared.value===""&&cleared.content>=cleared.font&&cleared.overlap<=1,JSON.stringify(cleared));
++  assert.equal(await p.locator("#team-people").getAttribute("aria-pressed"),"true");
++  // boardDesk performs an initial synthetic catalog read, not a write.
++  assert.deepEqual(posts.filter(c=>!(c.op==="apps"&&c.body?.action==="catalog")),[]);
++});
++
++// A blocked navigation is not a new conversation. Its existing status
++// should be readable in the current dialog without retargeting keyboard focus.
++for(const [width,height] of [[320,340],[1180,340],[320,640],[1180,640]])
++test("Inbox blocked navigation · actual refusal feedback "+width+"x"+height,async t=>{
++ const {p,start,handlers,posts,reads,rail,aster}=await chatDesk(t,width);
++ const target={thread:"decision:10",id:99,kind:"decision",sender:"eng",title:"Review the fictional evidence",count:1};
++ const other=Array.from({length:9},(_,i)=>({thread:"group:"+(100+i),id:98-i,kind:"mention",sender:"eng",title:"Fictional channel "+i,count:1}));
++ handlers.inbox=()=>({unread:10,latest:[target,...other]});
++ await start();await p.click(aster);await p.waitForSelector("#messages article");
++ await p.setViewportSize({width,height});await pauseAfterSetup(p);
++ const draft=p.locator("#draft");await draft.fill("Keep this exact unfinished private draft.");await draft.evaluate(el=>el.setSelectionRange(5,16,"backward"));
++ await rail();await p.click("#rail-inbox");
++ const dialog=p.locator("#chat-inbox"),row=dialog.locator('[data-thread="decision:10"]'),hint=p.locator("#inbox-hint");
++ await row.waitFor();await row.focus();await p.keyboard.press("Shift+Tab");await p.keyboard.press("Tab");
++ const rowGeometry=()=>row.evaluate(async el=>{const {elementPlacement}=await import("/ui.js"),r=el.getBoundingClientRect();return {
++   focus:el===document.activeElement,keyboard:el.matches(":focus-visible"),full:elementPlacement(el)?.full,
++   hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};});
++ const before=await rowGeometry();assert.ok(before.focus&&before.keyboard&&before.full&&before.hit,JSON.stringify(before));
++ const geometry=()=>hint.evaluate(async el=>{
++   const {elementPlacement}=await import("/ui.js"),place=elementPlacement(el),n=el.firstChild,q=new Range(),glyphs=[];
++   if(n?.nodeType===Node.TEXT_NODE)for(let i=0;i<n.length;i++){if(/\s/u.test(n.data[i]))continue;q.setStart(n,i);q.setEnd(n,i+1);const r=q.getBoundingClientRect(),clip=place.clip;
++     glyphs.push({positive:r.width>0&&r.height>0,full:r.top>=clip.top-.5&&r.bottom<=clip.bottom+.5&&r.left>=clip.left-.5&&r.right<=clip.right+.5,hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))});
++   }
++   return {text:el.textContent,full:place?.full,scroll:el.closest("dialog").scrollTop,list:document.querySelector("#inbox-items").scrollTop,
++    total:glyphs.length,positive:glyphs.filter(g=>g.positive).length,visible:glyphs.filter(g=>g.full&&g.hit).length};
++ });
++ const initial=await geometry(),n=reads.filter(op=>["briefing","conversation","worklog"].includes(op)).length;
++ await p.keyboard.press("Enter");await p.waitForFunction(()=>document.querySelector("#inbox-hint").textContent==="Finish the current conversation before opening this message.");
++ const after=await geometry(),focused=await rowGeometry();
++ console.log("INBOX_BLOCKED_CURRENT_FEEDBACK",JSON.stringify({width,height,before,initial,after,focused}));
++ assert.ok(after.total>0&&after.positive===after.total&&after.visible===after.total,JSON.stringify({initial,after}));
++ assert.ok(focused.focus&&focused.keyboard);assert.equal(await dialog.evaluate(el=>el.open),true);
++ assert.equal(await p.textContent("#person"),"Aster");
++ assert.deepEqual(await draft.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd,el.selectionDirection]),["Keep this exact unfinished private draft.",5,16,"backward"]);
++ assert.equal(reads.filter(op=>["briefing","conversation","worklog"].includes(op)).length,n);
++ assert.deepEqual(posts,[]);
++});
+diff --git a/portal/inbox.js b/portal/inbox.js
+--- a/portal/inbox.js
++++ b/portal/inbox.js
+@@ -11,7 +11,7 @@
+   const dialog=$("chat-inbox"),alerts=new Map(),reads=new Map(),sent=new Map();
+   const opt="studio.chat.alerts",mark="studio.chat.last",list=$("inbox-items"),readingMarks=new WeakMap();
+   let current=[],ready=false,hiddenTimer,serial=0,rendered="",cleanupSeq=0;
+-  let unavailable=false,watching=null,releaseLock,offpage=0,permissionRequest=null,railReturn=null;
++  let unavailable=false,watching=null,releaseLock,offpage=0,permissionRequest=null,railReturn=null,workReturn=false;
+   const rowMotion=new WeakSet(),listReader=watchReaderScroll({
+     events:dialog,focused:()=>list.contains(document.activeElement)&&document.activeElement.dataset.thread?document.activeElement:null,
+     position:()=>list.scrollTop+dialog.scrollTop,
+@@ -75,7 +75,11 @@
+     window.focus();
+     if(!owner())return;
+     if(!canSwitch(row.thread)){
++      const hint=$("inbox-hint");
+       text("inbox-hint","Finish the current conversation before opening this message.");
++      // Make the current refusal visible without transferring focus from
++      // the chosen row. A notification outside the dialog must not scroll it.
++      if(dialog.open&&hint.getClientRects().length)reveal(hint);
+       return;
+     }
+     const active=document.activeElement;
+@@ -383,7 +387,7 @@
+   }
+   function update(inbox){
+     if(!owner())return;
+-    if(!inbox){if(ready)clear();return;}
++    if(!inbox){if(ready)clear(true);return;}
+     stale(false);
+     serial++;
+     $("open-inbox").hidden=false;
+@@ -422,11 +426,12 @@
+     if(!owner()||dialog.open)return;
+     const active=document.activeElement;
+     railReturn=$("rail-priority").contains(active)?active:null;
++    workReturn=active===$("open-inbox");
+     permissions();
+     dialog.showModal();
+   };
+   function closeInbox(){
+-    const opener=railReturn;railReturn=null;
++    const opener=railReturn;railReturn=null;workReturn=false;
+     dialog.close();
+     // Native return works while the launching decision shortcut survives.
+     // If a refresh removed it during this dialog, return to Inbox itself.
+@@ -648,12 +653,24 @@
+     }finally{motion?.close();}
+   }
+   $("organize").ontoggle=()=>review();
+-  function clear(){
++  function clear(passive=false){
++    const opener=$("open-inbox"),active=document.activeElement;
++    // Only an accepted current owner projection can retire this Work
++    // launcher or the Inbox visit it actually opened. Session cleanup and
++    // rail launchers keep their established focus handling.
++    const owned=passive&&owner()&&(active===opener||workReturn&&dialog.open&&dialog.contains(active));
++    const revealWork=owned&&elementPlacement(active)?.full&&!rowMotion.has(active)&&listReader.snapshot()!==active;
+     release();
+-    serial++;permissionRequest=null;railReturn=null;clearTimeout(hiddenTimer);current=[];ready=false;offpage=0;rendered="";reads.clear();sent.clear();closeAlerts();
++    serial++;permissionRequest=null;railReturn=null;workReturn=false;clearTimeout(hiddenTimer);current=[];ready=false;offpage=0;rendered="";reads.clear();sent.clear();closeAlerts();
+     $("inbox-window").hidden=true;text("inbox-window","");
+-    dialog.close();list.replaceChildren();$("open-inbox").hidden=true;
++    dialog.close();list.replaceChildren();opener.hidden=true;
+     stale(false);updateCounts(null);
++    const heading=$("work-tools-heading");
++    if(owned&&heading.getClientRects().length&&[document.body,opener].includes(document.activeElement)){
++      heading.tabIndex=-1;heading.focus({preventScroll:true});
++      if(revealWork&&document.activeElement===heading&&!elementPlacement(heading)?.full)
++        heading.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
++    }
+   }
+   return {update,seen,visibility,release,clear,stale};
+ }
+diff --git a/portal/style.css b/portal/style.css
+--- a/portal/style.css
++++ b/portal/style.css
+@@ -340,6 +340,7 @@
+ #email-invitations article>div:first-child{flex:1 1 20rem}
+ #email-invitations small{display:block;margin-top:3px}
+ #email-invitations button{padding:8px 12px}
++@media(any-pointer:coarse){#email-invitations button{min-width:44px;min-height:44px}}
+ #invitation-value{max-height:10em;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+ #resources details summary{font-size:19px;cursor:pointer}
+ #resources .buttons{flex-wrap:wrap;margin-top:15px}
+diff --git a/tests/invitation_touch_static.cjs b/tests/invitation_touch_static.cjs
+new file mode 100644
+--- /dev/null
++++ b/tests/invitation_touch_static.cjs
+@@ -0,0 +1,49 @@
++// Detached production-shaped invitation receipt buttons; no application,
++// invitation data, action activation, navigation, or requests.
++const {before,after,test}=require("node:test"),assert=require("node:assert/strict");
++const fs=require("node:fs"),path=require("node:path"),{chromium}=require("playwright-core");
++const portal=path.resolve(__dirname,"../portal"),css=fs.readFileSync(path.join(portal,"style.css"),"utf8");
++const oldCss=css.replace(/\s*#email-invitations button\{min-width:44px;min-height:44px\}/,"");
++const html=fs.readFileSync(path.join(portal,"index.html"),"utf8"),region=html.match(/<div id="email-invitations"[^>]*><\/div>/)?.[0].replace(" hidden>"," >");
++const hosting=html.match(/<details id="hosting"[^>]*>\s*(<summary[^>]*>[\s\S]*?<\/summary>)/)?.[1];
++assert.ok(region&&hosting);
++const card=(label,detail,actions=true)=>'<article><div><strong>'+label+'</strong><small>'+detail+'</small></div>'+(actions?'<div class="buttons"><button type="button" aria-label="Reissue invitation for '+label+'">Reissue</button><button class="danger" type="button" aria-label="Revoke invitation for '+label+'">Revoke</button></div>':'')+'</article>';
++const cards=card("a•••@b•••.test · 12345678","Invitation sent · Invitation expires 1/12/2027")+card("c•••@d•••.test · 87654321","Invitation delivery unconfirmed")+card("e•••@f•••.test · 00001111","Revoked",false);
++const content=region.replace("></div>",">"+cards+"</div>");
++let browser;before(async()=>browser=await chromium.launch({executablePath:process.env.CHROME_PATH}));after(()=>browser?.close());
++const nextAction=(p,reverse=false)=>p.keyboard.press((process.platform==="darwin"&&p.context().browser().browserType().name()==="webkit"?"Alt+":"")+(reverse?"Shift+":"")+"Tab");
++for(const width of [320,568,1180])for(const scale of [1,2,3])for(const dir of ["ltr","rtl"])for(const coarse of [false,true])if(scale!==3||coarse&&width!==568)test("Invitation receipt touch "+[width,scale,dir,coarse?"coarse":"fine"].join(" "),async t=>{
++ const p=await browser.newPage({viewport:{width,height:760},offline:true,serviceWorkers:"block",hasTouch:coarse,isMobile:coarse});t.after(()=>p.close());
++ const requests=[];await p.route("**/*",r=>{requests.push(r.request().url());return r.abort();});
++ await p.setContent('<!doctype html><html dir="'+dir+'"><meta name="viewport" content="width=device-width,initial-scale=1"><style id="theme">'+oldCss+'</style><main class="shell"><section id="settings"><section class="panel" id="collaboration"><details id="hosting" open>'+hosting+'<div class="settings-stack"><section id="assembly"><form id="shared-work"><h3>Goal &amp; direction</h3><p>Fictional local goal.</p></form><section id="team-invitations"><h3 id="assembly-heading">Invitations</h3>'+content+'</section></section></div></details></section></section></main></html>');
++ await p.evaluate(scale=>{const els=[...document.querySelectorAll("#settings,#settings *")],sizes=els.map(e=>parseFloat(getComputedStyle(e).fontSize));if(scale!==1)els.forEach((e,i)=>e.style.setProperty("font-size",sizes[i]*scale+"px","important"));},scale);
++ assert.equal(await p.evaluate(()=>matchMedia("(any-pointer:coarse)").matches),coarse);
++ const reader=p.locator("#email-invitations"),controls=reader.getByRole("button");assert.equal(await controls.count(),4);
++ const measure=async()=>{
++   const results=[];
++   for(const b of await controls.all()){
++    await b.scrollIntoViewIfNeeded();results.push(await b.evaluate(e=>{
++      const r=e.getBoundingClientRect(),port=e.closest("#email-invitations"),pr=port.getBoundingClientRect(),x=r.left+r.width/2,hit=(x,y)=>e.contains(document.elementFromPoint(x,y)),glyphs=[],n=e.firstChild,q=new Range();
++      let run=0,longest=0;for(let y=Math.floor(r.top)-1;y<=Math.ceil(r.bottom);y++){if(hit(x,y))longest=Math.max(longest,++run);else run=0;}
++      for(const m of n.data.matchAll(/\S/gu)){q.setStart(n,m.index);q.setEnd(n,m.index+m[0].length);const a=q.getBoundingClientRect();glyphs.push({full:a.width>0&&a.height>0&&a.left>=r.left-.5&&a.right<=r.right+.5&&a.top>=r.top-.5&&a.bottom<=r.bottom+.5,hit:hit(a.left+a.width/2,a.top+a.height/2)});}
++      return {rect:[r.left,r.top,r.width,r.height],scroll:port.scrollTop,port:[pr.left,pr.top,pr.width,pr.height],
++       continuous:longest,glyphs,hits:[hit(r.left+1,r.top+r.height/2),hit(r.right-1,r.top+r.height/2)],label:e.getAttribute("aria-label"),text:e.textContent,
++       overflow:port.scrollWidth-port.clientWidth,doc:document.documentElement.scrollWidth-innerWidth};
++    }));
++   }
++   return results;
++ };
++ const focus=async()=>{await reader.focus();for(const b of await controls.all()){await nextAction(p);assert.ok(await b.evaluate(e=>e===document.activeElement&&e.matches(":focus-visible")&&getComputedStyle(e).outlineStyle!=="none"));}for(const b of (await controls.all()).slice(0,-1).reverse()){await nextAction(p,true);assert.ok(await b.evaluate(e=>e===document.activeElement));}await nextAction(p,true);assert.ok(await reader.evaluate(e=>e===document.activeElement));};
++ const reset=()=>p.evaluate(()=>{window.scrollTo(0,0);document.getElementById("email-invitations").scrollTop=0;});
++ await reset();const old=await measure();await focus();
++ await p.evaluate(css=>document.getElementById("theme").textContent=css,css);await reset();const next=await measure();await focus();
++ console.log("INVITE_TOUCH",JSON.stringify({width,scale,dir,coarse,old,next}));
++ for(const [i,n] of next.entries()){
++  assert.ok(n.glyphs.length===n.text.length&&n.glyphs.every(g=>g.full&&g.hit)&&n.hits.every(Boolean)&&n.overflow<=1&&n.doc<=1,JSON.stringify({i,n}));
++  assert.equal(n.label,old[i].label);
++  if(coarse)assert.ok(n.rect[2]>=44&&n.rect[3]>=44&&n.continuous>=44,JSON.stringify(n));
++  else assert.deepEqual(n,old[i]);
++ }
++ if(coarse&&scale===1)assert.ok(old.every(n=>n.rect[3]<44));
++ assert.deepEqual(requests,[]);
++});
+diff --git a/portal/team-board.css b/portal/team-board.css
+--- a/portal/team-board.css
++++ b/portal/team-board.css
+@@ -67,13 +67,12 @@
+ #workspace #directory.team-operating #team-chat{grid-area:2/2;justify-self:end;justify-content:flex-end;align-self:end;max-width:min(36vw,340px);margin:0}
+ .team-operating #team-working:hover:enabled,.team-operating #ask-aster:hover:enabled{background:var(--surface);color:var(--mint)}
+ .team-operating #roster-query{
+-  display:flex;align-items:center;gap:12px;border-top:1px solid var(--hair);padding-block:12px
++  display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--hair);padding-block:12px
+ }
+-.team-operating #roster-query .search{width:auto;flex:1;max-width:340px}
++/* Wrap magnified department controls before the editable search aperture
++   loses its text. Keep the same text-relative basis for the native picker. */
++.team-operating #roster-query .search{width:auto;flex:1 1 calc(4.5em + 24px);max-width:min(100%,340px)}
+ .team-operating #find{border-radius:9px;padding-inline:12px}
+-/* The hint and the native select may be magnified separately from their
+-   labels. Wrap on their actual text sizes before either loses its name. */
+-.team-operating #roster-query:has(select){flex-wrap:wrap}
+ .team-operating #roster-query:has(select) .search{display:contents}
+ .team-operating #roster-query:has(select) #find{flex:1 1 calc(4.5em + 24px);max-width:min(100%,340px)}
+ #directory.team-operating #filters{margin:0;gap:4px;overflow:visible;padding:0;flex-wrap:wrap}
