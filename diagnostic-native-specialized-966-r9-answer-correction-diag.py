@@ -1,3 +1,22 @@
+from studio import agent_mail_archive as ar, agent_recall, agent_memory as mem
+import json
+_f=ar._finish_words
+def _fw(db,scope,reply,text,proposal):
+    link=proposal.get("own_reply",{})
+    row=db.execute("SELECT payload FROM arrival_observations WHERE workspace=? AND reference=? AND member=? AND event=?",(*scope,reply)).fetchone()
+    body=json.loads(row[0]) if row and row[0] else None
+    print("ALIAS_DIAG pre",reply,"text",repr(text),"alias",link,"retired",proposal.get("own_retired"),"words",repr(ar.reply_words(db,agent_recall._actor(db),link)),"payload",repr(body),flush=True)
+    result=_f(db,scope,reply,text,proposal)
+    print("ALIAS_DIAG post",reply,"retired",result[1].get("own_retired"),flush=True)
+    return result
+ar._finish_words=_fw
+_ret=mem._retire_contexts
+def _retire(db,keys,**kw):
+    print("RETIRE_DIAG keys",str(keys),"kwargs",kw,flush=True)
+    result=_ret(db,keys,**kw)
+    print("RETIRE_DIAG result",result,"rows",[(row[0],row[1]) for row in db.execute("SELECT request_id,json_extract(proposed,'$.own_retired') FROM agent_model_runs WHERE proposed IS NOT NULL")] if db.execute("SELECT 1 FROM sqlite_master WHERE name='agent_model_runs'").fetchone() else [],flush=True)
+    return result
+mem._retire_contexts=_retire
 # Isolated synthetic diagnostic only. Run with python -B from exact R8/R9 checkout.
 import unittest
 import json
