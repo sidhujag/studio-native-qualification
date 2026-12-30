@@ -1,0 +1,17 @@
+name: Exact current assignment and caption cognition PG19
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['expected-assignment806r2.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-assignment806r2.sh 0
