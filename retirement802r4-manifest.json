@@ -1,0 +1,161 @@
+{
+  "head": "c14bd810a78145096f1ea8415e0dfe0dab657204",
+  "tree": "a72099ab83e83b9416376f2a0b2d0c8d8a06f2d9",
+  "groups": [
+    {
+      "slug": "01",
+      "modules": [
+        "tests.test_agent_chat",
+        "tests.test_org_guides",
+        "tests.test_agent_citations",
+        "tests.test_cloud_portal_requests",
+        "tests.test_org_benchmark",
+        "tests.test_shared_work"
+      ]
+    },
+    {
+      "slug": "02",
+      "modules": [
+        "tests.test_worklog",
+        "tests.test_cloud_peer_cpu",
+        "tests.test_org_agent_history",
+        "tests.test_arrival_semantic",
+        "tests.test_expense_migration",
+        "tests.test_peer_dialogue",
+        "tests.test_org_signoffs",
+        "tests.test_org_allocations"
+      ]
+    },
+    {
+      "slug": "03",
+      "modules": [
+        "tests.test_cloud_discussions",
+        "tests.test_cloud_servers",
+        "tests.test_org_people_media",
+        "tests.test_org_guide_methods",
+        "tests.test_thread_files",
+        "tests.test_agent_reference_titles",
+        "tests.test_org_project_visibility",
+        "tests.test_org_owner_updates"
+      ]
+    },
+    {
+      "slug": "04",
+      "modules": [
+        "tests.test_peer_dialogue_scale",
+        "tests.test_handoff_recent_scale",
+        "tests.test_arrival_mail",
+        "tests.test_org_expenses",
+        "tests.test_agent_channel_replies",
+        "tests.test_org_dialogue",
+        "tests.test_team_board_api",
+        "tests.test_org_decision_review"
+      ]
+    },
+    {
+      "slug": "05",
+      "modules": [
+        "tests.test_app_chat",
+        "tests.test_org_standing",
+        "tests.test_cloud_briefing",
+        "tests.test_agent_tool_regressions",
+        "tests.test_cloud_resources",
+        "tests.test_library_citations",
+        "tests.test_org_outcome_costs",
+        "tests.test_org_work_sources",
+        "tests.test_org_guide_sources"
+      ]
+    },
+    {
+      "slug": "06",
+      "modules": [
+        "tests.test_independent_voice_mail",
+        "tests.test_org_people_view",
+        "tests.test_storyboard",
+        "tests.test_arrival_earlier",
+        "tests.test_org_people",
+        "tests.test_org_decisions",
+        "tests.test_org_conversations",
+        "tests.test_org_decision_bulk",
+        "tests.test_org_guide_source_trials"
+      ]
+    },
+    {
+      "slug": "07",
+      "modules": [
+        "tests.test_org_conversation_dirty_scale",
+        "tests.test_org_people_chat",
+        "tests.test_worklog_pages",
+        "tests.test_task_threads",
+        "tests.test_voice_followup",
+        "tests.test_org_decision_wait",
+        "tests.test_native_pg_apps",
+        "tests.test_client_contracts",
+        "tests.test_expense_reconciliation"
+      ]
+    },
+    {
+      "slug": "08",
+      "modules": [
+        "tests.test_team_board",
+        "tests.test_org_arrival_recall",
+        "tests.test_agent_channel_media",
+        "tests.test_org_library_view",
+        "tests.test_event_replay",
+        "tests.test_org_activity",
+        "tests.test_cloud_view",
+        "tests.test_app_update_audience",
+        "tests.test_thread_link_page",
+        "tests.test_org_reviews"
+      ]
+    },
+    {
+      "slug": "09",
+      "modules": [
+        "tests.test_peer_compute",
+        "tests.test_arrival_context",
+        "tests.test_native_inbox_buffer",
+        "tests.test_vercel_http",
+        "tests.test_cloud_inspection",
+        "tests.test_explicit_communication_replay",
+        "tests.test_cloud_update_work",
+        "tests.test_participant_reply_receipt",
+        "tests.test_org_request_sources",
+        "tests.test_org_retirement"
+      ]
+    },
+    {
+      "slug": "10",
+      "modules": [
+        "tests.test_empty_archives",
+        "tests.test_native_pg_signoffs_cases",
+        "tests.test_org_readers",
+        "tests.test_org_projects",
+        "tests.test_worker_readiness",
+        "tests.test_event_replay_scale",
+        "tests.test_peer_services",
+        "tests.test_peer_signed_review",
+        "tests.test_reference_events"
+      ]
+    },
+    {
+      "slug": "11",
+      "modules": [
+        "tests.test_org_agent_library",
+        "tests.test_arrival_media",
+        "tests.test_org_semantic",
+        "tests.test_org_public_semantic",
+        "tests.test_pg_vector_repair",
+        "tests.test_pg_vector_recovery"
+      ]
+    },
+    {
+      "slug": "live",
+      "modules": [
+        "tests.test_team_board_live"
+      ]
+    }
+  ],
+  "retained": 78,
+  "unique": 93
+}
