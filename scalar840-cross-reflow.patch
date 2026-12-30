@@ -1,0 +1,20 @@
+--- a/tests/apps_records.cjs
++++ b/tests/apps_records.cjs
+@@ -142,11 +142,16 @@
+     // the actual line is clipped. The complete reading oracle must reject it.
+     const settledShot=async()=>{await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));return shot();};
+     const beforeClip=await settledShot(),beforeGeometry=await previewGeometry();assert.ok(beforeGeometry?.readable);
++    const untouchedBefore=await rasterChange(p,beforeClip,await settledShot());
+     const clipped=await label.evaluate(e=>{const old=e.style.cssText;e.style.setProperty("height","0","important");e.style.setProperty("padding-block","5px","important");e.style.setProperty("overflow","hidden","important");return old;});
+     try{assert.ok(await label.isVisible());assert.ok(!await readable(),"Partially clipped preview must fail the reading oracle");}
+     finally{await label.evaluate((e,old)=>e.style.cssText=old,clipped);}
+     const afterClip=await settledShot();assert.deepEqual(await previewGeometry(),beforeGeometry);
+-    restoredRaster(await rasterChange(p,beforeClip,afterClip));
++    const crossReflow=await rasterChange(p,beforeClip,afterClip),untouchedAfter=await rasterChange(p,afterClip,await settledShot());
++    const restoredInk=await ink(),restoredOpacity=await rasterChange(p,afterClip,await settledShot());
++    console.log("PREVIEW_HEIGHT_RASTER",JSON.stringify({selector,untouchedBefore,crossReflow,untouchedAfter,restoredInk,restoredOpacity,geometry:beforeGeometry}));
++    restoredRaster(untouchedBefore);restoredRaster(untouchedAfter);assert.ok(painted(restoredInk));restoredRaster(restoredOpacity);
++    restoredRaster(crossReflow);
+   }
+   await p.locator(".ap-json summary").click();
+   assert.deepEqual(JSON.parse(await p.textContent(".ap-json pre")),data);
