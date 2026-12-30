@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: 912ad87c446f1977ff879312f123dfa053b1d8a4
-  STUDIO_QUAL_TREE: f8f88e6c64eabacb4bf7fa74b360077dc4e6c664
+  STUDIO_QUAL_HEAD: b2dfba0de3602bc9170eb002f0c2595f794be3dc
+  STUDIO_QUAL_TREE: 50be7a4595425b73f65407bdcacd164cf4fa0f64
 jobs:
   exact-native:
     runs-on: ubuntu-24.04
