@@ -1,0 +1,46 @@
+name: Exact native retirement candidate #802
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['retirement802-manifest.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - slug: '01'
+            partition: '0'
+          - slug: '02'
+            partition: '0'
+          - slug: '03'
+            partition: '0'
+          - slug: '04'
+            partition: '0'
+          - slug: '05'
+            partition: '0'
+          - slug: '06'
+            partition: '0'
+          - slug: '07'
+            partition: '0'
+          - slug: '08'
+            partition: '0'
+          - slug: '09'
+            partition: '0'
+          - slug: '10'
+            partition: '0'
+          - slug: '11'
+            partition: '0'
+          - slug: 'live'
+            partition: 'live'
+    name: 'retirement802-${{ matrix.slug }}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-retirement802-${{ matrix.slug }}.sh '${{ matrix.partition }}'
