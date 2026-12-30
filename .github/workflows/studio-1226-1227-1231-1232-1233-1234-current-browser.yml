@@ -14,13 +14,13 @@ jobs:
         include:
           - pr: '1226-1227-1231-1232-1233-1234'
             engine: chromium
-            head: 8eb654dfd28ac4037fac1246c0f2c9d65b052cb0
-            tree: e00f1c85eb37b522eb0205b0307c08e6d403925a
+            head: 795475f835febe04d1ebcd8f1021aa51b3f7d897
+            tree: 791ff3782deb4ef0c4c833fac9fde8415e817d80
             mounted: 'yes'
           - pr: '1226-1227-1231-1232-1233-1234'
             engine: webkit
-            head: 8eb654dfd28ac4037fac1246c0f2c9d65b052cb0
-            tree: e00f1c85eb37b522eb0205b0307c08e6d403925a
+            head: 795475f835febe04d1ebcd8f1021aa51b3f7d897
+            tree: 791ff3782deb4ef0c4c833fac9fde8415e817d80
             mounted: 'yes'
     env:
       PR: ${{ matrix.pr }}
@@ -87,7 +87,7 @@ jobs:
           git -C source apply --check --index "$work/current-six.patch"
           git -C source apply --index "$work/current-six.patch"
           git -C source diff --quiet
-          test "$(git -C source write-tree)" = 8458957022177511ecdc50117c4942311823347b
+          test "$(git -C source write-tree)" = fe00725e1f4805662531b464ff75f8da17df6c8f
           test "$(git -C source hash-object 'portal/style.css')" = 'b7c485038cc4c524e02e07fbb77588515a60fae8'
           test "$(git -C source hash-object 'tests/media_preview_ink_static.cjs')" = '50c81422c869103d903457e0538642bb1120ad39'
           test "$(git -C source hash-object 'portal/chat.js')" = 'd9b374a5bcc510c3d5e864c914993432c060da3b'
@@ -127,7 +127,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
           test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
           git diff --quiet
-          test "$(git write-tree)" = 8458957022177511ecdc50117c4942311823347b
+          test "$(git write-tree)" = fe00725e1f4805662531b464ff75f8da17df6c8f
           test "$(git hash-object 'portal/style.css')" = 'b7c485038cc4c524e02e07fbb77588515a60fae8'
           test "$(git hash-object 'tests/media_preview_ink_static.cjs')" = '50c81422c869103d903457e0538642bb1120ad39'
           test "$(git hash-object 'portal/chat.js')" = 'd9b374a5bcc510c3d5e864c914993432c060da3b'
@@ -188,12 +188,12 @@ jobs:
           if [ "$ENGINE" = webkit ]; then unset NODE_OPTIONS; export STUDIO_STATIC_WEBKIT=1; fi
           run_group resource_label 2 '^Resource label native editing ' tests/resource_label_codepoints_static.cjs
           run_group raw_identity 2 '^Resource server exact labels preserve raw identity ' tests/resource_server_identity_static.cjs
-          echo "BROWSER_TARGET $PR $ENGINE 66 current composed tree 8458957022177511ecdc50117c4942311823347b"
+          echo "BROWSER_TARGET $PR $ENGINE 66 current composed tree fe00725e1f4805662531b464ff75f8da17df6c8f"
           test "$failed" = 0
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
           test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
           git diff --quiet
-          test "$(git write-tree)" = 8458957022177511ecdc50117c4942311823347b
+          test "$(git write-tree)" = fe00725e1f4805662531b464ff75f8da17df6c8f
           test "$(git hash-object 'portal/style.css')" = 'b7c485038cc4c524e02e07fbb77588515a60fae8'
           test "$(git hash-object 'tests/media_preview_ink_static.cjs')" = '50c81422c869103d903457e0538642bb1120ad39'
           test "$(git hash-object 'portal/chat.js')" = 'd9b374a5bcc510c3d5e864c914993432c060da3b'
