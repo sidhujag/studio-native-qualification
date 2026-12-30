@@ -1,0 +1,34 @@
+--- a/portal/knowledge.js
++++ b/portal/knowledge.js
+@@ -120,8 +120,20 @@
+     return {link,width:innerWidth,height:innerHeight,top:Math.max(bounds.top,0),bottom:Math.min(bounds.bottom,innerHeight),
+       start:r.top,end:r.bottom};
+   }
+-  function rememberSourceFocus(){sourceFocus=sourcePosition();}
+-  detail.addEventListener("focusin",rememberSourceFocus);
++  function rememberSourceFocus(settle=false){
++    const arrival=sourceFocus=sourcePosition();
++    if(!settle||!arrival)return;
++    // Native focus scrolling or the preceding resize correction can land
++    // after its event handler. Sample the actual layout on the next frame
++    // only if no newer focus, scroll sample or viewport has replaced it.
++    requestAnimationFrame(()=>{
++      if(sourceFocus!==arrival)return;
++      const current=sourcePosition();
++      if(current?.link===arrival.link&&current.width===arrival.width&&current.height===arrival.height)
++        sourceFocus=current;
++    });
++  }
++  detail.addEventListener("focusin",()=>rememberSourceFocus(true));
+   detail.addEventListener("focusout",()=>{sourceFocus=null;});
+   detail.addEventListener("scroll",()=>{
+     // A resize can fire a scroll through browser anchoring. Do not replace
+@@ -155,7 +167,7 @@
+         if(delta)detail.scrollTop+=delta;
+       }else if(end<=top||start>=bottom)detail.scrollTop+=Math.floor(start-top);
+     }
+-    rememberSourceFocus();
++    rememberSourceFocus(true);
+   });
+   function summary(size,flagged){
+     total=Math.max(0,size);

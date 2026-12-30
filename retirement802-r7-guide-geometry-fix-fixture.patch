@@ -1,0 +1,15 @@
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -24775,7 +24775,11 @@
+   assert.ok(await box.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   assert.ok(await detail.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight>el.clientHeight));
+   if(type==="guide")assert.ok(await pre.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+-  await source.focus();
++  // Native keyboard traversal reveals the link in its actual scrollport.
++  // A synthetic focus() does not guarantee a native scroll event.
++  for(let n=0;n<16&&!(await source.evaluate(el=>el===document.activeElement));n++)await p.keyboard.press("Tab");
++  assert.ok(await source.evaluate(el=>el===document.activeElement));
++  await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+   const visible=await source.evaluate(el=>{
+     const r=el.getBoundingClientRect(),d=el.closest("#knowledge-detail").getBoundingClientRect();
+     return {focus:el===document.activeElement,top:r.top,bottom:r.bottom,left:r.left,right:r.right,clipTop:d.top,clipBottom:d.bottom,y:el.closest("#knowledge-detail").scrollTop};
