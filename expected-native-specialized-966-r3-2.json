@@ -1,0 +1,538 @@
+{
+  "head": "4bc36fafdafda8cd6c42a6653bf2b546c7354bc0",
+  "tree": "24c959e1f34860405f7441f32f846701570c63a6",
+  "python": "3.14.11 (main, Dec 11 2026, 14:43:08) [Clang 23.1.3 ]",
+  "packages": [
+    [
+      "PyJWT",
+      "2.15.1"
+    ],
+    [
+      "PyYAML",
+      "6.0.5"
+    ],
+    [
+      "aiohappyeyeballs",
+      "2.7.1"
+    ],
+    [
+      "aiohttp",
+      "3.14.5"
+    ],
+    [
+      "aioice",
+      "0.15.1"
+    ],
+    [
+      "aiortc",
+      "1.18.0"
+    ],
+    [
+      "aiosignal",
+      "1.4.0"
+    ],
+    [
+      "anam",
+      "0.17.0"
+    ],
+    [
+      "annotated-doc",
+      "0.0.7"
+    ],
+    [
+      "annotated-types",
+      "0.8.0"
+    ],
+    [
+      "anyio",
+      "4.16.0"
+    ],
+    [
+      "asyncssh",
+      "2.24.2"
+    ],
+    [
+      "attrs",
+      "26.1.0"
+    ],
+    [
+      "av",
+      "18.1.1"
+    ],
+    [
+      "bcrypt",
+      "5.1.0"
+    ],
+    [
+      "certifi",
+      "2026.11.20"
+    ],
+    [
+      "cffi",
+      "2.1.1"
+    ],
+    [
+      "charset-normalizer",
+      "3.5.3"
+    ],
+    [
+      "click",
+      "8.5.1"
+    ],
+    [
+      "cryptography",
+      "51.0.1"
+    ],
+    [
+      "dnspython",
+      "2.9.2"
+    ],
+    [
+      "fastapi",
+      "0.168.1"
+    ],
+    [
+      "filelock",
+      "4.7.0"
+    ],
+    [
+      "flatbuffers",
+      "26.12.11"
+    ],
+    [
+      "frozenlist",
+      "1.8.0"
+    ],
+    [
+      "fsspec",
+      "2026.9.0"
+    ],
+    [
+      "google-auth",
+      "2.63.7"
+    ],
+    [
+      "google-crc32c",
+      "1.9.1"
+    ],
+    [
+      "griffelib",
+      "2.5.0"
+    ],
+    [
+      "h11",
+      "0.16.0"
+    ],
+    [
+      "hf-xet",
+      "1.8.2"
+    ],
+    [
+      "httpcore2",
+      "2.18.2"
+    ],
+    [
+      "httpx2",
+      "2.18.2"
+    ],
+    [
+      "huggingface_hub",
+      "2.8.0"
+    ],
+    [
+      "idna",
+      "3.22"
+    ],
+    [
+      "ifaddr",
+      "0.2.0"
+    ],
+    [
+      "jiter",
+      "0.21.0"
+    ],
+    [
+      "jsonschema",
+      "4.26.0"
+    ],
+    [
+      "jsonschema-specifications",
+      "2025.9.1"
+    ],
+    [
+      "mcp",
+      "2.3.0"
+    ],
+    [
+      "mcp-types",
+      "2.3.0"
+    ],
+    [
+      "multidict",
+      "7.3.0"
+    ],
+    [
+      "numpy",
+      "2.5.5"
+    ],
+    [
+      "onnxruntime",
+      "1.32.0"
+    ],
+    [
+      "openai",
+      "3.72.0"
+    ],
+    [
+      "openai-agents",
+      "0.27.0"
+    ],
+    [
+      "opentelemetry-api",
+      "1.46.2"
+    ],
+    [
+      "packaging",
+      "26.4"
+    ],
+    [
+      "pillow",
+      "13.0.0"
+    ],
+    [
+      "pip",
+      "26.3.1"
+    ],
+    [
+      "propcache",
+      "0.5.4"
+    ],
+    [
+      "protobuf",
+      "7.37.1"
+    ],
+    [
+      "psycopg",
+      "3.3.10"
+    ],
+    [
+      "psycopg-binary",
+      "3.3.10"
+    ],
+    [
+      "psycopg-pool",
+      "3.3.4"
+    ],
+    [
+      "pyOpenSSL",
+      "26.5.1"
+    ],
+    [
+      "pyasn1",
+      "0.6.5"
+    ],
+    [
+      "pyasn1_modules",
+      "0.4.2"
+    ],
+    [
+      "pycparser",
+      "3.12"
+    ],
+    [
+      "pydantic",
+      "2.14.4"
+    ],
+    [
+      "pydantic_core",
+      "2.50.5"
+    ],
+    [
+      "pyee",
+      "16.1.2"
+    ],
+    [
+      "pylibsrtp",
+      "1.2.0"
+    ],
+    [
+      "python-dotenv",
+      "1.2.5"
+    ],
+    [
+      "python-multipart",
+      "0.0.37"
+    ],
+    [
+      "referencing",
+      "0.37.0"
+    ],
+    [
+      "requests",
+      "2.34.2"
+    ],
+    [
+      "rpds-py",
+      "2026.12.2"
+    ],
+    [
+      "setuptools",
+      "84.2.1"
+    ],
+    [
+      "sniffio",
+      "1.3.1"
+    ],
+    [
+      "sse-starlette",
+      "5.0.0"
+    ],
+    [
+      "starlette",
+      "1.11.2"
+    ],
+    [
+      "tokenizers",
+      "0.23.3"
+    ],
+    [
+      "tqdm",
+      "4.70.2"
+    ],
+    [
+      "truststore",
+      "0.10.5"
+    ],
+    [
+      "typing-inspection",
+      "0.4.5"
+    ],
+    [
+      "typing_extensions",
+      "4.16.0"
+    ],
+    [
+      "urllib3",
+      "2.8.1"
+    ],
+    [
+      "uvicorn",
+      "0.57.0"
+    ],
+    [
+      "wasmtime",
+      "51.0.0"
+    ],
+    [
+      "webrtcvad-wheels",
+      "2.0.14.post1"
+    ],
+    [
+      "websockets",
+      "17.4"
+    ],
+    [
+      "wheel",
+      "0.48.0"
+    ],
+    [
+      "yarl",
+      "1.25.1"
+    ],
+    [
+      "pluralizer",
+      "2.0.0"
+    ],
+    [
+      "lemminflect",
+      "0.2.4"
+    ]
+  ],
+  "fixture": {
+    "checkpoint_completion_target": "0.2",
+    "fsync": "on",
+    "max_connections": "96",
+    "max_locks_per_transaction": "2048",
+    "max_wal_size": "512",
+    "server_version": "19.0 (Ubuntu 19.0-2.pgdg24.04+1)",
+    "shared_buffers": "8192",
+    "synchronous_commit": "on"
+  },
+  "extensions": [
+    [
+      "plpgsql",
+      "1.0"
+    ],
+    [
+      "vector",
+      "1.0.0"
+    ]
+  ],
+  "shards": 2,
+  "timeout": 1200,
+  "recycle": 12,
+  "modules": [
+    {
+      "name": "tests.test_agent_activity_declines",
+      "sha256": "968ae3fcd156f95c9be365df69339365810cb236f8d0e9926d2a67bcda180cdc",
+      "size": 9440,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_assignment",
+      "sha256": "48acfb498519224363bc7777d597fb45f6de64a55b356b820e8b15e76a757f77",
+      "size": 61409,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_call_memory",
+      "sha256": "3911349f068f22c9d9d9efe3ed42c3f98123b41be5912fe013436979042c57ee",
+      "size": 61235,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_decisions",
+      "sha256": "4d4681f2c255754d801a66ef52fb0a40dbe6ee4badbf858bca8f9d00b26698de",
+      "size": 86176,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_inspect_unresolved",
+      "sha256": "7680cbce1794641130ab75509245f1f890786747ced46d8c23811f3a4ff073a0",
+      "size": 9196,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_iterative_memory",
+      "sha256": "1e988b0367928f0315f7459504047db9541bfebe059d00a733a4a995ec47f437",
+      "size": 136712,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_memory_mail",
+      "sha256": "85372076726101246d77774673825f4d6b1ad3256dba4a6b833dfde0d2845397",
+      "size": 54422,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_native_ordinary",
+      "sha256": "ba78619d0199632fe21fdef4a47dbed71f75acbad599c2472b5804c4ab8ac8e3",
+      "size": 22409,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_owned_actions",
+      "sha256": "0ad7f2e0c1ac11b542f984490b384ddbf7220ff8da81526f662f98c87c844dde",
+      "size": 13960,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_practice_history_provenance",
+      "sha256": "e061abd9b507a24e6c11e69fb2b7b899fb63c12455f1d2435e9d370e19440000",
+      "size": 9469,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_studio_turn",
+      "sha256": "f9b8fd30979d91addc5d369092e897d0cd1275ab28cdfa561f76c158371da870",
+      "size": 115186,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_live_recall_sources",
+      "sha256": "98a1d1fef04fe52ce63a27dabbffd69268a70f1e70fe5d1e887c0e6515fb2aec",
+      "size": 45130,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_inference",
+      "sha256": "f5653477164658a2fddc65b25dc9b4909b31f5823854c9d042d2ae04fb0c8024",
+      "size": 24121,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_memory_paging",
+      "sha256": "b3d5bd1da6518c232b5cb51f5d9db145c491a8aca3fcb829556ecbab7e31dfaa",
+      "size": 52474,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_context",
+      "sha256": "016735d407325ff1a62af0a8aaaa3d9df80751e10ef219ba41b20a2c84b41d5a",
+      "size": 13212,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_memory_parallel",
+      "sha256": "30e3511d268b2d6067afcd9a8a9c12ead53d2a06388fd2782490882b9adc5df9",
+      "size": 14632,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_resource_turn",
+      "sha256": "c83ed9f993e9e58fa11babf92a03f2e5573cc9e93d0367931280dd4bd8190e7c",
+      "size": 28784,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_supervision",
+      "sha256": "c4e770c1d8df231210eb22032b01a146d5d14f775b360ab1144bb4230152fa13",
+      "size": 14268,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_initiative_revisit",
+      "sha256": "eb1d1807870d75232a6bb30fec6e3832f9e3e8e6b99c912a5398f7779de252a5",
+      "size": 19825,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_mail_memory_accounting",
+      "sha256": "2b6824e6cc18d0380969ab28739bf9ae035a526e51e6ea3bef8c5b5bf7a85c72",
+      "size": 35522,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_native_attention",
+      "sha256": "d0183be6388432731bc5677cdb44897432f572c3ca64426b43e9c4e0746ce6ab",
+      "size": 19066,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_public_scope",
+      "sha256": "be93d393952b3fd7be3aac65f01ca18590a571fea612a6b49992198c97d60c59",
+      "size": 51664,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_tool_menus",
+      "sha256": "0b53d3ad64b7f3d91391a13bd21ca102b90116f3a7a6d6e7f174852dd14fba6e",
+      "size": 10352,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_appearance",
+      "sha256": "1fe2c33ff353a075eb6befd9495ff5e0d6cc75b5de29f353d0b50615970e1fd1",
+      "size": 70112,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_peer_services",
+      "sha256": "5c99621235e3ee6726f52241f4c8fd2dc8f0a7e4f114760033a318332bf7efb9",
+      "size": 57731,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_hiring",
+      "sha256": "45312bed531cc1bf6baebbd776daba1e448c0f7e0b9d3feca57afc2f99e5db52",
+      "size": 34660,
+      "rtc": false
+    },
+    {
+      "name": "tests.test_agent_memory_pointers",
+      "sha256": "ba2fd77c78fa7708ff30a2bfaaa126c59b4036788a519b9a6b5c7ec5fe21facf",
+      "size": 13514,
+      "rtc": false
+    }
+  ]
+}
