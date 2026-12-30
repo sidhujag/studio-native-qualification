@@ -1,0 +1,38 @@
+--- a/tests/apps_records.cjs
++++ b/tests/apps_records.cjs
+@@ -114,15 +114,17 @@
+     const label=p.locator(selector);assert.equal(await label.count(),1);
+     assert.ok(await label.isVisible(),selector+" preview must be visible");
+     await label.scrollIntoViewIfNeeded();
+-    const readable=()=>label.evaluate(async el=>{
++    const previewGeometry=()=>label.evaluate(async el=>{
+       const {elementPlacement}=await import("/ui.js"),place=elementPlacement(el);
+-      if(!place?.visible)return false;
++      if(!place?.visible)return null;
+       const {rect,clip}=place,range=document.createRange();range.selectNodeContents(el);
+       const lines=[...range.getClientRects()].filter(r=>r.width&&r.height);
+-      return lines.length>0&&lines.every(r=>r.top>=Math.max(rect.top,clip.top)-.5&&r.bottom<=Math.min(rect.bottom,clip.bottom)+.5&&
++      const readable=lines.length>0&&lines.every(r=>r.top>=Math.max(rect.top,clip.top)-.5&&r.bottom<=Math.min(rect.bottom,clip.bottom)+.5&&
+         r.left>=Math.max(rect.left,clip.left)-.5&&r.right<=Math.min(rect.right,clip.right)+.5&&
+         el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)));
++      return {readable,style:el.style.cssText,rect:rect.toJSON(),clip,lines:lines.map(r=>r.toJSON())};
+     });
++    const readable=async()=>!!(await previewGeometry())?.readable;
+     assert.ok(await readable(),selector+" preview text must fit entirely");
+     const shot=()=>label.screenshot({animations:"disabled",scale:"css"});
+     const ink=async()=>{
+@@ -138,10 +140,13 @@
+     restoredRaster(await rasterChange(p,before,await shot()));
+     // Retained padding can leave a real box and some painted text even when
+     // the actual line is clipped. The complete reading oracle must reject it.
++    const settledShot=async()=>{await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));return shot();};
++    const beforeClip=await settledShot(),beforeGeometry=await previewGeometry();assert.ok(beforeGeometry?.readable);
+     const clipped=await label.evaluate(e=>{const old=e.style.cssText;e.style.setProperty("height","0","important");e.style.setProperty("padding-block","5px","important");e.style.setProperty("overflow","hidden","important");return old;});
+     try{assert.ok(await label.isVisible());assert.ok(!await readable(),"Partially clipped preview must fail the reading oracle");}
+     finally{await label.evaluate((e,old)=>e.style.cssText=old,clipped);}
+-    assert.ok(await readable());restoredRaster(await rasterChange(p,before,await shot()));
++    const afterClip=await settledShot();assert.deepEqual(await previewGeometry(),beforeGeometry);
++    restoredRaster(await rasterChange(p,beforeClip,afterClip));
+   }
+   await p.locator(".ap-json summary").click();
+   assert.deepEqual(JSON.parse(await p.textContent(".ap-json pre")),data);

@@ -1,0 +1,1 @@
+Exact R3 native direction with mixed wrapped paragraphs and strict immediate-baseline preview raster restoration. Offline synthetic.
