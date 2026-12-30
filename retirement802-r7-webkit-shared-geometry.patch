@@ -1,0 +1,118 @@
+diff --git a/portal/thread-files.js b/portal/thread-files.js
+index a08961a..e880598 100644
+--- a/portal/thread-files.js
++++ b/portal/thread-files.js
+@@ -158,6 +158,7 @@ export function threadFiles({root,api,name,jump}){
+   const pagerControl=control=>[older,newer,retry].includes(control);
+   const paneLimit=()=>Math.max(0,root.scrollHeight-root.clientHeight);
+   const panePosition=()=>({scroll:root.scrollTop,limit:paneLimit(),viewport:[innerWidth,innerHeight,root.clientWidth,root.clientHeight].join(":")});
++  const trace=(kind,extra={})=>{(window.shelfDiagnostic??=[]).push({kind,...panePosition(),active:document.activeElement?.className,reader:readerFocus&&{reveal:readerFocus.reveal,scroll:readerFocus.scroll,moved:readerFocus.readerMoved,anchored:readerFocus.anchored},...extra});};
+   // A resize can hide a focused page button without the reader moving.
+   // Follow it only for this focus lifetime, using the same scroll and
+   // resize-clamp rules as the pending read.
+@@ -165,10 +166,12 @@ export function threadFiles({root,api,name,jump}){
+   const pagerPosition=control=>({control,reveal:true,...panePosition()});
+   function samplePager(){
+     const control=document.activeElement;
++    trace("samplePager start",{pager:pagerView&&{reveal:pagerView.reveal,scroll:pagerView.scroll},visible:fullyVisible(control)});
+     if(!pagerControl(control))return;
+     if(fullyVisible(control))pagerView=pagerPosition(control);
+     else if(pagerView?.control===control)rememberPanePosition(pagerView);
+     else pagerView=null;
++    trace("samplePager end",{pager:pagerView&&{reveal:pagerView.reveal,scroll:pagerView.scroll}});
+   }
+   nav.addEventListener("focusin",event=>{
+     // Enter may arrive before the browser scrolls a newly focused button
+@@ -195,7 +198,9 @@ export function threadFiles({root,api,name,jump}){
+         const next=panePosition();
+         if(next.viewport!==parked.viewport)rememberPanePosition(parked,next);
+       }};
++    trace("park before focus",{explicitReveal,parked:{reveal:parked.reveal,scroll:parked.scroll},control:control.className});
+     panel.tabIndex=-1;panel.focus({preventScroll:true});
++    trace("park after focus");
+     if(document.activeElement!==panel){clearReaderFocus();return;}
+     readerFocus=parked;panel.addEventListener("blur",parked.moved);
+     parked.reader=watchReaderScroll({events:root,focused:()=>readerFocus===parked&&document.activeElement===panel?panel:null,
+@@ -279,8 +284,10 @@ export function threadFiles({root,api,name,jump}){
+     const target=available(control)?control:available(retry)?retry:
+       control===older&&available(newer)?newer:control===newer&&available(older)?older:
+       tabs.querySelector('[data-category="'+parked.category+'"]');
++    trace("restore before focus",{target:target.className,parked:{reveal:parked.reveal,scroll:parked.scroll,moved:parked.readerMoved,anchored:parked.anchored}});
+     target.focus({preventScroll:true});
+     if(document.activeElement!==target)return;
++    trace("restore after focus");
+     // Restoring parked focus is not a new navigation. Carry forward
+     // only the same pager's intent when the reader left it out of view.
+     if(pagerView&&!parked.reveal&&!fullyVisible(target))
+@@ -298,6 +305,7 @@ export function threadFiles({root,api,name,jump}){
+       if(r.height<=bottom-top&&delta&&Math.abs(delta)<=1)root.scrollTop+=delta;
+       samplePager();
+     }else if(!parked.reveal&&!parked.readerMoved&&!parked.anchored&&root.scrollTop!==parked.scroll)root.scrollTop=parked.scroll;
++    trace("restore done",{target:target.className});
+   }
+   function dispose(){
+     scope?.abort();scope=null;busy=again=false;
+@@ -377,6 +385,7 @@ export function threadFiles({root,api,name,jump}){
+     // has the same meaning. Preserve the first visible row that survives.
+     const anchor=readingAnchor(rows);
+     const top=anchor&&anchor.getBoundingClientRect().top;
++    trace("render before",{anchor:anchor?.dataset.event,top});
+     for(const [id,row] of entries)if(!rows.has(id)){row.release?.();row.remove();}
+     entries=rows;
+     let i=0;
+@@ -391,7 +400,9 @@ export function threadFiles({root,api,name,jump}){
+       // clamp the pane before insertions. Correct only the remaining drift.
+       // A fractional correction can settle one pixel later in WebKit,
+       // after focus returns. Complete it in the same layout.
++      trace("anchor before correction",{anchor:anchor.dataset.event,top,shift,actual:anchor.getBoundingClientRect().top});
+       if(Math.abs(shift)>1)root.scrollBy({top:Math.round(shift),behavior:"instant"});
++      trace("anchor after correction",{anchor:anchor.dataset.event,top,actual:anchor.getBoundingClientRect().top});
+     }
+   }
+   async function load(path,keep=false,revealTarget=null){
+@@ -459,6 +470,7 @@ export function threadFiles({root,api,name,jump}){
+     // may remain on it after the reader has intentionally scrolled away.
+     samplePager();
+     const reveal=event?.detail>0||pagerView?.reveal;
++    trace("turnPage",{detail:event?.detail,trigger:trigger?.className,trusted:event?.isTrusted,reveal,pager:pagerView&&{reveal:pagerView.reveal,scroll:pagerView.scroll},visible:trigger&&fullyVisible(trigger)});
+     return load(path,false,reveal?trigger:null);
+   }
+   newer.onclick=event=>turnPage(event,pages.slice(0,-1));
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+index 37ab40a..cd0ae68 100644
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -18179,6 +18179,7 @@ test("Shared Files detail keyboard · "+control+" downstream anchor at "+width+(
+  await tick;await row.waitFor({state:"detached"});await p.waitForSelector('.shelf-panel[aria-busy="false"]');
+  await p.clock.fastForward(100);
+  const after=await handoutFocus(p),now=await geometry();
++ console.log("SHELF_DIAGNOSTIC",JSON.stringify(await p.evaluate(()=>shelfDiagnostic)));
+  console.log("P52_FILE_DETAIL_ANCHOR",JSON.stringify({width,control,start,before,prior,after,now}));
+  assert.ok(after.category==="files"&&after.bottom<after.paneTop&&Math.abs(now.top-prior.top)<=1&&now.hit,JSON.stringify({before,prior,after,now}));
+  assert.equal(state.reads,count+1);assert.equal(readCount,1);assert.equal(reads.filter(op=>op==="briefing").length,readCount);
+@@ -18229,6 +18230,7 @@ for(const [width,height] of [[320,340],[1180,280]])for(const position of ["offsc
+   state.held=null;held.response.resolve(page("dm:eng",Array.from({length:14},(_,i)=>item(50-i))));
+   await p.waitForSelector('.shelf-panel[aria-busy="false"]');
+   const after=await handoutFocus(p);
++  console.log("SHELF_DIAGNOSTIC",JSON.stringify(await p.evaluate(()=>shelfDiagnostic)));
+   assert.ok(after.cls==="shelf-newer"&&after.top>=after.paneBottom&&after.scroll===during.scroll,JSON.stringify({prior,during,after}));
+   assert.equal(state.reads,before+1);assert.deepEqual(posts,[]);
+   assert.equal(reads.filter(op=>op==="media"||op==="briefing").length,0);
+@@ -31011,7 +31013,7 @@ for(const width of [320,1180])for(const mode of ["confirmed","uncertain"])test("
+ for(const width of [320,1180])test("Shared resource keyboard · approval expiry retains safe focus at "+width,async t=>{
+  const {p,cards,posts,queries}=await sharedUsePage(t,{width,fresh:14});await p.setViewportSize({width,height:340});
+  await cards.locator("summary").first().click();const action=cards.getByRole("button",{name:"Restrict",exact:true}),confirm=p.locator("#uses-confirm a");
+- await cards.locator("summary").first().focus();await p.keyboard.press("Tab");await action.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));const before=await receiptFocus(action);assert.ok(before.focus&&before.full&&before.hit&&(width!==320||before.height>=44),JSON.stringify(before));
++ await cards.locator("summary").first().focus();await p.evaluate(()=>{window.approvalTrace=[];const sample=e=>approvalTrace.push({type:e.type,key:e.key,detail:e.detail,target:e.target.tagName+":"+e.target.textContent.slice(0,60),active:document.activeElement.tagName+":"+document.activeElement.textContent.slice(0,60),y:scrollY});for(const type of ["focusin","keydown","keyup"])document.addEventListener(type,sample,true)});await p.keyboard.press("Tab");console.log("APPROVAL_TAB",JSON.stringify(await p.evaluate(()=>({trace:approvalTrace,buttons:[...document.querySelectorAll("#uses-records button,#uses-records summary")].map(e=>({tag:e.tagName,text:e.textContent,disabled:e.disabled,tabIndex:e.tabIndex,open:e.closest("details").open,visible:!!e.getClientRects().length})),active:document.activeElement.outerHTML.slice(0,500)}))));await action.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));const before=await receiptFocus(action);assert.ok(before.focus&&before.full&&before.hit&&(width!==320||before.height>=44),JSON.stringify(before));
+  await p.clock.fastForward(15000);await confirm.waitFor();assert.ok(await action.isDisabled());
+  const after=await receiptFocus(confirm);
+  assert.deepEqual(posts,[]);assert.deepEqual(queries,[null]);assert.ok(after.focus&&after.full&&after.hit&&(width!==320||after.height>=44),JSON.stringify(after));assert.ok(await confirm.evaluate(el=>el.matches(":focus-visible")));
+@@ -31112,7 +31114,7 @@ for(const width of [320,1180])for(const newer of ["wheel","focus"])test("Shared
+ for(const width of [320,1180])for(const newer of ["wheel","focus"])test("Shared resource keyboard guard · expiry respects newer "+newer+" at "+width,async t=>{
+  const {p,cards,posts,queries}=await sharedUsePage(t,{width,fresh:14});await p.setViewportSize({width,height:340});
+  await cards.locator("summary").first().click();const action=cards.getByRole("button",{name:"Restrict",exact:true}),confirm=p.locator("#uses-confirm a"),outside=p.locator("#work-back");
+- await cards.locator("summary").first().focus();await p.keyboard.press("Tab");await action.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
++ await cards.locator("summary").first().focus();await p.evaluate(()=>{window.approvalTrace=[];const sample=e=>approvalTrace.push({type:e.type,key:e.key,detail:e.detail,target:e.target.tagName+":"+e.target.textContent.slice(0,60),active:document.activeElement.tagName+":"+document.activeElement.textContent.slice(0,60),y:scrollY});for(const type of ["focusin","keydown","keyup"])document.addEventListener(type,sample,true)});await p.keyboard.press("Tab");console.log("APPROVAL_TAB",JSON.stringify(await p.evaluate(()=>({trace:approvalTrace,buttons:[...document.querySelectorAll("#uses-records button,#uses-records summary")].map(e=>({tag:e.tagName,text:e.textContent,disabled:e.disabled,tabIndex:e.tabIndex,open:e.closest("details").open,visible:!!e.getClientRects().length})),active:document.activeElement.outerHTML.slice(0,500)}))));await action.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+  const before=await receiptFocus(action);assert.ok(before.focus&&before.full&&before.hit,JSON.stringify(before));
+  if(newer==="wheel"){
+   const r=await action.boundingBox();await p.mouse.move(r.x+r.width/2,r.y+r.height/2);await p.mouse.wheel(0,-4000);await p.waitForFunction(()=>scrollY===0);
