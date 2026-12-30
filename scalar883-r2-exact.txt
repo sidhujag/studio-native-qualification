@@ -1,0 +1,1 @@
+Exact #883 R2 authored 41 native scalar/preview tests per engine, no overlay or changed assertion. Offline synthetic.

@@ -1,0 +1,22 @@
+name: Exact #883 R2 native paragraph and preview qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scalar883-r2-exact.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    name: 'scalar-${{ matrix.engine }}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-scalar883-r2-exact.sh "$PWD/run-scalar883-r2-exact.sh" "${{ matrix.engine }}" "$PWD/webkit-apps-direct-engine.cjs" "1cbeae0c4c587d9b3347a32226061b83b286c412" "b0ccf5b14d38adedc8801508289ec39002b7154c"
