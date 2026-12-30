@@ -1,0 +1,22 @@
+name: Exact R3 scalar table native geometry
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scalar840-webkit-geometry.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    name: 'scalar-${{ matrix.engine }}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-scalar840-webkit-geometry.sh "$PWD/run-scalar840-webkit-geometry.sh" "${{ matrix.engine }}" "$PWD/webkit-native-wheel-engine.cjs" "a39e4c8fcca3bb8b83f792fae3d52a66b4d3d9c6" "b54730ba2f289cdc91c802e6575f379ebb935b6c"
