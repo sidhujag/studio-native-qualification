@@ -1,0 +1,1 @@
+Exact R8 one-file Team board source delta over full R7 6443/6443; run all existing affected Team reader/resize-before-Next tests in both actual engines. No test deletion, no live actions.

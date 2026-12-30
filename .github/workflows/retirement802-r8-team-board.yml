@@ -1,0 +1,22 @@
+name: Exact R8 affected Team reader native qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['retirement802-r8-team-board.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    name: 'team-${{ matrix.engine }}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-retirement802-r8-team-board.sh "$PWD/run-retirement802-r8-team-board.sh" "${{ matrix.engine }}" "$PWD/webkit-native-wheel-engine.cjs"
