@@ -1,0 +1,24 @@
+name: Exact retained browser qualification #802 R4
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['retirement802r4-browser.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        engine: [chromium, webkit]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35]
+    name: 'retained-${{ matrix.engine }}-${{ matrix.shard }}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-retirement802r4-browser.sh "$PWD/run-retirement802r4-browser.sh" "${{ matrix.engine }}" "$PWD/webkit-native-wheel-engine.cjs" "$PWD/retirement802r4-browser-${{ matrix.shard }}.json"
