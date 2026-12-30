@@ -1,0 +1,1 @@
+Existing diagnostic flag, two original fixture cases on exact parent and R4; no assertion or source changes.
