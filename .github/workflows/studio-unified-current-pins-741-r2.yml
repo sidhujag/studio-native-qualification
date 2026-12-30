@@ -1,0 +1,17 @@
+name: Studio canonical exact current memory and correction PG19
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['expected-studio-unified-current-pins-741-r2.json']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-studio-unified-current-pins-741-r2.sh 0
