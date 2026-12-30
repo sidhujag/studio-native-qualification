@@ -1,0 +1,226 @@
+diff --git a/portal/style.css b/portal/style.css
+--- a/portal/style.css
++++ b/portal/style.css
+@@ -1401,6 +1401,11 @@
+ .shelf-list .preview span:empty{display:none}
+ /* The center of the retry action and its label stay together in a short reader. */
+ .photo-preview span:is(.photo-retry,[role=status]){inset:0;margin:auto;width:fit-content;height:fit-content;max-width:100%;line-height:1.1;padding:3px}
++/* Unclipped enlarged retry/loading text may size its tile, while the image stays square. */
++.shelf-list .photo-preview:has(>.photo-retry,>small>[role=status]){aspect-ratio:auto}
++.shelf-list .photo-preview:has(>.photo-retry,>small>[role=status])>img{grid-area:1/1;height:auto}
++.shelf-list .photo-preview>:is(.photo-retry,small:has(>[role=status])){grid-area:1/1;max-width:100%}
++.shelf-list .photo-preview span:is(.photo-retry,[role=status]){position:static;display:block;line-height:normal}
+ .shelf-list .audio-file{padding:4px}
+ .shelf-list .audio-file span{font-size:13px;color:var(--mint);background:none;padding:2px}
+ .shelf-entry:has(video,audio){grid-column:1/-1}
+diff --git a/tests/media_preview_ink_static.cjs b/tests/media_preview_ink_static.cjs
+new file mode 100644
+--- /dev/null
++++ b/tests/media_preview_ink_static.cjs
+@@ -0,0 +1,43 @@
++// Source-shaped, offline fictional photo preview states. No media opening, download or navigation.
++const {before,after,test}=require('node:test'),assert=require('node:assert/strict'),path=require('node:path');
++const {chromium}=require('playwright-core'), fs=require('fs');
++const css=fs.readFileSync(path.resolve(__dirname,'../portal/style.css'),'utf8');
++let b;before(async()=>b=await chromium.launch({executablePath:process.env.CHROME_PATH}));after(()=>b?.close());
++for(const scale of [1,3])for(const dir of ['ltr','rtl'])test('Shared media preview visible retry and pending ink · 320px '+scale+'× '+dir,async t=>{
++const p=await b.newPage({viewport:{width:320,height:640},offline:true,serviceWorkers:'block',reducedMotion:'reduce'});t.after(()=>p.close());
++const requests=[];await p.route('**/*',r=>{requests.push(r.request().url());return r.abort()});
++const swatch='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path fill="#27473e" d="M0 0h8v8H0z"/></svg>');
++const tile=(id,label)=>'<article class="shelf-entry"><div class="chat-file"><button id="'+id+'" type="button" class="preview photo-preview" aria-label="Open fictional photo"><img alt="Image preview" src="'+swatch+'">'+label+'</button></div><div class="shelf-meta"><button type="button" class="shelf-jump">Jan 9</button><button type="button" class="shelf-save">↓</button></div></article>';
++await p.setContent('<!doctype html><html dir="'+dir+'"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style><dialog id="detail" class="maximized" data-side="shared"><div class="chat-head"><h2>Fictional chat</h2></div><div id="chat-body"><aside id="chat-side" aria-labelledby="side-title"><div class="side-head"><h3 id="side-title">Shared</h3><button type="button" id="side-close" aria-label="Close shared">×</button></div><div id="side-shared"><div class="thread-shelf"><div class="shelf-tabs" role="tablist" aria-label="Conversation attachments"><button type="button" class="shelf-tab" role="tab" aria-selected="true">Media</button><button type="button" class="shelf-tab" role="tab" aria-selected="false" tabindex="-1">Files</button><button type="button" class="shelf-tab" role="tab" aria-selected="false" tabindex="-1">Links</button></div><div class="shelf-panel" role="tabpanel"><div class="shelf-list" data-category="media">'+tile('other','<span></span>')+tile('probe','<span class="photo-retry">Try again</span>')+tile('healthy','<span></span>')+'</div></div></div></div></aside><div id="chat-main"><section id="chat"></section></div></div></dialog></html>');
++await p.locator('#detail').evaluate(e=>e.showModal());
++const paint=()=>p.evaluate(()=>document.fonts.ready.then(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok)))));
++await paint();
++const healthy=()=>p.locator('#healthy').evaluate(e=>[e.getBoundingClientRect().width,e.getBoundingClientRect().height]);
++const ordinary=await healthy(),width=await p.locator('#probe').evaluate(e=>e.getBoundingClientRect().width);assert.ok(width>=88&&width<100,'actual three-column narrow gallery width: '+width);assert.ok(Math.abs(ordinary[1]-width)<.05);
++for(const state of ['retry','opening','loading','healthy']){
++await p.evaluate(([state,scale])=>{const b=document.querySelector('#probe'), prior=b.lastElementChild;prior.outerHTML=state==='retry'?'<span class="photo-retry">Try again</span>':state==='healthy'?'<span></span>':'<small><span role="status"'+(state==='loading'?' class="still-loading"':'')+'>'+ (state==='loading'?'Loading…':'Opening…')+'</span></small>';const span=b.querySelector('span');span.style.fontSize=12*scale+'px';if(state==='opening'||state==='loading')b.setAttribute('aria-disabled','true');else b.removeAttribute('aria-disabled');},[state,scale]);await paint();
++const measure=()=>p.evaluate(()=>{let b=document.querySelector('#probe'),s=b.querySelector('span'),r=b.getBoundingClientRect(),n=s.firstChild;const ranges=[];if(n)for(let i=0;i<n.length;i++){if(/\s/.test(n.data[i]))continue;const q=new Range;q.setStart(n,i);q.setEnd(n,i+1);const x=q.getBoundingClientRect();ranges.push([n.data[i],x.left-r.left,x.top-r.top,x.right-r.right,x.bottom-r.bottom, x.width>0&&x.height>0&&b.contains(document.elementFromPoint(x.x+x.width/2,x.y+x.height/2))]);}return {w:r.width,h:r.height,full:ranges.every(x=>x[1]>=-.5&&x[2]>=-.5&&x[3]<=.5&&x[4]<=.5&&x[5]),range:ranges};});const result=await measure();if(state!=='healthy'){
++const loc=p.locator('#probe span'),button=p.locator('#probe');
++const saved=await loc.getAttribute('style'),buttonSaved=await button.getAttribute('style');
++const shot=()=>p.screenshot({animations:'disabled',caret:'hide',scale:'css'});
++const hide=()=>loc.evaluate(e=>e.style.setProperty('color','transparent','important'));
++const restore=()=>loc.evaluate((e,s)=>s===null?e.removeAttribute('style'):e.setAttribute('style',s),saved);
++const actual=await shot();await hide();const blank=await shot();await restore();
++await button.evaluate(e=>{e.style.setProperty('overflow','visible','important');e.style.setProperty('z-index','1','important')});
++const referenceGeometry=await measure();
++const shape=m=>({...m,full:undefined,range:m.range.map(r=>r.slice(0,5))});
++assert.deepEqual(shape(referenceGeometry),shape(result),'unclipped paint reference keeps exact glyph geometry');
++const ref=await shot();await hide();const refBlank=await shot();await restore();await button.evaluate((e,s)=>s===null?e.removeAttribute('style'):e.setAttribute('style',s),buttonSaved);
++assert.deepEqual(await measure(),result,'exact clipping and styling restored');
++const ink=await p.evaluate(async ([data,gs])=>{
++const decode=async a=>{const img=await createImageBitmap(new Blob([new Uint8Array(a)],{type:'image/png'}));const c=new OffscreenCanvas(img.width,img.height),ctx=c.getContext('2d');ctx.drawImage(img,0,0);return{w:c.width,h:c.height,p:ctx.getImageData(0,0,c.width,c.height).data}};
++const [a,b,r,q]=await Promise.all(data.map(decode)), d=(u,v,i)=>Math.max(...[0,1,2].map(k=>Math.abs(u.p[i+k]-v.p[i+k])));
++const box=document.querySelector('#probe').getBoundingClientRect();
++return gs.map(g=>{let expected=0,missing=0;for(let y=Math.max(0,Math.floor(box.y+g[2])-1);y<Math.min(a.h,Math.ceil(box.bottom+g[4])+1);y++)for(let x=Math.max(0,Math.floor(box.x+g[1])-1);x<Math.min(a.w,Math.ceil(box.right+g[3])+1);x++){const i=4*(y*a.w+x);if(d(r,q,i)>16){expected++;if(d(a,b,i)<=2)missing++;}}return{c:g[0],expected,missing}})},[[actual,blank,ref,refBlank].map(x=>[...x]),result.range]);
++assert.ok(result.full&&ink.every(g=>g.expected>0&&g.missing===0),state+' fully visible native glyphs: '+JSON.stringify({w:result.w,h:result.h,ink}));if(scale===1)assert.equal(result.h,width,'ordinary square tile height unchanged');
++}else assert.equal(result.h,width,'healthy image remains square');assert.equal(result.w,width);assert.deepEqual(await healthy(),ordinary,'adjacent healthy photo remains square and unchanged');assert.ok(await p.locator('#probe img').evaluate(e=>Math.abs(e.getBoundingClientRect().width-e.getBoundingClientRect().height)<.6),'image remains square');
++
++}
++await p.locator('#probe').focus();await p.keyboard.press('Tab');assert.equal(await p.locator('#probe').evaluate(e=>document.activeElement===e),false);await p.keyboard.press('Shift+Tab');assert.equal(await p.locator('#probe').evaluate(e=>document.activeElement===e),true);
++assert.deepEqual(requests,[]);console.log('GALLERY_WIDTH',width,'scale',scale,'dir',dir);
++});
+diff --git a/portal/app.js b/portal/app.js
+--- a/portal/app.js
++++ b/portal/app.js
+@@ -4092,9 +4092,14 @@
+ };
+ $("team-people").onclick=()=>{rosterMode="people";directory();};
+ $("directory-clear").onclick=()=>{
+-  onlyWorking=false;$("find").value="";
++  const field=$("find");
++  onlyWorking=false;field.value="";
++  // Move the actual keyboard stop before rendering hides Clear, so
++  // native retirement does not move the reader to a different position.
++  field.focus({preventScroll:true});
+   selectDepartment("");
+-  $("find").focus();
++  if(document.activeElement===field&&!elementPlacement(field)?.full)
++    field.scrollIntoView({block:"nearest",behavior:"instant"});
+ };
+ $("workspace-goal-link").onclick=$("work-paused").querySelector("a").onclick=()=>{openSharing=true;};
+ $("team-sharing").onclick=$("setup-coordinator").onclick=()=>{
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -58197,3 +58197,91 @@
+    assert.equal(posts.length,1);assert.equal(posts[0].body.usage_ref,validRef);assert.ok(question.includes(validRef));
+  }
+ });
++
++for(const [width,height,scale,dir] of [[320,180,2,"rtl"],[1180,241,3,"ltr"]])
++test("Team directory · native Clear refocus "+[width,height,scale,dir].join(" "),async t=>{
++  const {p,ready,posts}=await boardDesk(t,width,{wheel:true});
++  await ready();await p.locator("#team-people").press("Enter");
++  const field=p.locator("#find"),clear=p.locator("#directory-clear"),directory=p.locator("#directory");await field.waitFor();
++  await p.evaluate(({scale,dir})=>{document.documentElement.dir=dir;const box=document.querySelector("#workspace"),nodes=[box,...box.querySelectorAll("*")],sizes=nodes.map(e=>parseFloat(getComputedStyle(e).fontSize));nodes.forEach((e,i)=>e.style.setProperty("font-size",sizes[i]*scale+"px","important"));},{scale,dir});
++  await p.setViewportSize({width,height});
++  const geometry=()=>field.evaluate(async e=>{const {elementPlacement}=await import("/ui.js"),g=elementPlacement(e),r=e.getBoundingClientRect();return {focus:e===document.activeElement,full:g?.full,vertical:r.top>=0&&r.bottom<=innerHeight,hit:e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),rect:r.toJSON(),clip:g?.clip,value:e.value,y:scrollY};});
++  await directory.evaluate(async d=>{const {elementPlacement}=await import("/ui.js");window.clearSamples=[];d.addEventListener("click",e=>{
++    if(!e.isTrusted||!e.target.closest("#directory-clear"))return;const a=document.querySelector("#find"),r=a.getBoundingClientRect(),g=elementPlacement(a);
++    clearSamples.push({focus:a===document.activeElement,full:g?.full,vertical:r.top>=0&&r.bottom<=innerHeight,hit:a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),value:a.value,rect:r.toJSON(),clip:g?.clip,y:scrollY});
++  });});
++  const results=[];
++  for(const align of ["center","start","end","center"]){
++    await field.focus();await p.keyboard.type("N");await clear.waitFor();
++    await clear.evaluate((e,block)=>e.scrollIntoView({block,behavior:"instant"}),align);await p.waitForTimeout(80);
++    const button=await clear.evaluate(e=>{const r=e.getBoundingClientRect();return {point:{x:r.x+r.width/2,y:r.y+r.height/2},hit:e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),rect:r.toJSON(),y:scrollY};});
++    assert.ok(button.hit,JSON.stringify(button));
++    const prior=await p.evaluate(()=>clearSamples.length);
++    await p.mouse.click(button.point.x,button.point.y);
++    await p.waitForFunction(n=>clearSamples.length===n+1,prior);
++    const click=await p.evaluate(()=>clearSamples.at(-1)),immediate=await geometry();
++    await p.waitForTimeout(240);const settled=await geometry();
++    console.log("TEAM_CLEAR_POINTER",JSON.stringify({width,height,scale,dir,align,button,click,immediate,settled}));
++    assert.ok(settled.focus&&settled.value==="",JSON.stringify(settled));results.push({click,settled});
++  }
++  assert.ok(results.every(r=>r.click.focus&&r.click.vertical&&r.click.value===""&&r.settled.vertical),JSON.stringify(results));
++  if(width===320)assert.ok(results.every(r=>r.click.full&&r.click.hit&&r.settled.full&&r.settled.hit),JSON.stringify(results));
++  // A new reader gesture after Clear owns its placement. Do not carry
++  // the explicit return as a later scroll/focus obligation.
++  const beforeWheel=await geometry();
++  await p.evaluate(()=>{window.clearWheel=[];window.clearWheelEnd=[];window.addEventListener("wheel",e=>{if(e.isTrusted)clearWheel.push(e.deltaY);},{capture:true,passive:true});document.addEventListener("scrollend",e=>{if(e.isTrusted)clearWheelEnd.push(scrollY);});});
++  await p.mouse.move(10,height/2);await p.mouse.wheel(0,500);
++  await p.waitForFunction(y=>clearWheel.includes(500)&&clearWheelEnd.some(n=>n>y+100),beforeWheel.y);
++  const parked=await geometry();await p.waitForTimeout(240);const afterWheel=await geometry();
++  assert.ok(parked.focus&&!parked.vertical&&parked.y>beforeWheel.y,JSON.stringify({beforeWheel,parked}));
++  assert.equal(afterWheel.y,parked.y);assert.ok(afterWheel.focus&&!afterWheel.vertical&&afterWheel.value==="",JSON.stringify({parked,afterWheel}));
++  assert.deepEqual(posts.filter(c=>!(c.op==="apps"&&c.body?.action==="catalog")),[]);
++});
++
++for(const width of [320,1180])for(const surface of ["Shared Files","inline chat"])test("Work revision refusal retains its live feedback · "+surface+" · "+width,async t=>{
++ let f,summary,detail,success,work,id;
++ if(surface==="Shared Files"){
++   f=await passiveHandoutIndex(t,width,"ready",{height:440});
++   const row=f.p.locator('.shelf-entry[data-event="81"]');summary=row.locator("summary");detail=row.locator("details");
++   success=detail.locator(".shelf-document");work=f.state.rows[0].work;id=81;
++ }else{
++   f=await portal(t,{width});const {p,open,handlers}=f;
++   work={id:4,version:2,title:"Fictional revised notes"};id=15;
++   handlers.messages=member=>({member,items:[{id,member_id:member,kind:"progress",body:"A fictional revision.",created_at:now,work}]});
++   await open();await p.click("#branches button");detail=p.locator("#messages details.trace");summary=detail.locator("summary");success=detail.locator(".answer");
++ }
++ const {p,handlers,reads,posts}=f,errorText=surface==="Shared Files"?"File unavailable. Reopen to try again.":"Fictional revision read refused.";
++ const query=[];let pending=Promise.withResolvers(),started=Promise.withResolvers();
++ handlers.briefing=(_m,_b,_j,q)=>{query.push(q.get("item"));started.resolve();return pending.promise;};
++ await summary.focus();await p.keyboard.press("Enter");await started.promise;
++ const status=detail.getByRole("status");await status.waitFor();
++ const initial=await status.elementHandle();assert.match(await status.textContent(),/Loading/);
++ assert.equal(await status.count(),1);assert.ok(await summary.evaluate(e=>e===document.activeElement));
++ pending.resolve({status:503,error:"Fictional revision read refused."});
++ await detail.getByText(errorText,{exact:true}).waitFor();
++ const feedback=await detail.evaluate((e,message)=>[...e.querySelectorAll('[role=status]')].filter(n=>n.textContent===message).length,errorText);
++ const retained=await initial.evaluate(e=>e.isConnected&&e.getAttribute("role")==="status"&&e.textContent.length>0);
++ console.log("REVISION_LIVE_FEEDBACK",JSON.stringify({width,surface,feedback,retained}));
++ assert.equal(feedback,1,"the asynchronous refusal remains in a live status region");
++ assert.ok(retained,"loading and refusal use exactly the same attached live region");
++ assert.equal(await status.textContent(),errorText);assert.equal(await status.count(),1);
++ assert.ok(await summary.evaluate(e=>e===document.activeElement));
++ // The delayed slow-progress timer must not overwrite real refusal.
++ await p.clock.fastForward(2500);assert.equal(await status.textContent(),errorText);
++ await p.keyboard.press("Enter");await status.waitFor({state:"detached"});
++ pending=Promise.withResolvers();started=Promise.withResolvers();
++ await p.keyboard.press("Enter");await started.promise;await status.waitFor();
++ assert.equal(await status.count(),1);assert.match(await status.textContent(),/Loading/);
++ pending.resolve({message_id:id,work:{...work,body:"Fictional recovered revision."}});
++ await success.waitFor();assert.equal(await success.textContent(),"Fictional recovered revision.");
++ assert.equal(await status.count(),0);assert.ok(await summary.evaluate(e=>e===document.activeElement));
++ // Closing during another delayed read must not resurrect an obsolete error.
++ await p.keyboard.press("Enter");await success.waitFor({state:"detached"});
++ pending=Promise.withResolvers();started=Promise.withResolvers();
++ await p.keyboard.press("Enter");await started.promise;await status.waitFor();
++ await p.keyboard.press("Enter");await status.waitFor({state:"detached"});
++ pending.resolve({status:503,error:"Obsolete fictional refusal."});await p.clock.fastForward(2500);
++ assert.equal(await status.count(),0);assert.equal(await detail.getByText("Obsolete fictional refusal.").count(),0);
++ assert.equal(await detail.evaluate(e=>e.open),false);
++ assert.deepEqual(query,["update:"+id,"update:"+id,"update:"+id]);assert.equal(reads.filter(x=>x==="briefing").length,3);assert.deepEqual(posts,[]);
++});
+diff --git a/portal/chat.js b/portal/chat.js
+--- a/portal/chat.js
++++ b/portal/chat.js
+@@ -157,7 +157,10 @@
+     const request=++serial;
+     if(!detail.open){body.replaceChildren();return;}
+     const current=()=>detail.isConnected&&detail.open&&serial===request;
+-    body.replaceChildren(showProgress(node("small"),"Loading…","Still loading file…"));
++    // Keep the same live region for an asynchronous refusal as for
++    // loading while the disclosure retains keyboard focus.
++    const feedback=node("small");feedback.setAttribute("role","status");
++    body.replaceChildren(showProgress(feedback,"Loading…","Still loading file…",{announce:false}));
+     try{
+       const data=await api("briefing",null,"&item=update:"+item.id);
+       if(!current())return;
+@@ -166,7 +169,7 @@
+         throw Error("This attachment changed. Refresh the conversation.");
+       body.replaceChildren(node("p","answer",data.work.body));
+     }catch(error){
+-      if(current())body.replaceChildren(node("small","",error.message||"Reopen the attachment to retry."));
++      if(current())feedback.textContent=error.message||"Reopen the attachment to retry.";
+     }
+   };
+   return detail;
+diff --git a/portal/thread-files.js b/portal/thread-files.js
+--- a/portal/thread-files.js
++++ b/portal/thread-files.js
+@@ -57,7 +57,10 @@
+     if(!details.open||!row.isConnected)return;
+     const key=serial;
+     const current=()=>key===serial&&details.open&&row.isConnected;
+-    body.append(showProgress(node("small"),"Loading file…","Still loading file…"));
++    // Keep one live region through a refused read so the recovery text
++    // is announced without moving focus from the disclosure.
++    const feedback=node("small");feedback.setAttribute("role","status");
++    body.append(showProgress(feedback,"Loading file…","Still loading file…",{announce:false}));
+     try{
+       const data=await request("briefing",null,"&item=update:"+item.id);
+       if(!current())return;
+@@ -96,7 +99,7 @@
+       reader.addEventListener("blur",()=>queueMicrotask(fitReader));
+       fitReader();
+     }catch{
+-      if(current())body.replaceChildren(node("small","","File unavailable. Reopen to try again."));
++      if(current())feedback.textContent="File unavailable. Reopen to try again.";
+     }
+   };
+ }
