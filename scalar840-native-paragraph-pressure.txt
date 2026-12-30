@@ -1,0 +1,1 @@
+Exact R3 full inline candidate with structural pressure (literal LF/CRLF/U+2029, blank/trailing, native selection parity and bounded preview) plus original positive paint. Offline synthetic.
