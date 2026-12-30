@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: c5103709d2a3628feaaadb9fd7ab0bde48e06a55
-  STUDIO_QUAL_TREE: fe00725e1f4805662531b464ff75f8da17df6c8f
+  STUDIO_QUAL_HEAD: 3758b89402c714dac81733623b7618cc9a1eaf4f
+  STUDIO_QUAL_TREE: 23688976e43972f65039c88b37122e587705a9d7
 jobs:
   exact-native:
     runs-on: ubuntu-24.04
@@ -36,14 +36,6 @@ jobs:
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
           test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
           test -z "$(git -C source status --porcelain)"
-          git -C source fetch --no-tags --depth=1 origin c29ad6a737111b9e3e6804f961d7a153e56a10e1
-          test "$(git -C source rev-parse FETCH_HEAD)" = c29ad6a737111b9e3e6804f961d7a153e56a10e1
-          git -C source fetch --no-tags --depth=1 origin 8eb654dfd28ac4037fac1246c0f2c9d65b052cb0
-          test "$(git -C source rev-parse FETCH_HEAD)" = 8eb654dfd28ac4037fac1246c0f2c9d65b052cb0
-          git -C source diff 8eb654dfd28ac4037fac1246c0f2c9d65b052cb0 c29ad6a737111b9e3e6804f961d7a153e56a10e1 --binary -- studio/agent_outcomes.py tests/test_agent_evaluation_summary.py > delta.patch
-          git -C source apply --check "$work/delta.patch"
-          git -C source apply --index "$work/delta.patch"
-          test "$(git -C source write-tree)" = 23688976e43972f65039c88b37122e587705a9d7
           test "$(git -C source hash-object studio/agent_outcomes.py)" = 5e2cb8db8b6fc9b39c7b1c56eba35879bc990d9c
           test "$(git -C source hash-object tests/test_agent_evaluation_summary.py)" = 1f491e06ba5ed4dd60bce2ab08bb9f4ff7a555db
           # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
