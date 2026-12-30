@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: af18b7abfd693a50b12457735dd485f6de3eb0bd
-  STUDIO_QUAL_TREE: 8ca623377ca30f10b9bc1bf6ede7a4134b98f459
+  STUDIO_QUAL_HEAD: 1d4e475a4752b028488a4fc454e8fd4c771f9c58
+  STUDIO_QUAL_TREE: 986d425f213d096bd0c977ae6c95c7a8b75b7dd8
 jobs:
   exact-native:
     runs-on: ubuntu-24.04
@@ -36,17 +36,17 @@ jobs:
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
           test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
           test -z "$(git -C source status --porcelain)"
-          test "$(git -C "$work/source" hash-object 'docs/agent-inference.md')" = 'd931b3f52f90d7045070b9f4a71b902f7228c25a'
-          test "$(git -C "$work/source" hash-object 'studio/agent_models.py')" = 'bd02fd523d5103a4607cd57c7c7bd63edefa28c6'
+          test "$(git -C "$work/source" hash-object 'docs/agent-inference.md')" = 'd9575d5c83acb7ed4e0b69580eb35e4d66f13e11'
+          test "$(git -C "$work/source" hash-object 'studio/agent_models.py')" = 'ba572d0efe65febbce2f0b6c39be7043eba95b35'
           test "$(git -C "$work/source" hash-object 'studio/client_provider.py')" = 'b9565fd654705a5cb9147c15642ec1615962bc6f'
           test "$(git -C "$work/source" hash-object 'studio/client_anthropic.py')" = '2ab13741afac078458a6fb9480094f28e1f60f9e'
-          test "$(git -C "$work/source" hash-object 'tests/test_agent_native_work_turn.py')" = '14c583c96bcad5b7020ec35174f48e0754ae699e'
+          test "$(git -C "$work/source" hash-object 'tests/test_agent_native_work_turn.py')" = 'fdf2437ffbda7751618e369dee9e5eeb3e997350'
           test "$(git -C "$work/source" hash-object 'tests/test_agent_native_ordinary.py')" = 'c3990ccf833af1fb9a400c21f637be463c9c5a09'
           test "$(git -C "$work/source" hash-object 'tests/test_agent_native_reflection_steps.py')" = 'b7c3a67e117ffb8cb8f7ca16a36456a1a8508533'
           test "$(git -C "$work/source" hash-object 'tests/test_agent_native_attention.py')" = '83c15ce0529e1195f7ab337c6bcfc7cc1e407d98'
           test "$(git -C "$work/source" hash-object 'tests/test_agent_work_effect_context.py')" = 'e2ccf7f58491b5f40b26952f0818f66995c689d4'
           test "$(git -C "$work/source" hash-object 'tests/test_agent_client_provider.py')" = 'd6ddc186ce447f7242951a6566760d7874ccbdff'
-          test "$(git -C "$work/source" hash-object 'tests/test_agent_inference.py')" = '9f9fee408dbe3487e0045d2e909669204b2dafb3'
+          test "$(git -C "$work/source" hash-object 'tests/test_agent_inference.py')" = '42872ff20250d26bd89fbd497f4e14860d0cc810'
           test "$(git -C "$work/source" hash-object 'tests/test_agent_cross_provider.py')" = '4d5085e1f31078d38bf4e063d055acf3726211b6'
           # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
           sudo install -d /usr/share/postgresql-common/pgdg
@@ -111,7 +111,7 @@ jobs:
               assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
               print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
           groups = [
-              ('native_work_turn', 8, ['tests.test_agent_native_work_turn']),
+              ('native_work_turn', 9, ['tests.test_agent_native_work_turn']),
               ('native_ordinary', 13, ['tests.test_agent_native_ordinary']),
               ('native_reflection_steps', 5, ['tests.test_agent_native_reflection_steps']),
               ('native_attention', 12, ['tests.test_agent_native_attention']),
@@ -151,7 +151,7 @@ jobs:
                               raise RuntimeError('Disposable lane still has sessions: ' + database)
                           time.sleep(0.1)
                       db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
-          assert passed == 77
+          assert passed == 78
           print('QUAL_TOTAL', passed, 'passed zero skips', flush=True)
           PY
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
