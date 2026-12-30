@@ -1,0 +1,1 @@
+Exact R7 6443 retained registrations, same 35 selectors and counts independently verified byte-identical to R6. Synthetic/offline, Chromium only.
