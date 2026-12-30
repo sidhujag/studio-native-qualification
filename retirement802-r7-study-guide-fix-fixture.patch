@@ -1,0 +1,79 @@
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -11373,33 +11373,54 @@
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ });
+ 
+-for(const width of [320,1180])for(const scale of [1,2])for(const mode of ["visible","invoice","removed","newer","clipped","wheel return","raw small"])test("Pass59 Study nested editor retirement reader "+width+" text="+scale+" "+mode,async t=>{
++for(const width of [320,1180])for(const scale of [1,2])for(const mode of ["visible","invoice","invoice raw small","removed","newer","clipped","wheel return","raw small"])test("Pass59 Study nested editor retirement reader "+width+" text="+scale+" "+mode,async t=>{
+  const {p,data,handlers,posts,reads}=await learningPage(t,width,"activity",board=>{if(mode==="clipped")board.studies.push(...Array.from({length:12},(_,i)=>({...board.studies[3],id:100+i,title:"Synthetic retained Study "+i})));});await p.setViewportSize({width,height:340});
+  if(scale===2)await p.evaluate(()=>{const sheet=[...document.styleSheets].find(s=>s.href?.endsWith("/style.css"));sheet.insertRule("#experiments summary, #experiments summary > * {font-size:32px!important}",sheet.cssRules.length);});
+  const section=p.locator("#experiments"),study=section.locator('[data-study-id="7"]'),heading=study.locator(":scope > summary"),outer=section.locator(":scope > summary"),refresh=section.getByRole("button",{name:"Refresh",exact:true});
++ const invoice=mode.startsWith("invoice");
+  const nested=study.locator("details > summary").filter({hasText:"Add observation"});await heading.press("Enter");await nested.waitFor();
+- if(mode==="invoice")await nested.press("Enter");
+- const source=mode==="invoice"?study.locator("details > summary").filter({hasText:"Shared invoice"}):nested;await source.waitFor();
++ if(invoice)await nested.press("Enter");
++ const source=invoice?study.locator("details > summary").filter({hasText:"Shared invoice"}):nested;await source.waitFor();
+  const held=Promise.withResolvers(),started=Promise.withResolvers();handlers.learning=()=>{started.resolve();return held.promise;};t.after(()=>held.resolve(data));
+  const count=reads.filter(op=>op==="learning").length;await refresh.press("Enter");await started.promise;
+  const geometry=()=>p.evaluate(()=>{const a=document.activeElement,r=a.getBoundingClientRect(),body=document.querySelector("#experiments");const marker=[...body.querySelectorAll("[data-study-id] > summary")].find(e=>{const b=e.getBoundingClientRect();return b.top>=0&&b.bottom<=innerHeight&&e!==a;});return {active:a.tagName+":"+(a.textContent||"").slice(0,80),y:scrollY,rect:[r.top,r.bottom],h:innerHeight,hit:r.width>0&&r.height>0&&a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),marker:marker?{id:marker.parentElement.dataset.studyId,top:marker.getBoundingClientRect().top}:null};});
+- if(mode==="visible"||mode==="invoice"){
++ if(mode==="visible"||invoice){
+   const trace=[];for(let i=0;i<20;i++){await p.keyboard.press("Tab");trace.push(await p.evaluate(()=>document.activeElement.textContent?.slice(0,80)||document.activeElement.tagName));if(await source.evaluate(e=>e===document.activeElement))break;}assert.ok(await source.evaluate(e=>e===document.activeElement),JSON.stringify(trace));await p.waitForTimeout(80);console.log("STUDY_NATIVE_TRAVERSE",JSON.stringify({width,scale,mode,trace}));
+  }else{
+   await source.evaluate(e=>{const r=e.getBoundingClientRect();scrollBy({top:r.top-12,behavior:"instant"});e.focus({preventScroll:true});});
+  }
+  const before=await geometry();assert.ok(before.hit&&before.rect[0]>=0&&before.rect[1]<=before.h,JSON.stringify(before));
+  if(mode==="newer")await outer.focus();
++ // Desktop wheel momentum may outlast the first scroll sample. Record
++ // the reader's chosen passage only after native motion has finished.
++ async function wheel(delta){
++   const prior=await p.evaluate(()=>{
++     window.studyWheelEnd=null;
++     window.addEventListener("scrollend",e=>{if(e.isTrusted)studyWheelEnd=scrollY;},{once:true});
++     return {y:scrollY,end:"onscrollend" in document};
++   });
++   await p.mouse.wheel(0,delta);
++   await p.waitForFunction(({y,delta})=>Math.sign(scrollY-y)===Math.sign(delta),{y:prior.y,delta});
++   if(prior.end)await p.waitForFunction(()=>studyWheelEnd!==null&&scrollY===studyWheelEnd);
++   else {
++     let y=await p.evaluate(()=>scrollY),stable=0;
++     for(let n=0;n<40&&stable<3;n++){
++       await p.waitForTimeout(50);const next=await p.evaluate(()=>scrollY);
++       stable=next===y?stable+1:0;y=next;
++     }
++     assert.equal(stable,3,"Native wheel motion must settle before sampling the reader");
++   }
++ }
+  if(mode==="clipped"||mode==="wheel return"){
+-   await p.mouse.move(width/2,180);await p.mouse.wheel(0,mode==="clipped"?600:35);await p.waitForFunction(y=>scrollY>y,before.y);await p.waitForTimeout(80);
+-   if(mode==="wheel return"){const away=await geometry();await p.mouse.wheel(0,before.y-away.y);await p.waitForFunction(y=>Math.abs(scrollY-y)<=1,before.y);await p.waitForTimeout(80);}
++   await p.mouse.move(width/2,180);await wheel(mode==="clipped"?600:35);
++   if(mode==="wheel return"){const away=await geometry();await wheel(before.y-away.y);await p.waitForFunction(y=>Math.abs(scrollY-y)<=1,before.y);}
+  }
+- if(mode==="raw small")await p.evaluate(()=>scrollBy({top:-8,behavior:"instant"}));
++ if(mode.endsWith("raw small"))await p.evaluate(()=>scrollBy({top:-8,behavior:"instant"}));
+  let chosen=await geometry();for(let step=0;mode==="clipped"&&!chosen.marker&&step<5;step++){
+-   await p.mouse.wheel(0,180);await p.waitForTimeout(100);chosen=await geometry();
++   await wheel(180);chosen=await geometry();
+  }
+  if(mode==="clipped")assert.ok(chosen.rect[1]<0&&chosen.marker,JSON.stringify(chosen));
+- const preserved=["clipped","wheel return","raw small"].includes(mode);await p.evaluate(()=>{window.studyReveals=[];const original=Element.prototype.scrollIntoView;Element.prototype.scrollIntoView=function(...args){if(this.closest("#experiments"))studyReveals.push(this.textContent);return original.apply(this,args);};});
++ const preserved=["clipped","wheel return","raw small","invoice raw small"].includes(mode);await p.evaluate(()=>{window.studyReveals=[];const original=Element.prototype.scrollIntoView;Element.prototype.scrollIntoView=function(...args){if(this.closest("#experiments"))studyReveals.push(this.textContent);return original.apply(this,args);};});
+  const response={...data,studies:mode==="removed"?data.studies.filter(s=>s.id!==7):data.studies.map(s=>s.id===7?{...s,revision:s.revision+1}:s)};
+  held.resolve(response);await waitPassiveLearningRefresh(p);if(mode==="removed")await study.waitFor({state:"detached"});else await heading.waitFor();
+  const after=await geometry();console.log("STUDY_NESTED_FOCUS",JSON.stringify({width,scale,mode,before,chosen,after}));
+@@ -24775,7 +24796,11 @@
+   assert.ok(await box.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   assert.ok(await detail.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight>el.clientHeight));
+   if(type==="guide")assert.ok(await pre.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+-  await source.focus();
++  // Native keyboard traversal reveals the link in its actual scrollport.
++  // A synthetic focus() does not guarantee a native scroll event.
++  for(let n=0;n<16&&!(await source.evaluate(el=>el===document.activeElement));n++)await p.keyboard.press("Tab");
++  assert.ok(await source.evaluate(el=>el===document.activeElement));
++  await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+   const visible=await source.evaluate(el=>{
+     const r=el.getBoundingClientRect(),d=el.closest("#knowledge-detail").getBoundingClientRect();
+     return {focus:el===document.activeElement,top:r.top,bottom:r.bottom,left:r.left,right:r.right,clipTop:d.top,clipBottom:d.bottom,y:el.closest("#knowledge-detail").scrollTop};

@@ -1,0 +1,39 @@
+--- a/portal/learning.js
++++ b/portal/learning.js
+@@ -1152,12 +1152,34 @@
+         if(event.isTrusted&&event.isPrimary&&event.button===0&&document.activeElement===message)
+           message.blur();
+       },options);
++      let tabFocus=null,nestedArrival=null;
++      const ownNested=active=>nestedReader=watchFocusedReader(active,{current:()=>here()&&seq===serial});
+       const watchNested=()=>{
++        const tab=tabFocus;tabFocus=null;nestedArrival=null;
+         nestedReader?.close();nestedReader=null;
+         const active=document.activeElement,row=studyDisclosure(active);
+-        if(row&&active.parentElement!==row&&elementPlacement(active)?.full)
+-          nestedReader=watchFocusedReader(active,{current:()=>here()&&seq===serial});
++        if(!row||active.parentElement===row)return;
++        if(elementPlacement(active)?.full)ownNested(active);
++        // The browser may deliver focus before scrolling a native Tab
++        // destination into view. Only that pending focus may establish a
++        // reader on its subsequent native scroll, never a later gesture.
++        else if(tab&&!tab.defaultPrevented)nestedArrival={active,tab};
+       };
++      const cancelArrival=()=>{tabFocus=nestedArrival=null;};
++      window.addEventListener("keydown",event=>{
++        if(!event.isTrusted)return;
++        cancelArrival();
++        if(event.key==="Tab"&&!event.altKey&&!event.ctrlKey&&!event.metaKey)tabFocus=event;
++      },options);
++      window.addEventListener("keyup",event=>{if(event.isTrusted&&event.key==="Tab")tabFocus=null;},options);
++      for(const type of ["pointerdown","wheel","touchstart"])
++        window.addEventListener(type,event=>{if(event.isTrusted)cancelArrival();},options);
++      window.addEventListener("scroll",event=>{
++        const arrival=nestedArrival;
++        if(!event.isTrusted||!arrival||arrival.tab.defaultPrevented||!here()||seq!==serial||
++           document.activeElement!==arrival.active||!elementPlacement(arrival.active)?.full)return;
++        nestedArrival=null;ownNested(arrival.active);
++      },options);
+       watchNested();window.addEventListener("focusin",watchNested,options);
+       // Preserve the reader's chosen viewport even while the report fits.
+       // Key and touch intent must be accompanied by actual viewport motion.

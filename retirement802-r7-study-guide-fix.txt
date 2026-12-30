@@ -1,0 +1,1 @@
+Exact R7 actual native Study focus capture; native Tab guide fixture and deliberate movement controls. Full Chromium, WebKit excludes known unsupported mobile wheel modes only in this targeted qualification; no test deletion.
