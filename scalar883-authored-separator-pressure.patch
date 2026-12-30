@@ -1,0 +1,30 @@
+diff --git a/tests/apps_records.cjs b/tests/apps_records.cjs
+--- a/tests/apps_records.cjs
++++ b/tests/apps_records.cjs
+@@ -1051,4 +1051,26 @@
+  assert.deepEqual(await cells.allTextContents(),[text,"See JSON for details"]);
+  assert.ok(await p.locator(".ap-result *").count()<50);
+  await p.locator(".ap-json summary").click();assert.deepEqual(JSON.parse(await p.textContent(".ap-json pre")),data);
+ });
++
++for(const width of [320,1180])test("Scalar table native authored separator layout · "+width,async t=>{
++ const value="Result  1!\n\nمرحبا  2!\r\nLast  3!\u2029Final  4!\n",data={columns:["Finding","Count"],rows:[[value,5]]};
++ const p=await mount(t,width,{summary:"Fictional observations",data}),field=p.locator(".ap-result tbody td").first();await field.scrollIntoViewIfNeeded();
++ const observed=await field.evaluate(async el=>{
++   const {elementPlacement}=await import("/ui.js"),{rect,clip}=elementPlacement(el),lineHeight=parseFloat(getComputedStyle(el).lineHeight),
++     paragraphs=[...el.querySelectorAll(":scope > bdi")].filter(p=>p.textContent.trim());
++   const range=document.createRange(),selection=getSelection(),original=[...el.childNodes],raw=el.textContent;
++   function selectedText(){range.selectNodeContents(el);selection.removeAllRanges();selection.addRange(range);const text=selection.toString();selection.removeAllRanges();return text;}
++   const selected=selectedText();
++   const lines=paragraphs.map(paragraph=>{const n=paragraph.firstChild,boxes=[];for(let i=0;i<n.length;i++){if(/\s/u.test(n.data[i]))continue;range.setStart(n,i);range.setEnd(n,i+1);const glyphs=[...range.getClientRects()].filter(r=>r.width&&r.height);if(glyphs.length!==1)throw Error("Missing glyph");boxes.push(glyphs[0]);}
++     const top=boxes[0].top;return {text:n.data,count:boxes.length,top,one:boxes.every(r=>Math.abs(r.top-top)<1),full:boxes.every(r=>r.top>=Math.max(rect.top,clip.top)-.5&&r.bottom<=Math.min(rect.bottom,clip.bottom)+.5&&r.left>=Math.max(rect.left,clip.left)-.5&&r.right<=Math.min(rect.right,clip.right)+.5&&paragraph.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))};});
++   el.textContent=raw;const nativeSelected=selectedText();el.replaceChildren(...original);
++   return {selected,nativeSelected,raw:el.textContent,lineHeight,lines};
++ });
++ console.log("SCALAR_883_PARAGRAPH_BREAKS",JSON.stringify({width,observed}));
++ assert.deepEqual(observed.lines.map(l=>l.text),["Result  1!","مرحبا  2!","Last  3!","Final  4!"]);assert.equal(observed.raw,value);assert.equal(observed.selected,observed.nativeSelected);
++ assert.ok(observed.lines.every(l=>l.one&&l.full&&l.count===[...l.text].filter(c=>/\S/u.test(c)).length),JSON.stringify(observed));
++ // Two LF retain one empty line; CRLF and U+2029 each end one line.
++ for(const [i,breaks] of [2,1,1].entries())assert.ok(Math.abs(observed.lines[i+1].top-observed.lines[i].top-breaks*observed.lineHeight)<=.5,JSON.stringify(observed));
++ await p.locator(".ap-json summary").click();assert.deepEqual(JSON.parse(await p.textContent(".ap-json pre")),data);
++});

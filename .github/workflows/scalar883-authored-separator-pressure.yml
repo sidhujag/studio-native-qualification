@@ -1,0 +1,22 @@
+name: Exact #883 authored separator visual layout and native selection
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scalar883-authored-separator-pressure.txt']
+permissions:
+  contents: read
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    name: 'scalar-${{ matrix.engine }}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash bootstrap-scalar883-authored-separator-pressure.sh "$PWD/run-scalar883-authored-separator-pressure.sh" "${{ matrix.engine }}" "$PWD/webkit-apps-direct-engine.cjs" "ce93ac0acbcac59347809024c411cce8ae8ae1f7" "c8358496faf0d1f85bfa49f9f106cb159f9356fc" "$PWD/scalar883-authored-separator-pressure.patch"
