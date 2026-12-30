@@ -1,0 +1,88 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+index 37ab40a..1ea444a 100644
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -23755,6 +23755,37 @@ for(const width of [320,1180])test("Pass27 passive Knowledge evidence cues disti
+     "Independence unconfirmed is visually pending, not independently verified");
+ });
+ 
++// Scratch diagnostic only: expose the actual retained text passage before
++// the original strict raw-scroll assertions. No test outcome is changed.
++async function knowledgeRotationTrace(detail,phase,mark,context){
++ const observed=await detail.evaluate((el,mark)=>{
++   const p=el.getBoundingClientRect(),b={left:p.left+el.clientLeft,right:p.left+el.clientLeft+el.clientWidth,top:p.top+el.clientTop,bottom:p.top+el.clientTop+el.clientHeight};
++   const text=el.querySelector(".kb-text").firstChild,range=new Range(),lines=text.data.split("\n"),records=[];let offset=0;
++   for(const [i,line] of lines.entries()){
++     range.setStart(text,offset);range.setEnd(text,offset+line.length);offset+=line.length+1;
++     const r=range.getBoundingClientRect(),parts=[...range.getClientRects()].filter(q=>q.width&&q.height);
++     const intersects=r.bottom>b.top&&r.top<b.bottom,full=parts.length>0&&parts.every(q=>q.top>=b.top&&q.bottom<=b.bottom&&q.left>=b.left&&q.right<=b.right);
++     if(intersects||i===mark)records.push({i,top:r.top-b.top,bottom:r.bottom-b.top,parts:parts.length,intersects,full});
++   }
++   const a=document.activeElement,style=getComputedStyle(el);
++   return {mark,rows:records,y:el.scrollTop,max:el.scrollHeight-el.clientHeight,client:[el.clientWidth,el.clientHeight],pane:b,view:[innerWidth,innerHeight],
++     anchor:style.overflowAnchor,focus:a.id||a.dataset.item||a.textContent?.slice(0,50)||a.tagName,
++     trace:window.knowledgeRotationEvents||[]};
++ },mark);
++ console.log("KNOWLEDGE_ROUND_TRIP",JSON.stringify({phase,context,...observed}));
++}
++async function watchKnowledgeRotation(detail){
++ await detail.evaluate(el=>{
++   window.knowledgeRotationEvents=[];
++   const note=(type,more={})=>knowledgeRotationEvents.push({type,width:innerWidth,height:innerHeight,y:el.scrollTop,focus:document.activeElement.id||document.activeElement.dataset.item||document.activeElement.tagName,...more});
++   el.addEventListener("scroll",e=>note("scroll",{trusted:e.isTrusted}),{passive:true});
++   window.addEventListener("resize",()=>note("resize"),{passive:true});
++   const reveal=Element.prototype.scrollIntoView,by=Element.prototype.scrollBy;
++   Element.prototype.scrollIntoView=function(...args){if(el.contains(this)||this===el)note("explicit reveal",{target:this.id||this.tagName,args});return reveal.apply(this,args);};
++   Element.prototype.scrollBy=function(...args){if(this===el)note("explicit scrollBy",{args});return by.apply(this,args);};
++ });
++}
++
+ for(const width of [320,568])for(const mode of ["alternate visible","alternate clipped","newer detail","newer header","wide only","mobile rotation","closed before rotation"])test("Knowledge selected reader · exact alternate result rotation "+mode+" to "+width,async t=>{
+  const {p,open,handlers,user,posts}=await portal(t,{width:mode==="mobile rotation"?320:1180});await p.setViewportSize({width:1180,height:700});
+  if(mode==="mobile rotation")await p.emulateMedia({forcedColors:"active",reducedMotion:"reduce"});
+@@ -23792,6 +23823,7 @@ for(const width of [320,568])for(const mode of ["alternate visible","alternate c
+    const r=line(mark);return {mark,y:el.scrollTop,top:r.top-pane.top,visible:r.top>=pane.top&&r.bottom<=pane.bottom,focus:document.activeElement.id||document.activeElement.dataset.item||(document.activeElement.tagName==="BUTTON"?document.activeElement.textContent:document.activeElement.tagName)};
+  },mark);
+  const before=await read(null);assert.ok(before.mark!==null&&before.visible&&before.y>=400,JSON.stringify(before));
++ await watchKnowledgeRotation(detail);await knowledgeRotationTrace(detail,"before",before.mark,{width,mode});
+  assert.equal(before.focus,mode==="newer detail"?"Copy reference":mode==="newer header"?"knowledge-close":rows[4].key);
+  await p.evaluate(()=>{
+    window.ux48=[];const note=(type,e)=>ux48.push({type,active:document.activeElement.id||document.activeElement.dataset.item||document.activeElement.tagName,target:e?.target?.id||e?.target?.dataset?.item||e?.target?.tagName,related:e?.relatedTarget?.id||e?.relatedTarget?.tagName,w:innerWidth});
+@@ -23802,12 +23834,13 @@ for(const width of [320,568])for(const mode of ["alternate visible","alternate c
+  await p.waitForFunction(wide=>(getComputedStyle(document.querySelector(".kb-browser")).display!=="none")===wide,mode==="wide only");
+  await p.waitForTimeout(100);
+  const after=await read(before.mark);
++ await knowledgeRotationTrace(detail,"after",before.mark,{width,mode});
+  const expected=mode==="wide only"?rows[4].key:mode==="newer detail"?"Copy reference":mode==="newer header"?"knowledge-close":"knowledge-detail";
+  assert.equal(after.focus,expected,JSON.stringify({before,after,trace:await p.evaluate(()=>ux48)}));assert.equal(after.y,before.y,JSON.stringify({before,after}));assert.ok(after.visible,JSON.stringify({before,after}));
+  assert.equal(await current.getAttribute("aria-current"),"true");assert.equal(await alternate.getAttribute("aria-current"),null);assert.equal(await detail.locator("h3").textContent(),rows[0].title);
+  if(mode!=="wide only"){
+    await p.setViewportSize({width:1180,height:700});await current.waitFor();
+-   const returned=await read(before.mark);assert.equal(returned.focus,expected);assert.equal(returned.y,before.y,JSON.stringify({before,after,returned}));assert.ok(returned.visible,JSON.stringify({before,after,returned}));
++   const returned=await read(before.mark);await knowledgeRotationTrace(detail,"returned",before.mark,{width,mode});assert.equal(returned.focus,expected);assert.equal(returned.y,before.y,JSON.stringify({before,after,returned}));assert.ok(returned.visible,JSON.stringify({before,after,returned}));
+  }
+  await box.locator("#knowledge-back").press("Enter");await current.waitFor();assert.equal(await current.getAttribute("aria-current"),null);
+  assert.deepEqual(calls,["list",rows[0].key]);assert.deepEqual(posts,[]);
+@@ -23853,6 +23886,7 @@ for(const [width,mode] of [[320,"selected"],[568,"selected"],[320,"selected enla
+    const r=line(mark),active=document.activeElement;return {mark,y:el.scrollTop,top:r.top-pane.top,visible:r.top>=pane.top&&r.bottom<=pane.bottom,focus:active.id||active.dataset.item||(active.tagName==="BUTTON"?active.textContent:active.tagName)};
+  },{mark,minTop:mode==="selected enlarged"?0:70});
+  const before=await read(null);assert.ok(before.mark!==null&&before.visible&&before.y>=400,JSON.stringify(before));
++ await watchKnowledgeRotation(detail);await knowledgeRotationTrace(detail,"before",before.mark,{width,mode});
+  const expectedPrior=mode==="deliberate blur"?"BODY":mode==="newer detail"?"Copy reference":mode==="newer header"?"knowledge-close":mode.includes("search")?"knowledge-search":mode==="container alternate"?rows[4].key:mode==="row action"?"Details":mode==="filter"?"All":paging?"knowledge-status":rows[0].key;
+  assert.equal(before.focus,expectedPrior);
+  await p.evaluate(()=>{window.ux364=[];const note=(type,e)=>ux364.push({type,active:document.activeElement.id||document.activeElement.dataset.item||document.activeElement.tagName,target:e?.target?.id||e?.target?.dataset?.item||e?.target?.tagName,related:e?.relatedTarget?.id||e?.relatedTarget?.tagName,w:innerWidth});for(const type of ["blur","focusout","focusin"])document.addEventListener(type,e=>note(type,e),true);window.addEventListener("resize",e=>note("resize",e));});
+@@ -23860,12 +23894,13 @@ for(const [width,mode] of [[320,"selected"],[568,"selected"],[320,"selected enla
+  else await p.setViewportSize({width,height:340});
+  await p.waitForFunction(()=>getComputedStyle(document.querySelector(".kb-browser")).display==="none");await p.waitForTimeout(100);
+  const after=await read(before.mark),trace=await p.evaluate(()=>ux364),expected=mode==="deliberate blur"?"BODY":mode==="newer detail"?"Copy reference":mode==="newer header"?"knowledge-close":"knowledge-detail";
++ await knowledgeRotationTrace(detail,"after",before.mark,{width,mode});
+  console.log("UX364",width,mode,JSON.stringify({before,after,trace}));assert.equal(after.focus,expected,JSON.stringify({before,after,trace}));assert.equal(after.y,before.y,JSON.stringify({before,after}));assert.ok(after.visible,JSON.stringify({before,after}));
+  if(container)assert.ok(!trace.some(e=>e.type==="resize"));
+  assert.equal(await current.getAttribute("aria-current"),"true");assert.equal(await detail.locator("h3").textContent(),rows[0].title);
+  if(paging){held.resolve(extra);await box.locator('[data-item="'+next.key+'"]').waitFor({state:"attached"});assert.ok(await detail.evaluate(el=>el===document.activeElement));assert.equal((await read(before.mark)).y,before.y);}
+  if(container)await setContainer(740.25);else await p.setViewportSize({width:1180,height:700});
+- await current.waitFor();const returned=await read(before.mark);assert.equal(returned.focus,expected);assert.equal(returned.y,before.y);assert.ok(returned.visible);
++ await current.waitFor();const returned=await read(before.mark);await knowledgeRotationTrace(detail,"returned",before.mark,{width,mode});assert.equal(returned.focus,expected);assert.equal(returned.y,before.y);assert.ok(returned.visible);
+  await box.locator("#knowledge-back").press("Enter");await current.waitFor();assert.equal(await current.getAttribute("aria-current"),null);
+  assert.deepEqual(calls,["list",rows[0].key,...(paging?["next:synthetic"]:[])]);assert.deepEqual(posts,[]);
+ });
