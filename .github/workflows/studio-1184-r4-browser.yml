@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: adaa525517e4df7578bbf344123018c0a7d8de49
-  STUDIO_QUAL_TREE: 179e102189af94e88afaacf62fbb3ce94029831c
+  STUDIO_QUAL_HEAD: 55e83adbd0a8bd116070a417745a5d912dd1bacf
+  STUDIO_QUAL_TREE: e42ff956c985bc768debffdfbeba9a34ea12dfc1
 jobs:
   exact-native:
     strategy:
@@ -57,13 +57,14 @@ jobs:
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
           test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
           test -z "$(git -C source status --porcelain)"
+          test "$(git -C "$work/source" hash-object 'portal/chat.js')" = '62c518f8bacef7bc6fc4fc010124bd6360cefb7a'
           test "$(git -C "$work/source" hash-object 'portal/app.js')" = '995f8d0104220c05308021e8704e845a13c5ebc6'
-          test "$(git -C "$work/source" hash-object 'portal/index.html')" = 'da23446d6734d82aaa6aaceee172e5e047e88c63'
+          test "$(git -C "$work/source" hash-object 'portal/index.html')" = '412c02b84e60d164b68aa9c4f088cf12d2206805'
           test "$(git -C "$work/source" hash-object 'portal/participants.css')" = 'eb683f46f2e98de48abbdda7b4e5cba1ba57b265'
-          test "$(git -C "$work/source" hash-object 'portal/participants.js')" = '364e40791089dfd48ab852ae2f65c7f51489d7a8'
-          test "$(git -C "$work/source" hash-object 'portal/style.css')" = 'b7791728f23f612a95b746594451959d9036b2f1'
+          test "$(git -C "$work/source" hash-object 'portal/participants.js')" = '505916abeeb6b5c1c89e2ffaf5a9f29d2bc19656'
+          test "$(git -C "$work/source" hash-object 'portal/style.css')" = 'f06dd2cc0bdeac1bbee80f28162ff17c2c922d22'
           test "$(git -C "$work/source" hash-object 'portal/ui.js')" = '70bdf75f753231e5f64b18880dc7132337ecbf6e'
-          test "$(git -C "$work/source" hash-object 'tests/participants.cjs')" = '31da0f5b186cdeb61ed11413bc249e15d752058f'
+          test "$(git -C "$work/source" hash-object 'tests/participants.cjs')" = '080f16969cfb615466fc4ea2663a4d31aae2cb06'
           test "$(git -C "$work/source" hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
           # Exact previously successful test-only adapter from the qualification repo.
           # It runs exclusively on this authorized disposable runner, below the same
@@ -117,7 +118,8 @@ jobs:
           run_group list_anchor 4 '^Public Tasks · (parked reader survives prepended rows|repeated parked reader anchor and fresh wheel)' tests/participants.cjs
           run_group member_detail 12 '^Public task member detail reader after update ' tests/participants.cjs
           run_group rebound_and_clamp 4 '^Public Tasks · near-bottom fractional anchor and rebound ' tests/participants.cjs
-          echo "Current integrated target $ENGINE: 20 strict native tests"
+          run_group participant_plaintext 8 '^Participant message · plain text ' tests/participants.cjs
+          echo "Current integrated target $ENGINE: 28 strict native tests"
           test "$failed" = 0
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
           test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
