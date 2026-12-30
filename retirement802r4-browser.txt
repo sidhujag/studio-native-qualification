@@ -1,3 +1,4 @@
 c14bd810a78145096f1ea8415e0dfe0dab657204
 a72099ab83e83b9416376f2a0b2d0c8d8a06f2d9
 6429 each engine; explicit runtime capability skips are disclosed, not counted as passes.
+Explicit TAP reporter: prior Node24 default spec ran cases but summary parser received no TAP header/footer; prior run is inconclusive, preserve it as failed qualification. No source/fixture/test pattern change.
