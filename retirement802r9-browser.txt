@@ -1,0 +1,1 @@
+Exact R9 all 6473 retained registrations on latest current main. Existing R7 shard patterns unchanged except 28 (+4 original supplemental) and35 (+26 merged current tests). No skip or coverage removal.
