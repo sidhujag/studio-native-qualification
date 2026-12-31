@@ -30,9 +30,9 @@ jobs:
           cd "$work"
           git init source
           git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
-          STUDIO_QUAL_HEAD=c2edb9e259690134523e2bb38a760510024b9c88
-          STUDIO_QUAL_TREE=0742b6d404f2231bf1098c03f5775facc8351c92
-          expected=0742b6d404f2231bf1098c03f5775facc8351c92
+          STUDIO_QUAL_HEAD=b84bbafe44319d5150c65b1bda8f39f4cdafcf80
+          STUDIO_QUAL_TREE=41a941a178ecc3e11ccea059770da2030358eb09
+          expected=41a941a178ecc3e11ccea059770da2030358eb09
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
@@ -45,7 +45,7 @@ jobs:
           studio/org_store.py 6ad49ad4bca5d5ab157ac3e84c29b8a5a456f2da
           studio/pg_org.py fdf1679dd2047190cc9f7d4fd486f872e0f2b9db
           studio/pg_workspace.py 96e0fe5783ac7f2b300fd1309b6567a8e3554069
-          studio/org_chat.py cf5cd66b66207d41573ea8eb24a7da878cda7141
+          studio/org_chat.py ca6e3959dcc08818efa0865d630424a4bb51da4d
           tests/test_agent_relay.py f76f3bd535b05c1bdece7ed58920075421cfd40f
           tests/native_pg_metrics.py adc0b575bd8906efa9782f8023256431e308cbdc
           tests/seeded_roster.py f262a735414e5d07feccf9b6db3ac9ee9944bd0b

@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: 94c3d4bbdb6de2370c571ea68d301c48af92f163
+  STUDIO_QUAL_HEAD: b84bbafe44319d5150c65b1bda8f39f4cdafcf80
 jobs:
   exact-native:
     strategy:
@@ -54,7 +54,7 @@ jobs:
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git -C source rev-parse 'HEAD^{tree}')" = 03e99e993d9b9822896603099cdaf2ecb91beead
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 41a941a178ecc3e11ccea059770da2030358eb09
           test -z "$(git -C source status --porcelain)"
           test "$(git -C source hash-object 'ops/apps/parcel-planner/README.md')" = 0639a013edb15e42504933266a448956a8b34781
           test "$(git -C source hash-object 'ops/apps/parcel-planner/view.html')" = 8c2fee58ae54873349e35d1dc6571b1535c84263
@@ -63,7 +63,7 @@ jobs:
           test "$(git -C source hash-object 'ops/apps/parcel-planner/server.py')" = 861c6d4a64047d0128c03b2ac2c14da2bfc92499
           test "$(git -C source hash-object 'tests/test_app_mcp_views.py')" = b1938261f749c9ab573fddb099c5ae4dbe9e866e
           test "$(sha256sum source/ops/apps/parcel-planner/view.html | cut -d' ' -f1)" = 71b8a90baa7ff2f7bfc150a185d491959bd25e19e7cf165d39de08e20d433cd3
-          STUDIO_QUAL_TREE=03e99e993d9b9822896603099cdaf2ecb91beead
+          STUDIO_QUAL_TREE=41a941a178ecc3e11ccea059770da2030358eb09
           EXPECTED_TREE="$STUDIO_QUAL_TREE"
           direct="$ci/webkit-native-direct-engine.cjs"
           test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
