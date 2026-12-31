@@ -1,0 +1,157 @@
+name: Studio orphaned education surface retirement native browser
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1395-retire-4531-overlay-browser.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 4531dbe1cebdbc6cfcb4085f6590ef8c3c61bbb1
+  STUDIO_QUAL_TREE: afec81a1bc2db7ac903f40723ca71da25a40b3e7
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [work, stage, stage_static]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact isolated retirement overlay only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = f3b6e6439c5f90d47814d235b82385698cb6caee
+          test -z "$(git -C source status --porcelain)"
+          cat "$ci/studio-1395-retire-4531.patch-b64-parts/"* | base64 -d > "$ci/studio-1395-retire-4531.patch.gz"
+          cat "$ci/studio-1395-retire-4531.manifest-parts/"* > "$ci/studio-1395-retire-4531-native-manifest.json"
+          printf '%s  %s\n' '618d226225e652e3cf72fdeedc56eb24ce80a26f40b0a7a463403090a584d2c3' "$ci/studio-1395-retire-4531.patch.gz" | sha256sum -c -
+          gzip -dc "$ci/studio-1395-retire-4531.patch.gz" > "$work/candidate.patch"
+          test "$(sha256sum "$work/candidate.patch" | cut -d' ' -f1)" = ab61fb1e67fa464102b7cb38c13e1ec96669647402343d8760aa1a21061234ee
+          git -C source apply --index --check "$work/candidate.patch"
+          git -C source apply --index "$work/candidate.patch"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          printf '%s  %s\n' 'f4fab3286d54899cc4ba2a958db14fe54c1cb859f48295d52cbcf6545148d92b' "$ci/studio-1395-retire-4531.blobs" | sha256sum -c -
+          while read -r blob path; do test "$(git -C source hash-object "$path")" = "$blob"; done < "$ci/studio-1395-retire-4531.blobs"
+          printf '%s  %s\n' 'e15dbaae704346c7dc14a2e805c909a0f09a42beafbde3354f66c42f56b1105f' "$ci/studio-1395-retire-4531.deleted" | sha256sum -c -
+          while read -r path; do test ! -e "source/$path"; done < "$ci/studio-1395-retire-4531.deleted"
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = f3b6e6439c5f90d47814d235b82385698cb6caee
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test "$(git diff --cached HEAD --name-only | wc -l)" = 47
+          if [ "$ENGINE" = webkit ]; then
+            if [ "$LANE" = work ]; then export NODE_OPTIONS="--require=$WORK/engine.cjs"
+            elif [ "$LANE" = stage ]; then export NODE_OPTIONS="--require=$WORK/direct.cjs"
+            else export STUDIO_STATIC_WEBKIT=1; fi
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          case "$LANE" in
+            work)
+              run_group renew 4 '^Work (renewal warns before discarding edits in |navigation guards shared goal draft at )' tests/cloud_portal.cjs
+              run_group current_contacts 16 '^Independent Work (first return retires only unavailable contact resubmission |prefilled request preserves exact draft )' tests/cloud_portal.cjs
+              run_group selected_brief 22 '^Work exact open (Project|Case) brief reader · ' tests/cloud_portal.cjs
+              run_group held_actions 28 '^Work (direct Ask · native held current action |decision · held exact Answer across passive briefing · )' tests/cloud_portal.cjs
+              if [ "$ENGINE" = chromium ]; then run_group static_build 9 '.' tests/cloud_gateway.cjs; fi
+              ;;
+            stage)
+              run_group real_clip_and_adjacent 4 '^(Only approved clip identifiers resolve\.|A stalled or overlong clip cannot persist|Stage visibility is an expanded disclosure)' tests/call_stage.cjs
+              ;;
+            stage_static)
+              run_group keyboard 7 '^Stage (caption native keyboard scroll |caption keyboard eligibility follows content and retires on blur |canvas companion does not add a text-reader stop|caption resize keeps the current keyboard visit without adding a canvas stop)' tests/stage_reader_keyboard_static.cjs
+              run_group text_size 14 '^Stage (computed text size switches fixed canvas companion |enlarged caption fully reachable in short presentation scrollport )' tests/stage_text_scale_static.cjs
+              run_group code 6 '^Stage (enlarged code has all ink inside compact caption |ordinary code unchanged )' tests/stage_code_static.cjs
+              ;;
+            *) exit 1 ;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = f3b6e6439c5f90d47814d235b82385698cb6caee
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test "$(git diff --cached HEAD --name-only | wc -l)" = 47
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
