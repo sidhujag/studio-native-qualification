@@ -1,0 +1,15 @@
+{
+  "base": "c1d95b403d3300d7863aa9206f0ec49a505d43a5",
+  "tree": "5b060f8bebed1a1882ba2a4bfd0ec691b3259051",
+  "lanes": {
+    "focal": [
+      {
+        "module": "tests.test_exact_history_names",
+        "defined_ids": [
+          "tests.test_exact_history_names.ExactHistoryNames.test_signed_exact_stamps_and_anchors_scale_current_names",
+          "tests.test_exact_history_names.ExactMeetNames.test_current_meet_anchor_retains_exact_source_and_visit"
+        ]
+      }
+    ]
+  }
+}
