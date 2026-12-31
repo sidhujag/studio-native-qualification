@@ -1,0 +1,213 @@
+name: Studio exact current reader affected support after Work merge
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1444-1438-1452-r2-1468-201f-affected.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: caf9d54cf685ca9550b131f89850f8e2a6a1ec83
+  STUDIO_QUAL_TREE: bd4e8d05f5f1c09b8e64008e874d5fdda0dd6fcb
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            lane: static_knowledge
+          - engine: chromium
+            lane: search
+          - engine: chromium
+            lane: prose
+          - engine: webkit
+            lane: static_knowledge
+          - engine: webkit
+            lane: search
+          - engine: webkit
+            lane: prose
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. This overlay is test-only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = bd4e8d05f5f1c09b8e64008e874d5fdda0dd6fcb
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C "$work/source" hash-object 'portal/app.js')" = 'b88a62c11a2df88c8f1dabce3347505ded11cce8'
+          test "$(git -C "$work/source" hash-object 'portal/chat-nav.js')" = '0ae557d0dcb0de7c81ca244dad080364000c014c'
+          test "$(git -C "$work/source" hash-object 'portal/chat.js')" = '9d258509732501d03c0760aea2c9f39938ebab43'
+          test "$(git -C "$work/source" hash-object 'portal/inbox.js')" = '3bd61ba88eadc06c666cbe5dc264ac0f4b1174a2'
+          test "$(git -C "$work/source" hash-object 'portal/index.html')" = 'cd3801e14e856558d59f0d4a3ef3b1c99b6a5295'
+          test "$(git -C "$work/source" hash-object 'portal/knowledge.css')" = 'a690a7561a1a796ce43022a430a040b92ac8b111'
+          test "$(git -C "$work/source" hash-object 'portal/knowledge.js')" = '214c9edaafde6c72845a86b00b27f2f65521b824'
+          test "$(git -C "$work/source" hash-object 'portal/participants.css')" = 'f4bb4dc8a758484650a5aefec3915b844093c917'
+          test "$(git -C "$work/source" hash-object 'portal/participants.js')" = '04e8492862fe80d32fc3622c130dc05e8a8637e9'
+          test "$(git -C "$work/source" hash-object 'portal/style.css')" = 'b8d9fabddb154cffabe7fdd70b255216f63e56d2'
+          test "$(git -C "$work/source" hash-object 'portal/ui.js')" = 'ca8748896e67478740009675d2cd95bb569d9f36'
+          test "$(git -C "$work/source" hash-object 'portal/worklog.js')" = '23d2fcb251641f671c058aa0f62662cf1bb06ac7'
+          test "$(git -C "$work/source" hash-object 'studio/cloud_thread_files.py')" = '91e4e79279dd81ddce41c6af6e1b18ffebbc6525'
+          test "$(git -C "$work/source" hash-object 'tests/history_open_focus_static.cjs')" = '161bb7ec29f835e7c17608d13af4499f220189fe'
+          test "$(git -C "$work/source" hash-object 'tests/knowledge_compact_field_static.cjs')" = 'd8e671276cbc08e47ec593aede9b0ca3ce8a9927'
+          test "$(git -C "$work/source" hash-object 'tests/knowledge_compact_motion_static.cjs')" = '2b69bf278a515034aaf80b595089fe01bbc1ef98'
+          test "$(git -C "$work/source" hash-object 'tests/knowledge_search_bound_static.cjs')" = '6ce293a10d0de69145488263d95bf526894deed0'
+          test "$(git -C "$work/source" hash-object 'tests/knowledge_search_focus_static.cjs')" = '0b169eab44829e8f82fd492569d6d600fc4530ae'
+          test "$(git -C "$work/source" hash-object 'tests/message_menu_compact_static.cjs')" = 'c63c1e30c3b0ac12e3f09aba0a0dd03d2a52a762'
+          test "$(git -C "$work/source" hash-object 'tests/message_menu_oversized_static.cjs')" = 'a3db89544cdb32bd9c6b76e60dcf9b3bc79b8b49'
+          test "$(git -C "$work/source" hash-object 'tests/notice_immediate_static.cjs')" = '71f6b06f49fa89cb290cfa7a29d6769e3a19c429'
+          test "$(git -C "$work/source" hash-object 'tests/participant_detail_handoff_static.cjs')" = '4210c6d939a9a311603614f11423b5f90cc728da'
+          test "$(git -C "$work/source" hash-object 'tests/participant_directory_reader_static.cjs')" = '984a456d28ad775cbe000b6844593357fc22c214'
+          test "$(git -C "$work/source" hash-object 'tests/participant_role_ax_static.cjs')" = '4f7a9ec7ebaa9c16a8b32f860d2ace526917053e'
+          test "$(git -C "$work/source" hash-object 'tests/participant_skip_focus_static.cjs')" = 'd1a3bb7fd9e406c0702b9995f75c84a858b708ed'
+          test "$(git -C "$work/source" hash-object 'tests/plain_conversation_bidi_static.cjs')" = '8f75acb5e0f9886fe9aced7924409a4ab92821d5'
+          test "$(git -C "$work/source" hash-object 'tests/prose_link_punctuation_static.cjs')" = '36b24c1a59251980f792acddefa6823d2a94efe2'
+          test "$(git -C "$work/source" hash-object 'tests/prose_link_whitespace_static.cjs')" = 'e4eb435d7996a6420c410fc3e8d601de0a132438'
+          test "$(git -C "$work/source" hash-object 'tests/reader_bounds_static.cjs')" = '4f28e7afcf773f11b3dca60a3ff3585cf0c5f681'
+          test "$(git -C "$work/source" hash-object 'tests/reader_client_gutter_static.cjs')" = 'b0f2424d78c05b8faf56711e3777638e48c2c5ba'
+          test "$(git -C "$work/source" hash-object 'tests/reader_visible_anchor_static.cjs')" = 'ee9f2dd8ae1845df470248b0211e5e7d63254d87'
+          test "$(git -C "$work/source" hash-object 'tests/roster_label_projection.cjs')" = 'ed92dfb444aef2d912313c486079982468e5962b'
+          test "$(git -C "$work/source" hash-object 'tests/support/reader_client_left.cjs')" = 'fbbe9d7ac0410c8ef485d1b3ea364e525d071ae0'
+          test "$(git -C "$work/source" hash-object 'tests/support/static_raster.cjs')" = 'a07468869c71cda4425e61fbccf3bc2a9f9b6eb7'
+          test "$(git -C "$work/source" hash-object 'tests/team_filter_focus_static.cjs')" = '9a72f7e1df2154c462dbd55ed13d63492d9eea6d'
+          test "$(git -C "$work/source" hash-object 'tests/thread_day_formatter.cjs')" = '01ca15469402a99a393c5b74c4357f31b24ca98b'
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = bd4e8d05f5f1c09b8e64008e874d5fdda0dd6fcb
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$ENGINE" = webkit ] && [[ "$LANE" == static_* ]]; then
+            export STUDIO_STATIC_WEBKIT=1
+            unset NODE_OPTIONS
+          fi
+          case "$LANE" in
+            static_gutter)
+              run_group client_gutter 48 '^Reader client edges' tests/reader_client_gutter_static.cjs
+              run_group visible_anchor 24 '^Visible reader anchor' tests/reader_visible_anchor_static.cjs
+              ;;
+            static_knowledge)
+              run_group knowledge_field 14 '^Knowledge (initial field|fresh Tab)' tests/knowledge_compact_field_static.cjs
+              run_group knowledge_motion 12 '^Knowledge short header reader' tests/knowledge_compact_motion_static.cjs
+              run_group knowledge_bound 2 '^Knowledge accepts complete' tests/knowledge_search_bound_static.cjs
+              ;;
+            search)
+              run_group knowledge_focus 6 '^(newer trusted wheel|explicit ArrowDown)' tests/knowledge_search_focus_static.cjs
+              run_group reader_bounds 5 '.*' tests/reader_bounds_static.cjs
+              ;;
+            static_menu_notice)
+              run_group menu_compact 16 '^Compact message menu' tests/message_menu_compact_static.cjs
+              run_group menu_oversized 4 '^Compact message menu' tests/message_menu_oversized_static.cjs
+              run_group notice_immediate 16 '^(Immediate native notice|Newer sticky local reader|Enlarged parked sticky reader|Sticky recovery respects|New sticky wheel)' tests/notice_immediate_static.cjs
+              ;;
+            static_participant)
+              run_group participant_detail 44 '^Participant detail breakpoint' tests/participant_detail_handoff_static.cjs
+              run_group participant_role 4 '^Participant role and name boundary' tests/participant_role_ax_static.cjs
+              ;;
+            directory_team)
+              run_group participant_directory 12 '^Participant passive directory reader' tests/participant_directory_reader_static.cjs
+              run_group participant_shortcut 24 '^Participant native shortcut' tests/participant_skip_focus_static.cjs
+              run_group team_filter 65 '^Team inert department reader' tests/team_filter_focus_static.cjs
+              ;;
+            static_history)
+              run_group history_open 14 '^History opening' tests/history_open_focus_static.cjs
+              ;;
+            prose)
+              run_group prose_punctuation 2 '^Prose links preserve' tests/prose_link_punctuation_static.cjs
+              run_group prose_conversation 8 '^Fictional conversation paragraph' tests/plain_conversation_bidi_static.cjs
+              if [ "$ENGINE" = chromium ]; then
+                run_group roster_projection 5 '.*' tests/roster_label_projection.cjs
+                run_group prose_whitespace 2 '.*' tests/prose_link_whitespace_static.cjs
+                run_group thread_short_date 3 '.*' tests/thread_day_formatter.cjs
+              fi
+              ;;
+            *) exit 1 ;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = bd4e8d05f5f1c09b8e64008e874d5fdda0dd6fcb
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
