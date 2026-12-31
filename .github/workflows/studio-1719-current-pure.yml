@@ -65,8 +65,8 @@ jobs:
           sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -j REJECT
           sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -j REJECT
           sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -j REJECT
-          sudo chown -R studio_labels:studio_labels "$work"
           cd source
+          sudo chown -R studio_labels:studio_labels "$work"
           sudo -u studio_labels env -i HOME=/home/studio_labels USER=studio_labels LOGNAME=studio_labels LANG=C.UTF-8 LC_ALL=C.UTF-8 PATH="$work/node-v$version-linux-x64/bin:/usr/bin:/bin" node --check portal/ui.js
           sudo -u studio_labels env -i HOME=/home/studio_labels USER=studio_labels LOGNAME=studio_labels LANG=C.UTF-8 LC_ALL=C.UTF-8 PATH="$work/node-v$version-linux-x64/bin:/usr/bin:/bin" node --test --test-reporter=tap tests/identity_suffixes.cjs tests/identity_singleton_sets.cjs tests/roster_label_projection.cjs | tee "$work/pure.tap"
           grep -Fx '# tests 8' "$work/pure.tap"
