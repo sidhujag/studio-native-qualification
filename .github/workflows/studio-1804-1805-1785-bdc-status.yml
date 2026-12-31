@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: 286b34127fa6b7b637d547e697f4540d070b83d4
-  STUDIO_QUAL_TREE: 5a9ea41daea852a9794c1ed8836492586657ae58
+  STUDIO_QUAL_HEAD: 38cb92d9fcebae53d0bb140c3c3a3b8abef0e4b1
+  STUDIO_QUAL_TREE: df8d0671300176db0bff53f594b062ff3a54f3b3
 jobs:
   exact-native:
     strategy:
@@ -57,7 +57,7 @@ jobs:
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git -C source rev-parse 'HEAD^{tree}')" = 5a9ea41daea852a9794c1ed8836492586657ae58
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = df8d0671300176db0bff53f594b062ff3a54f3b3
           test -z "$(git -C source status --porcelain)"
           test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
           test "$(git -C source hash-object 'portal/app.js')" = 39dac9447f75f2eca55fc0c4098847e2d11d701c
@@ -89,7 +89,7 @@ jobs:
           set -euo pipefail
           cd "$WORK/source"
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 5a9ea41daea852a9794c1ed8836492586657ae58
+          test "$(git rev-parse 'HEAD^{tree}')" = df8d0671300176db0bff53f594b062ff3a54f3b3
           test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
           git diff --quiet
           test -z "$(git diff --cached HEAD --name-only)"
@@ -153,7 +153,7 @@ jobs:
           git checkout -- tests/cloud_portal.cjs tests/participants.cjs
           test "$failed" = 0
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 5a9ea41daea852a9794c1ed8836492586657ae58
+          test "$(git rev-parse 'HEAD^{tree}')" = df8d0671300176db0bff53f594b062ff3a54f3b3
           test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
           git diff --quiet
           test -z "$(git diff --cached HEAD --name-only)"

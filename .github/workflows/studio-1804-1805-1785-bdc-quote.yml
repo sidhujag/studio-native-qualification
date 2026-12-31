@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: 286b34127fa6b7b637d547e697f4540d070b83d4
+  STUDIO_QUAL_HEAD: 38cb92d9fcebae53d0bb140c3c3a3b8abef0e4b1
 jobs:
   exact-native:
     strategy:
@@ -56,7 +56,7 @@ jobs:
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git -C source rev-parse 'HEAD^{tree}')" = 5a9ea41daea852a9794c1ed8836492586657ae58
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = df8d0671300176db0bff53f594b062ff3a54f3b3
           test -z "$(git -C source status --porcelain)"
           test "$(git -C source hash-object portal/app.js)" = 39dac9447f75f2eca55fc0c4098847e2d11d701c
           test "$(git -C source hash-object portal/chat-nav.js)" = 93626ff996e4868126c5b19850fc2b8db8edd94a
@@ -85,7 +85,7 @@ jobs:
           test "$(git -C source hash-object portal/message-edits.js)" = 61b712183f0ebecca31361aa2c04fdfcd9d06992
           test "$(git -C source hash-object portal/work.js)" = e14b084833948d233a0dfed3313e464d7fef4ab1
           test "$(git -C source hash-object portal/syscoin.svg)" = 8f4f77d3b4ae68bf15ac0347a7c544cc8dcbafb3
-          STUDIO_QUAL_TREE=5a9ea41daea852a9794c1ed8836492586657ae58
+          STUDIO_QUAL_TREE=df8d0671300176db0bff53f594b062ff3a54f3b3
           EXPECTED_TREE="$STUDIO_QUAL_TREE"
           direct="$ci/webkit-native-direct-engine.cjs"
           test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
