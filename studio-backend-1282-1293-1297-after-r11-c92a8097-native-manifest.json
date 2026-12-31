@@ -1,0 +1,44 @@
+{
+  "base": "c2cfb6dfd803c10c3b12e4cc39a48d5af606136d",
+  "tree": "a1ffcb82af875ab678e17d7455f40f0b73ec46e0",
+  "lanes": {
+    "integrated": [
+      {
+        "module": "tests.test_expense_migration.RetainedUsage.test_manual_receipt_prices_only_the_exact_physical_attempt",
+        "defined_ids": [
+          "tests.test_expense_migration.RetainedUsage.test_manual_receipt_prices_only_the_exact_physical_attempt"
+        ]
+      },
+      {
+        "module": "tests.test_org_learning.Learning.test_read_snapshot_reuses_shared_control_pins_without_hiding_withdrawal",
+        "defined_ids": [
+          "tests.test_org_learning.Learning.test_read_snapshot_reuses_shared_control_pins_without_hiding_withdrawal"
+        ]
+      },
+      {
+        "module": "tests.test_org_community.Community.test_repeatable_evidence_preserves_windows_with_bounded_project_reads",
+        "defined_ids": [
+          "tests.test_org_community.Community.test_repeatable_evidence_preserves_windows_with_bounded_project_reads"
+        ]
+      },
+      {
+        "module": "tests.test_org_community.Community.test_project_posts_are_grouped_only_for_authorized_invitations",
+        "defined_ids": [
+          "tests.test_org_community.Community.test_project_posts_are_grouped_only_for_authorized_invitations"
+        ]
+      },
+      {
+        "module": "tests.test_org_community.Community.test_viewer_membership_reads_do_not_scale_with_unrelated_projects",
+        "defined_ids": [
+          "tests.test_org_community.Community.test_viewer_membership_reads_do_not_scale_with_unrelated_projects"
+        ]
+      },
+      {
+        "module": "tests.test_community_fresh.PostgresFreshCommunity.test_reply_rolls_back_after_native_write",
+        "defined_ids": [
+          "tests.test_community_fresh.PostgresFreshCommunity.test_reply_rolls_back_after_native_write"
+        ]
+      }
+    ]
+  }
+}
