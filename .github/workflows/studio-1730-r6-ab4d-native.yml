@@ -1,0 +1,261 @@
+name: "Studio #1730 R6 affected Calendar native"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1730-r6-ab4d-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 4007a3d0de1bddd80c260b2d55a6393ecc8b29b5
+  STUDIO_QUAL_TREE: 6be22cf3d389e5d9d15a7a22e96115a51a3affc6
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [worker, continuity]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-native-gate.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          while read -r path sha; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          docs/agent-voice.md 79552b48f4fec2bfcebecac8199d5ebdc9ffc4fd
+          docs/calendar-meet-app.md 51c7c7b827bfa349aabcf098166ce847b87e45d5
+          docs/cloud-worker.md 924ebd4d8f3455312b51d76087dd2f1209e1aac6
+          docs/native-postgres-port.md 8440287d202ac4555a0dad565e33bef639236e45
+          ops/meet/README.md 000053981e5d9e34a4af9b7f8fa110a02bc2fa4e
+          portal/app.js a1a15dfb2ed6fc36a40210f1accfbb0cb126ff9b
+          studio/app_meet.py c61e9788cb2b9b6b137a5400b9e1a5257cc1d150
+          studio/cloud_calendar.py 5ec84d3943e5c35831e87b5b55fdf58faa0df5e0
+          studio/cloud_calendar_bridge.py 8e07104575bad175f12604ffd4e7703789039106
+          studio/cloud_calendar_guests.py e6af71a634a2ab34f8b38413d476f11f0ae579b1
+          studio/cloud_calendar_tags.py d40ad2105e7ac0387c9b457f1bf2cdf91ddc0127
+          studio/cloud_invitation_reader.py 51dfca264e2a39973b3cf26994b9f4a35a83dd5e
+          studio/cloud_meet.py 1126aa603171467b8c7de56e351e21c97062ccc8
+          studio/org_store.py 6ad49ad4bca5d5ab157ac3e84c29b8a5a456f2da
+          tests/calendar_event_fixture.py 58630a418662b8a5668b1038021d58898f616dbe
+          tests/calendar_title_visible.cjs 82cdd650dc377ac3e31b4b144f13950332437a96
+          tests/cloud_portal.cjs 99b33e6778ce3b6702a39867c92defb881658a9e
+          tests/meet_fixtures.py e69d8f56d5ae957b8923055f987cda9d3733e894
+          tests/test_actor_local_voice.py c0958a4b2b5778a9790f42f22c4b712704045917
+          tests/test_agent_cross_provider.py 21809fb8f5933ec23b1d4d4a235caeb957ebfe31
+          tests/test_app_meet_consent_follow.py 5beae8f5234bbf21bfe004f86328f539ef3c5007
+          tests/test_app_meet_follow.py 7380ad0a21929ea3216466668502c02c30b98975
+          tests/test_app_meet_worker.py d4ed3dbae68941541799fdf789ae24893f6d1839
+          tests/test_calendar_context.py ad4e3b98ac3c0b20cfabb8197c1aeabf21d5ac3a
+          tests/test_calendar_guests.py 643a1c347e598d455392d1737fc04ca432dbba67
+          tests/test_calendar_poll.py 779be37990aacccdc44c0c65507bbe49bb683a8c
+          tests/test_calendar_sparse_roster.py 470eeaf04209f6033e6bc3a7a4dadfdb94ae9392
+          tests/test_calendar_tags.py f961ade2ed72f9d7e31660381de62340b5405a27
+          tests/test_call_duration.py 0a51bb57a896399640df0774a008b2844a571749
+          tests/test_cloud_calendar_bridge.py 5e7cffca76f3ead62760b39cf98c8264a1a407f3
+          tests/test_cloud_meet.py 6680eac6ce80e555cef51d7fdca2f45fa5897004
+          tests/test_cloud_meet_link.py de982a30d9c8699d6f026f86f4870cbc8307edcd
+          tests/test_cloud_query_locks.py f6c281c207a72ab128ed3ab9f0176afaf047f492
+          tests/test_cloud_worker_calendar.py 1e09ae2c74fc361b488cda486303682121bbc750
+          tests/test_independent_voice.py 8e83a45591de53be757ce6ef07fe87715611c196
+          tests/test_independent_voice_mail.py f1639616a274a3e2e11a5b51a7dd3160307729a9
+          tests/test_invitation_reader.py 255c8bd4c07cbd44d4c8d23df40a4cd988708a1b
+          tests/test_live_authority.py 12eed23e1274ff972a9a5cc4fe4a802a745b9c57
+          tests/test_live_screen.py c22930ed676cdbc90ace041e281089511e94a27b
+          tests/test_meet_duplex.py ba22a04e8676d987d28b51a8e78a92db50d66aaf
+          tests/test_meet_live_screen.py b760d26832a759f4fa172d0c1037b1e42fe1d26e
+          tests/test_meet_organizer.py e12506bdcd198bc5aaae3e17aa23c9b5d385c77b
+          tests/test_meet_permissions.py d9c88ee048746e04c508b3548044a2bc81e57de0
+          tests/test_meet_queue.py 700c8dd6764608dc5fb0a2768d140c53a74a02cb
+          tests/test_meet_receipts.py 28708a569981670c394c8964a86e02b2475e9c3e
+          tests/test_meet_rotation.py 9b0adb7006ca32a859576e9a88e28b27cd85717f
+          tests/test_meet_stage.py 90da197e1cc662d5d1d3c80ebc370e98406ce38d
+          tests/test_native_pg_projects.py f520165fb1d78bbabeed5b54c7da1f1275f40e4a
+          tests/test_operator_voice_only.py 968c016d96d5db3d78aa9eff34019c39a73fd677
+          tests/test_operator_voice_wire.py 47f2a9e9cfd0d39644040795de3d159749cf5290
+          tests/test_org_attendance.py 4c024cf07b1835951697c2bb7cbd0fb639d916ec
+          tests/test_org_inboxes.py 1a99adc8f82fdb51d11e21ec98be561085d278de
+          tests/test_org_outbound.py 2ff0795994d9091088f72721e75669772a234eca
+          tests/test_pg_apps.py 39ad27f7002da9a61f55089583fcb09e23788e16
+          tests/test_pg_invitation_check.py 25d63d024725ab187e58b7fe083c65993adff708
+          tests/test_private_meet.py 1813009efcad29603ef145170661da26111ab17d
+          tests/test_voluntary_meet.py 003b3bb59e746cecb36a3f3919c7da2c4f978c96
+          studio/agent_activity.py 83fb2b36b64e27ef869a6c54993ad54d0bed84e5
+          studio/agent_inference.py b3899687c5472be4e8350cf605a48e4a62a9256a
+          studio/agent_session_controls.py ead76f4f79071b8634abec8ebe1838017b931565
+          studio/cloud.py 37ee3ac931f5e72a248b58602fed4e0f7831908e
+          studio/cloud_apps.py c884078e80290d929cd4216814761a8334f8f645
+          studio/org_app_chat.py 5bfbbc1378a21f667aa5f2568cab5dbf978b26f6
+          studio/pg_workspace.py 96e0fe5783ac7f2b300fd1309b6567a8e3554069
+          portal/chat-nav.js 5e87f10ae3b40c0a7b7c2aa5be6a64a4c3f4c750
+          portal/participants.js fa8edb72104e711cc50eda30cd00d27ae77b1669
+          docs/agent-memory.md 6fa58890c123f6338133601c220503cd5a39425a
+          tests/test_vercel_http.py beab4e988c677fb7d6573c04b8cf089fbcfe496d
+          tests/test_agent_activity_liveness.py ccc888d6030a19f154e7dcb5c394e2a3e9060543
+          docs/email-invites.md 1092151ae4db7aede248368c5fb9e39ec9458003
+          docs/agent-mailbox.md 44a1f3cce46313b1ad27f58cd1a842dd44fd3fdb
+          studio/agent.py a46fd1f58f17379592fdb1fc93d17dd66a49b0dc
+          studio/agent_memory.py faefc432d88e57455427f78ea4a0b1767c4dfbfe
+          studio/agent_messages.py d0ac80e457cb5439e06c5c6827e20d7ef45855c4
+          studio/agent_observation_turn.py eadd6f49a4bb8a84318289f660958c65fad8c881
+          studio/agent_recall.py 6733e6a6a2ecd15f07bba025f6791b6aa82f7edd
+          tests/test_agent_active_call_context.py 8f77a4295fb205c0fed43b8f040636aa7b4e488a
+          tests/test_agent_unified_experience.py db3e12641386708120edafe8f6183a4eba57f4bd
+          PINS
+          test ! -e source/studio/org_invited.py
+          test ! -e source/tests/test_org_invited.py
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root=Path("source")
+          checks=[
+            ("docs/agent-voice.md","email-invites.md",""),
+            ("docs/agent-voice.md","agent-mailbox.md",""),
+            ("docs/cloud-worker.md","email-invites.md",""),
+            ("docs/cloud-worker.md","agent-voice.md","invite-the-agent-in-google-calendar"),
+            ("docs/cloud-worker.md","calendar-meet-app.md","check-your-own-meet-as-a-worker"),
+            ("ops/meet/README.md","../../docs/agent-voice.md","operator-setup"),
+          ]
+          for file,link,anchor in checks:
+              src=root/file; dst=src.parent/link
+              assert ('('+link+('#'+anchor if anchor else '')+')') in src.read_text(),(file,link,anchor)
+              assert dst.is_file(),dst
+              if anchor:
+                  headings=[re.sub(r'[^\w -]','',line.lstrip('#').strip().lower()).replace(' ','-')
+                            for line in dst.read_text().splitlines() if line.startswith('#')]
+                  assert anchor in headings,(dst,anchor,headings)
+          assert 'address in their profile' not in (root/'docs/cloud-worker.md').read_text()
+          assert 'Goal, invitations & Meet setup' not in (root/'ops/meet/README.md').read_text()
+          print('CALENDAR_GUIDE_LINKS',len(checks),flush=True)
+          PY
+          grep -Fx 'FORMAT = 9' source/studio/pg_workspace.py
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          git diff --quiet
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases={"worker":[["tests.test_agent_cross_provider.CrossProvider",5],["tests.test_app_meet_worker.Invitations",7],["tests.test_app_meet_worker.Visits",9]],"continuity":[["tests.test_agent_active_call_context.ActiveCallContext.test_ordinary_dm_completion_retains_meet_and_separate_process_reports_only_known_activity",1],["tests.test_agent_active_call_context.ActiveCallContext.test_full_window_carries_a_private_cross_source_reflection_on_the_same_paid_turn",1],["tests.test_agent_active_call_context.ActiveCallContext.test_completed_phrase_and_interrupted_draft_reach_next_dm_group_and_private_work",1]]}[os.environ['LANE']]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          loader=unittest.TestLoader()
+          suite=loader.loadTestsFromName(name)
+          assert not loader.errors,loader.errors
+          assert count>0 and suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          def ids(s):
+              if isinstance(s,unittest.TestSuite):
+                  for child in s: yield from ids(child)
+              else: yield s.id()
+          chosen=list(ids(suite))
+          assert len(chosen)==count and len(set(chosen))==count,chosen
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print('QUAL_CONTROL_PASS',name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=1800)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_EXACT_TOTAL',os.environ['LANE'],sum(n for _,n in cases),0,0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-local.sh"
