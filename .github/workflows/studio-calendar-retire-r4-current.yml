@@ -1,4 +1,4 @@
-name: Studio exact Calendar guest tag and private report R4
+name: Studio exact Calendar guest tag and private report R4 corrected
 on:
   workflow_dispatch:
   push:
@@ -136,17 +136,7 @@ jobs:
           }
           case "$LANE" in
             profile)
-              run_group private_profile 1 '^Private profile · latest report is visible without an address          test "$failed" = 0
-          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = ac36283403dc6ced1e6b94ad2d9ddfc5c3c5c280
-          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
-          git diff --quiet
-          test -z "$(git diff --cached HEAD --name-only)"
-          SH
-          sudo chown -R studio_webkit:studio_webkit "$work"
-          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
-
- tests/cloud_portal.cjs
+              run_group private_profile 1 '^Private profile · latest report is visible without an address$' tests/cloud_portal.cjs
               run_group report_selection 14 '^Profile latest report · native selected title ' tests/cloud_portal.cjs
               ;;
             tag)
