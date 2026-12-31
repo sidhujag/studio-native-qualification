@@ -1,0 +1,35 @@
+diff --git a/tests/stage_reader_keyboard_static.cjs b/tests/stage_reader_keyboard_static.cjs
+--- a/tests/stage_reader_keyboard_static.cjs
++++ b/tests/stage_reader_keyboard_static.cjs
+@@ -34,13 +34,29 @@
+  const before=await sample();assert.notEqual(before.caption,"none");assert.equal(before.canvas,"none");assert.equal(before.max>0,overflow,JSON.stringify(before));
+  await p.locator("#before").focus();await p.keyboard.press("Tab");const tabbed=await sample();
+  if(overflow){
++   await p.evaluate(()=>{const e=document.querySelector("#call-presentation");window.stageEndTrace=[];for(const type of ["keydown","keyup","scroll","scrollend"])document.addEventListener(type,event=>{if(event.target===e)stageEndTrace.push({type,key:event.key,trusted:event.isTrusted,at:e.scrollTop,max:e.scrollHeight-e.clientHeight,doc:scrollY,active:document.activeElement.id});},true);});
+    await p.keyboard.press("End");
+-   if(tabbed.active==="call-presentation")await p.waitForFunction(()=>{const e=document.querySelector("#call-presentation");return e.scrollTop>=e.scrollHeight-e.clientHeight-1});
++   if(tabbed.active==="call-presentation"){
++     await p.waitForFunction(()=>{const e=document.querySelector("#call-presentation");return e.scrollTop>=e.scrollHeight-e.clientHeight-1&&stageEndTrace.some(event=>event.type==="scrollend"&&event.trusted&&event.at>=event.max-1);});
++     const lower=await sample();
++     await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
++     const settled=await sample();
++     console.log("STAGE_END_SETTLED",JSON.stringify({lower,settled,events:await p.evaluate(()=>stageEndTrace)}));
++     assert.equal(settled.scroll,lower.scroll);assert.ok(settled.scroll>=settled.max-1&&settled.active==="call-presentation"&&settled.doc===before.doc,JSON.stringify({lower,settled}));
++   }
+    const end=await sample();
+    console.log("STAGE_KEYBOARD_READER",JSON.stringify({width,height,scale,dir,before,tabbed,end}));
+    assert.ok(tabbed.active==="call-presentation"&&tabbed.focus&&end.scroll>0&&end.scroll>=end.max-1,JSON.stringify({tabbed,end}));
+    assert.deepEqual([tabbed.role,tabbed.label,tabbed.tab,tabbed.outline],["region","Fictional reader’s presentation","0",["solid",2,-2]]);
+-   await p.keyboard.press("Home");await p.waitForFunction(()=>document.querySelector("#call-presentation").scrollTop===0);
++   const homeSample=async()=>({state:await sample(),events:await p.evaluate(()=>stageHomeTrace),top:await p.locator('#call-presentation').evaluate(e=>{const r=e.getBoundingClientRect(),first=e.querySelector("article").firstElementChild.getBoundingClientRect(),y=Math.max(r.top,first.top)+1,x=Math.max(r.left,first.left)+1;return {port:r.toJSON(),first:first.toJSON(),hit:e.contains(document.elementFromPoint(x,y))};})});
++   await p.evaluate(()=>{const e=document.querySelector("#call-presentation");window.stageHomeTrace=[];for(const type of ["scroll","scrollend","keydown","keyup"])document.addEventListener(type,event=>{stageHomeTrace.push({type,key:event.key,trusted:event.isTrusted,at:e.scrollTop,max:e.scrollHeight-e.clientHeight,doc:scrollY,active:document.activeElement.id,target:event.target.id||event.target.nodeName});},true);});
++   await p.keyboard.press("Home");
++   await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
++   console.log("STAGE_HOME_INITIAL",JSON.stringify(await homeSample()));
++   await p.waitForTimeout(500);
++   console.log("STAGE_HOME_SETTLED",JSON.stringify(await homeSample()));
++   await p.waitForFunction(()=>{const e=document.querySelector("#call-presentation");return e.scrollTop===0&&stageHomeTrace.some(event=>event.type==="scrollend"&&event.trusted&&event.target===e.id&&event.at===0);});
++   const home=await homeSample();assert.ok(home.state.active==="call-presentation"&&home.state.scroll===0&&home.state.doc===before.doc&&home.top.first.top>=home.top.port.top&&home.top.first.bottom<=home.top.port.bottom&&home.top.hit,JSON.stringify(home));
+    await p.keyboard.press("Tab");assert.equal(await p.evaluate(()=>document.activeElement.id),"after");
+  }else{assert.deepEqual([tabbed.active,tabbed.role,tabbed.label,tabbed.tab],["after",null,null,null]);}
+ });
