@@ -30,9 +30,9 @@ jobs:
           cd "$work"
           git init source
           git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
-          STUDIO_QUAL_HEAD=e0590a74aae37b8a7f0a66b5839eb6516de3bb18
-          STUDIO_QUAL_TREE=f0fe386e194079495892dde188d12a541d6c69c0
-          expected=f0fe386e194079495892dde188d12a541d6c69c0
+          STUDIO_QUAL_HEAD=dca40f24d877e79f2aae0c346a68622d3434cf6f
+          STUDIO_QUAL_TREE=b0dc5499630584cf6768609e91dff9ef3bbee00d
+          expected=b0dc5499630584cf6768609e91dff9ef3bbee00d
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
