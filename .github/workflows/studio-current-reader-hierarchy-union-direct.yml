@@ -1,0 +1,210 @@
+name: Studio exact current reader and hierarchy continuity
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-current-reader-hierarchy-union-direct.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: c06ecba45cd477e5d255dd8cb9dc3318efd8ac9a
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [history-inbox, task, settings, hierarchy]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-inbox-reordered.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact direct candidate; existing test-only engine adapter.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 1cdb6625c8987e30402ce745a908c964aae17d55
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object portal/app.js)" = 285d1a8dee20870af5c13accaa57d62842bd5b3c
+          test "$(git -C source hash-object portal/chat-nav.js)" = e46b39b4d985421f30589f72730fb5a6d451f8d4
+          test "$(git -C source hash-object portal/inbox.js)" = 8fa13455dafa20d98d474d993739b847801748a0
+          test "$(git -C source hash-object portal/knowledge.js)" = 788f0d9627454d882a7c49d63d6715536153b8be
+          test "$(git -C source hash-object portal/team-board.js)" = 7d8d371326c265b2dbed194f24295a86a3c0329d
+          test "$(git -C source hash-object portal/ui.js)" = bcf9ee7eccccd55a503eaf73f37676336cfa5e04
+          test "$(git -C source hash-object tests/fresh_tab_landing_static.cjs)" = d2338412db0ce18c47891b0fea0b36c3263446a4
+          test "$(git -C source hash-object tests/history_open_focus_static.cjs)" = f4b93adf8b4eaa45744ed22c1c5b9a1cd97216ce
+          test "$(git -C source hash-object tests/inbox_second_focus_static.cjs)" = 18655a7766d5cd95ec2085a7afebd52a11fa0a82
+          test "$(git -C source hash-object tests/knowledge_search_focus_static.cjs)" = 44eedee784a5f856ae777a11a7529f967694fcbf
+          test "$(git -C source hash-object tests/reading_notice_roundtrip_static.cjs)" = bd3ca8077deeddcc5aebfc23e5119bc0562b3bb8
+          test "$(git -C source hash-object portal/style.css)" = 696d4732dc1d703a57867451ae5e7254793c16c0
+          test "$(git -C source hash-object tests/cloud_portal.cjs)" = 1ef3c56799fab78f7a0d6f27246b7b4c315dd6bf
+          test "$(git -C source hash-object tests/inbox_row_projection_static.cjs)" = dfbf78dc8ab3c82f60fc23d169af40199a410932
+          test "$(git -C source hash-object portal/chat.js)" = cc870c4fc23dd9daf32562a148a7d8e81a2f74c6
+          test "$(git -C source hash-object tests/chat_day_projection_static.cjs)" = 3409ad3ed908d1e8c07f0f4c5eef38ece129118d
+          test "$(git -C source hash-object portal/index.html)" = 7c1a3aa001b49dbdd4aa8354a19abc5bfeb7621d
+          test "$(git -C source hash-object portal/knowledge.css)" = 1977b2c5a9b90c7a6cc165115bc9dca9d5200fcb
+          test "$(git -C source hash-object tests/support/reader_client_left.cjs)" = fbbe9d7ac0410c8ef485d1b3ea364e525d071ae0
+          test "$(git -C source hash-object tests/support/static_raster.cjs)" = 85fca9fc0c0b16ecac74cf586baf497d571a8216
+          test "$(git -C source hash-object tests/prose_link_whitespace_static.cjs)" = 3430a46bbe17cf95ff050d4fcfe353d8bc2e3758
+          test "$(git -C source hash-object studio/cloud_thread_files.py)" = 8c175b6e4a35bebcb64f3bbb7b0f7677f2ab4860
+          test "$(git -C source hash-object tests/history_thread_title_static.cjs)" = ddfac21f02df9a0ff512f27ab051bb4b713c6c3e
+          test "$(git -C source hash-object studio/cloud.py)" = 1643bef71205ac821ca3aab5b78229c5c2cba91f
+          test "$(git -C source hash-object studio/cloud_briefing.py)" = 34fb192ac192130b269ba5f17bb88e00ffb3d3a0
+          test "$(git -C source hash-object studio/org_chat.py)" = ca6e3959dcc08818efa0865d630424a4bb51da4d
+          test "$(git -C source hash-object tests/test_chat_scale.py)" = 2e0511315d7e77f29242dbe3c0ef63d7841c3ab3
+          test "$(git -C source hash-object tests/test_cloud_briefing.py)" = 2a0aa9430c4a69d552bb1a3a452dcf8942b04670
+          test "$(git -C source hash-object portal/worklog.js)" = 36b18f3a8edb0edd719fc0e41377f77fe1fd944b
+          test "$(git -C source hash-object 'portal/apps-shell.css')" = a1cadd3ff96629571a447e22ab6f8d7ec476abfc
+          test "$(git -C source hash-object 'portal/participants.js')" = f99ffcb172373259e7f0dd1b6a15c043e36f6e4f
+          test "$(git -C source hash-object 'portal/groups.js')" = 6b4659a3f1be53c5b6cb535674783b3805996a40
+          test "$(git -C source hash-object 'tests/calendar_title_visible.cjs')" = 82cdd650dc377ac3e31b4b144f13950332437a96
+          test "$(git -C source hash-object 'studio/cloud_invitation_reader.py')" = 51dfca264e2a39973b3cf26994b9f4a35a83dd5e
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = c09cd8f4803cfc937df2dee38041bc63ac7f8a26
+          test "$(git -C source hash-object 'tests/support/draft_reader.cjs')" = 9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0
+          test "$(git -C source hash-object 'portal/participants.css')" = 4287fce40d5c09a24dd54c6e6307f8e4ca10ace8
+          test "$(git -C source hash-object 'portal/thread-files.js')" = c8c39d3138a6438a9f6164436d2914fdc7795f8a
+          STUDIO_QUAL_TREE=1cdb6625c8987e30402ce745a908c964aae17d55
+          EXPECTED_TREE="$STUDIO_QUAL_TREE"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/direct-engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          case "$LANE" in
+            history-inbox)
+              run_group held-pointer-reordered 2 '^Inbox · held pointer (follows the same head|stays at the old position) after reorder$' tests/cloud_portal.cjs
+              run_group held-reordered 6 '^Inbox passive newer sibling moves above held exact head ' tests/cloud_portal.cjs
+              run_group held-current 28 '^Inbox held exact current head · ' tests/cloud_portal.cjs
+              run_group held-sibling 3 '^Inbox · newer sibling clears above a held message · ' tests/cloud_portal.cjs
+              run_group held-former 6 '^Direct message held Space across a same-name sibling read · ' tests/cloud_portal.cjs
+              run_group former-label 2 '^Inbox passive same-name former conversation exact head identity ' tests/cloud_portal.cjs
+              run_group inbox-row-projection 6 '.' tests/inbox_row_projection_static.cjs
+              run_group across-server-pages 3 '^History modal · Back across server pages · ' tests/cloud_portal.cjs
+              run_group reordered-return 2 '^History modal · Back follows a conversation moved past Show more at ' tests/cloud_portal.cjs
+              run_group history-retry-pager 2 '^History modal · failed read retry and keyboard pager preserve focus at ' tests/cloud_portal.cjs
+              run_group deliberate-filter 2 '^History modal · delayed return respects deliberate newer filter focus at ' tests/cloud_portal.cjs
+              run_group disappearing-filter 2 '^History modal · disappearing filter returns focus to selected filter at ' tests/cloud_portal.cjs
+              run_group owned-retry 4 '^History modal · failed page reveals only the owned retry at ' tests/cloud_portal.cjs
+              run_group moved-return 2 '^History return · moving away and back releases the pending focus at ' tests/cloud_portal.cjs
+              run_group history-title 3 '.' tests/history_thread_title_static.cjs
+              ;;
+            task)
+              run_group task-search-return 8 '^Chats · task search selection on return ' tests/cloud_portal.cjs
+              run_group task-conversation-access 4 '^Chats · conversation Tasks resume after checking access at ' tests/cloud_portal.cjs
+              run_group task-link-hidden 1 '^Chats · hiding Link to task retires the picker without linking$' tests/cloud_portal.cjs
+              run_group task-tab 2 '^Chats · active task survives a temporary tab switch at ' tests/cloud_portal.cjs
+              run_group task-suspended-phone 3 '^Chats · suspended task behind the phone list yields to ' tests/cloud_portal.cjs
+              run_group task-linked-return 12 '^Thread continuity · linked task return with ' tests/cloud_portal.cjs
+              ;;
+            settings)
+              run_group status_transition 2 '^Settings ordinary service status distinguishes first pending settled failure and healthy at ' tests/cloud_portal.cjs
+              run_group chat_stale 1 '^Settings · sending a chat cannot revive a failed read or lose a goal draft$' tests/cloud_portal.cjs
+              run_group existing_failed 1 '^A failed Settings refresh removes stale service status until a new read$' tests/cloud_portal.cjs
+              run_group cached_authority 4 '^Owner Settings · workspace offline locks cached shared authority ' tests/cloud_portal.cjs
+              run_group invitation_focus 6 '^Owner Settings · invitation focus and draft through offline recovery ' tests/cloud_portal.cjs
+              run_group delayed_host 2 '^Owner Settings · delayed host cannot unlock an earlier invitation after reconnect changed=' tests/cloud_portal.cjs
+              run_group repeat_outage 1 '^Owner Settings · a second same-target outage requires a new invitation read$' tests/cloud_portal.cjs
+              run_group usage_selection 2 '^Pass31 passive Settings · equivalent aggregate usage labels keep selected text at ' tests/cloud_portal.cjs
+              ;;
+            hierarchy)
+              run_group pressure 2 '^Owner hierarchy · unchanged held task survives an unrelated branch update ' tests/cloud_portal.cjs
+              run_group retired 2 '^Owner hierarchy · held retired assignment does not activate its replacement ' tests/cloud_portal.cjs
+              run_group wide-deep 2 '^Team hierarchy · wide and deep reporting without losing activity or focus at ' tests/cloud_portal.cjs
+              run_group viewer-hidden 2 '^Pass25 diagnostic · unchanged public hierarchy root retains selected label on hidden grandchild update at ' tests/cloud_portal.cjs
+              run_group viewer-expand 2 '^Pass25 diagnostic · public hierarchy expansion reads current reports and changed visible labels at ' tests/cloud_portal.cjs
+              run_group rotation 2 '^Team hierarchy · return to a report after rotation with ' tests/cloud_portal.cjs
+              run_group workspace 3 '^Workspace hierarchy · Team and Work share the compact header and reachable controls at ' tests/cloud_portal.cjs
+              run_group exact-task 2 '^Team hierarchy · exact current assigned task opens directly and returns to the same control at ' tests/cloud_portal.cjs
+              run_group changed-task 2 '^Team hierarchy · direct task return follows the current member when assignment changes at ' tests/cloud_portal.cjs
+              run_group passive-task 2 '^Team hierarchy · passive viewer reads assignment without owner task controls at ' tests/cloud_portal.cjs
+              run_group large-task 2 '^Team hierarchy · direct long assignment remains readable at enlarged text ' tests/cloud_portal.cjs
+              run_group compact 2 '^Team Work · (short department labels keep a full touch target|compact search leaves room for the clear control) in People and Hierarchy$' tests/cloud_portal.cjs
+              run_group disclosure 2 '^Passive Team hierarchy · exact branch disclosure identity ' tests/cloud_portal.cjs
+              ;;
+            *) exit 1 ;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-browser.sh"
+
