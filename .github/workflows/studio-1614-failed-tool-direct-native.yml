@@ -1,4 +1,4 @@
-name: Studio #1614 failed tool exact native
+name: Studio 1614 failed tool exact native
 on:
   workflow_dispatch:
   push:
@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: c25af10ba019a6b71f54598c7efc1e853baa2b84e
+  STUDIO_QUAL_HEAD: c25af10ba019a6b71f54598c7efc1e853baa2b84
   STUDIO_QUAL_TREE: 7c7466b4b99802e4486bdfa43fd6ea548a702e23
 jobs:
   exact-native:
