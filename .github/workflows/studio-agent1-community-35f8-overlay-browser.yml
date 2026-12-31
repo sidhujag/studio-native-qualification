@@ -124,17 +124,7 @@ jobs:
             fi
           }
           if [ "$ENGINE" = webkit ]; then export NODE_OPTIONS="--require=$WORK/direct.cjs"; fi
-          run_group linear_redraw 1 '^Community historical owner redraw uses bounded exact project lookups          test "$failed" = 0
-          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
-          test "$(git write-tree)" = '9d54743241b93e4dc194cb1d3c2b882bbee77906'
-          git diff --quiet
-          test -z "$(git ls-files --others --exclude-standard)"
-          SH
-          sudo chown -R studio_webkit:studio_webkit "$work"
-          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
-
- tests/cloud_portal.cjs
+          run_group linear_redraw 1 '^Community historical owner redraw uses bounded exact project lookups$' tests/cloud_portal.cjs
           run_group selection_adjacent 12 '^Community passive selection · ' tests/cloud_portal.cjs
           run_group exact_identity_adjacent 8 '^Community passive reading · ' tests/cloud_portal.cjs
           run_group disclosure_adjacent 6 '^Community manual Refresh respects the known read-only project disclosure · ' tests/cloud_portal.cjs
