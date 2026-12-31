@@ -132,8 +132,17 @@ jobs:
            const landed=await sample();
            if(mode==="wheel"){
              const b=await p.locator("#knowledge-results").boundingBox(),x=Math.max(0,b.x)+Math.min(width,b.width)/2,y=Math.max(0,b.y)+Math.min(height-Math.max(0,b.y),b.height)/2;
+             // Compare the complete native wheel, not its first asynchronous movement.
+             await p.locator("#knowledge-results").evaluate(el=>{
+               window.titleHeldWheel={deltas:[],ends:[]};
+               el.addEventListener("wheel",e=>{if(e.isTrusted)titleHeldWheel.deltas.push(e.deltaY);},{capture:true,passive:true});
+               el.addEventListener("scrollend",e=>{if(e.isTrusted&&e.target===el&&titleHeldWheel.deltas.length)titleHeldWheel.ends.push(el.scrollTop);});
+             });
              await p.mouse.move(x,y);await p.mouse.wheel(0,-75);
-             await p.waitForFunction(old=>[document.getElementById("knowledge-results").scrollTop,document.querySelector(".kb-browser").scrollTop,document.getElementById("knowledge").scrollTop].some((v,i)=>v!==old[i]),landed.scroll);
+             await p.waitForFunction(expected=>titleHeldWheel.deltas.includes(-75)&&titleHeldWheel.ends.includes(expected),landed.scroll[0]-75);
+             const wheel=await p.evaluate(()=>titleHeldWheel);
+             assert.deepEqual(wheel.deltas,[-75]);assert.equal(wheel.ends.at(-1),landed.scroll[0]-75);
+             console.log("ACTUAL_TITLE_HELD_WHEEL_FULL",JSON.stringify(wheel));
            }else{await newer.focus();assert.ok(await newer.evaluate(e=>e===document.activeElement));}
            const parked=await sample();await p.keyboard.up("Tab");await p.waitForTimeout(120);const after=await sample();
            console.log("PASS143_KNOWLEDGE_TITLE_HELD",JSON.stringify({width,mode,landed,parked,after}));
@@ -141,7 +150,7 @@ jobs:
            assert.equal(reads.filter(op=>op==="knowledge").length,1);assert.deepEqual(posts,[]);
           });
           SUFFIX
-          test "$(git hash-object "$work/profile-suffix.cjs")" = bd42c4698d1d3946908c5160b20c83f75d291e74
+          test "$(git hash-object "$work/profile-suffix.cjs")" = 1774eb877990001eb938d406eae5db45720da178
           # Exact previously successful test-only adapter from the qualification repo.
           # It runs exclusively on this authorized disposable runner, below the same
           # egress isolation. It does not alter the candidate or test assertions.
@@ -185,14 +194,14 @@ jobs:
               p.write_bytes(s.replace(old,new).encode())
           PY
           cat "$WORK/profile-suffix.cjs" >> tests/cloud_portal.cjs
-          test "$(git hash-object tests/cloud_portal.cjs)" = 1fd4036189fa41187cbe5dcc614a63cdd9ca27a3
+          test "$(git hash-object tests/cloud_portal.cjs)" = 5c1a221c9e5b41d64365c2e981614ffe49aa095b
           git add -u
           if [ "$LANE" = candidate ]; then
             test "$(git hash-object portal/knowledge.js)" = c5d7e4914912c878f0dec442c48f05499cea4d57
-            test "$(git write-tree)" = 81dde95107624a14b88921d0f7fb2bd8cb76ff33
+            test "$(git write-tree)" = 8d49fda1660406b9da10d4b757a51d15cdbad8fe
           else
             test "$(git hash-object portal/knowledge.js)" = e84664e14782a9152d793c8da0cdb59b279f264a
-            test "$(git write-tree)" = 30aaa7130160a9486fd77db53ced40b7f489491c
+            test "$(git write-tree)" = bb2ef8536e118541a306433009a995647a1108d6
           fi
           git diff --quiet
           node --check portal/knowledge.js

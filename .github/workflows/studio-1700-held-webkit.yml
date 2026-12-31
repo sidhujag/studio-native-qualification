@@ -128,8 +128,17 @@ jobs:
            const landed=await sample();
            if(mode==="wheel"){
              const b=await p.locator("#rail-scroll").boundingBox(),x=Math.max(0,b.x)+Math.min(width,b.width)/2,y=Math.max(0,b.y)+Math.min(height-Math.max(0,b.y),b.height)/2;
+             // Compare the complete native wheel, not its first asynchronous movement.
+             await p.locator("#rail-scroll").evaluate(el=>{
+               window.titleHeldWheel={deltas:[],ends:[]};
+               el.addEventListener("wheel",e=>{if(e.isTrusted)titleHeldWheel.deltas.push(e.deltaY);},{capture:true,passive:true});
+               el.addEventListener("scrollend",e=>{if(e.isTrusted&&e.target===el&&titleHeldWheel.deltas.length)titleHeldWheel.ends.push(el.scrollTop);});
+             });
              await p.mouse.move(x,y);await p.mouse.wheel(0,-75);
-             await p.waitForFunction(old=>document.getElementById("rail-scroll").scrollTop!==old,landed.scroll[0]);
+             await p.waitForFunction(expected=>titleHeldWheel.deltas.includes(-75)&&titleHeldWheel.ends.includes(expected),landed.scroll[0]-75);
+             const wheel=await p.evaluate(()=>titleHeldWheel);
+             assert.deepEqual(wheel.deltas,[-75]);assert.equal(wheel.ends.at(-1),landed.scroll[0]-75);
+             console.log("ACTUAL_TITLE_HELD_WHEEL_FULL",JSON.stringify(wheel));
            }else{await newer.focus();assert.ok(await newer.evaluate(e=>e===document.activeElement));}
            const parked=await sample();await p.keyboard.up("Tab");await p.waitForTimeout(120);const after=await sample();
            console.log("PASS142_RAIL_TITLE_HELD",JSON.stringify({width,mode,landed,parked,after}));
@@ -137,7 +146,7 @@ jobs:
            assert.ok(!reads.includes("messages")&&!reads.includes("conversation"));assert.deepEqual(posts,[]);
           });
           SUFFIX
-          test "$(git hash-object "$work/profile-suffix.cjs")" = 1392430e32c5506588784403454545592c78aed1
+          test "$(git hash-object "$work/profile-suffix.cjs")" = b1e2dc2c34194f21d0434b86a7cc3b0456f27702
           # Exact previously successful test-only adapter from the qualification repo.
           # It runs exclusively on this authorized disposable runner, below the same
           # egress isolation. It does not alter the candidate or test assertions.
@@ -181,14 +190,14 @@ jobs:
               p.write_bytes(s.replace(old,new).encode())
           PY
           cat "$WORK/profile-suffix.cjs" >> tests/cloud_portal.cjs
-          test "$(git hash-object tests/cloud_portal.cjs)" = 5e1fa9a48630910523fedb1cdcda253e4f7c1000
+          test "$(git hash-object tests/cloud_portal.cjs)" = 5433f2431f8104f1d8b1709bd260ff2fb5654cb8
           git add -u
           if [ "$LANE" = candidate ]; then
             test "$(git hash-object portal/chat-nav.js)" = 39185a9702ec57ede7f03544ee76017ad2cdc034
-            test "$(git write-tree)" = 4ef86ff64c87c43f0b21aab263edbc09b929a640
+            test "$(git write-tree)" = 34b4aeec980790e4b77eeffeb5a0267dd4e874e2
           else
             test "$(git hash-object portal/chat-nav.js)" = 2cb3dfcd3e1798dc425d221b909e5f2030729382
-            test "$(git write-tree)" = 26d02b21d555c8f9d633dff65cf80e28dbd2ef89
+            test "$(git write-tree)" = a66fe7dce8096a51d3cba93cb0696654351b4318
           fi
           git diff --quiet
           node --check portal/chat-nav.js
