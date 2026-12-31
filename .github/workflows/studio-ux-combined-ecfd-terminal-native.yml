@@ -106,7 +106,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
           test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
           test "$(git write-tree)" = ef3bde3b580fcb2ee393cbb41e337385cf81773d
-          test "$(git diff --cached --name-only)" = "$(printf '%s\n' portal/app.js portal/learning.js portal/participants.css portal/participants.js portal/stage.js portal/style.css portal/team-board.js portal/ui.js tests/call_stage.cjs tests/cloud_portal.cjs tests/learning_cost_reuse.cjs tests/learning_objective_reuse_projection.cjs tests/participant_preview_status_ink_static.cjs tests/participants.cjs tests/stage_unicode_labels.cjs)"
+          test -z "$(git diff --cached --name-only)"
           test -z "$(git diff --name-only)"
           if [ "$ENGINE" = webkit ]; then
             export NODE_OPTIONS="--require=$WORK/engine.cjs"
@@ -155,7 +155,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
           test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
           test "$(git write-tree)" = ef3bde3b580fcb2ee393cbb41e337385cf81773d
-          test "$(git diff --cached --name-only)" = "$(printf '%s\n' portal/app.js portal/learning.js portal/participants.css portal/participants.js portal/stage.js portal/style.css portal/team-board.js portal/ui.js tests/call_stage.cjs tests/cloud_portal.cjs tests/learning_cost_reuse.cjs tests/learning_objective_reuse_projection.cjs tests/participant_preview_status_ink_static.cjs tests/participants.cjs tests/stage_unicode_labels.cjs)"
+          test -z "$(git diff --cached --name-only)"
           test -z "$(git diff --name-only)"
           SH
           sudo chown -R studio_webkit:studio_webkit "$work"
