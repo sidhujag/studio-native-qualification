@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: d32cb258d3b510562f5e36571ddda6837c22fbfe
-  STUDIO_QUAL_TREE: dfd78424ec64635a24a02c9b1aa2c4049e81986c
+  STUDIO_QUAL_HEAD: fc9bcbda5af60da1e21f49d905da6375f23fb10c
+  STUDIO_QUAL_TREE: 0e64f2969974a2c984c22b2f42fcdd11b34082a6
 jobs:
   exact-native:
     strategy:
@@ -57,12 +57,12 @@ jobs:
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git -C source rev-parse 'HEAD^{tree}')" = dfd78424ec64635a24a02c9b1aa2c4049e81986c
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 0e64f2969974a2c984c22b2f42fcdd11b34082a6
           test -z "$(git -C source status --porcelain)"
           test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
           test "$(git -C source hash-object 'portal/apps.js')" = e4ca53de6666cba4a4f07eabfdb7ce1857977e31
           test "$(git -C source hash-object 'tests/apps_panel.cjs')" = c4fa8bd993d785bbccb5b3c40af5bde89f41f412
-          test "$(git -C source hash-object 'portal/ui.js')" = 744875837f724e58e44f3956552adcf9a7ed1235
+          test "$(git -C source hash-object 'portal/ui.js')" = 0a9f06faf1c8b4c94b8a51999d3410977bfb5e93
           test "$(git -C source hash-object 'portal/apps.css')" = ee8a031142cb4d5cf603e7da494ca0cd1a795304
           test "$(git -C source hash-object 'portal/style.css')" = 195f9874b90a27efbf9581c0512d9b2bf00cf2be
           test "$(git -C source hash-object 'portal/participants.css')" = fa36267cd81c270784b32fa5e8f6cbcfba18e1f4
@@ -87,7 +87,7 @@ jobs:
           set -euo pipefail
           cd "$WORK/source"
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = dfd78424ec64635a24a02c9b1aa2c4049e81986c
+          test "$(git rev-parse 'HEAD^{tree}')" = 0e64f2969974a2c984c22b2f42fcdd11b34082a6
           test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
           git diff --quiet
           test -z "$(git diff --cached HEAD --name-only)"
@@ -148,7 +148,7 @@ jobs:
           if [ "$ENGINE" = webkit ]; then git checkout -- tests/apps_panel.cjs; fi
           test "$failed" = 0
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = dfd78424ec64635a24a02c9b1aa2c4049e81986c
+          test "$(git rev-parse 'HEAD^{tree}')" = 0e64f2969974a2c984c22b2f42fcdd11b34082a6
           test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
           git diff --quiet
           test -z "$(git diff --cached HEAD --name-only)"
