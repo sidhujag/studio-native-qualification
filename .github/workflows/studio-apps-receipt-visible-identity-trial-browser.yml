@@ -1,0 +1,151 @@
+name: Studio paired private receipt full glyph visibility
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-apps-receipt-visible-identity-trial-browser.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        revision: [baseline, candidate]
+        include:
+          - revision: baseline
+            head: 7629144990258c322e30129ab9a4261eae7ad8c1
+            tree: f7de7df9369d1bb3f1f54950e758d32ad22bebfa
+          - revision: candidate
+            head: 7629144990258c322e30129ab9a4261eae7ad8c1
+            tree: f7de7df9369d1bb3f1f54950e758d32ad22bebfa
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: receipt
+      VARIANT: ${{ matrix.revision }}
+      STUDIO_QUAL_HEAD: ${{ matrix.head }}
+      STUDIO_QUAL_TREE: ${{ matrix.tree }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-old-five.XXXXXX)
+          cd "$work"
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          git -C source diff --quiet
+          test -z "$(git -C source ls-files --others --exclude-standard)"
+
+          cat > "$work/probe.py" <<'PY'
+          from pathlib import Path
+          import subprocess,json,os
+          config=json.loads("{\"fixture\":\"\\n\\n// Equal summaries and second-precision dates do not identify private receipts.\\n// The UUIDs deliberately share their final eight characters and can arrive\\n// on different pages. Every result is local synthetic data, never a call.\\nfor(const [width,dir,scale] of [[320,\\\"ltr\\\",2],[1180,\\\"rtl\\\",1]])for(const mode of [\\\"same page\\\",\\\"later page\\\"])\\ntest(\\\"My results · exact private receipt identity \\\"+width+\\\" \\\"+mode,async t=>{\\n const p=await mount(t,width,740);\\n const ids=[\\\"10000000-0000-4000-8000-000000000001\\\",\\\"20000000-0000-4000-8000-000000000001\\\"];\\n const markers=[\\\"Fictional first result\\\",\\\"Fictional second result\\\"];\\n await p.evaluate(({ids,markers,mode,dir})=>{\\n   document.documentElement.dir=dir;\\n   ids.forEach((request_id,i)=>fx.records.set(request_id,{app:fx.app.id,revision:fx.app.revision,\\n     tool:fx.tool.name,version:fx.tool.version,request_id,state:\\\"succeeded\\\",summary:\\\"Ready\\\",\\n     updated:1800000000,present:false,data:{marker:markers[i]}}));\\n   if(mode===\\\"later page\\\")fx.hook=d=>d.action===\\\"results\\\"?{items:[fx.records.get(ids[d.cursor?1:0])],next:d.cursor?null:\\\"page-two\\\"}:undefined;\\n   fx.open();\\n },{ids,markers,mode,dir});\\n await click(p,\\\"My results\\\");const rows=p.locator(\\\".ap-list .ap-row\\\");\\n await rows.first().waitFor();\\n if(mode===\\\"later page\\\"){\\n   assert.equal(await rows.count(),1);\\n   await click(p,\\\"Show more\\\");\\n }\\n await p.waitForFunction(()=>document.querySelectorAll(\\\".ap-list .ap-row\\\").length===2);\\n const subtitleSize=await rows.first().locator(\\\".ap-copy small\\\").evaluate(e=>parseFloat(getComputedStyle(e).fontSize));\\n if(scale!==1)await p.addStyleTag({content:`.ap-row .ap-copy small{font-size:${subtitleSize*scale}px!important}`});\\n const read=async()=>Promise.all([0,1].map(async i=>({\\n   visible:await rows.nth(i).innerText(),ax:await rows.nth(i).ariaSnapshot(),\\n   fit:await rows.nth(i).evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.querySelector(\\\".ap-copy\\\").scrollWidth<=e.querySelector(\\\".ap-copy\\\").clientWidth+1),\\n   ink:await rows.nth(i).locator(\\\".ap-copy small\\\").evaluate((e,id)=>{const n=e.firstChild,at=n?.data?.indexOf(id)??-1,r=e.getBoundingClientRect();if(at<0)return false;for(let j=0;j<id.length;j++){const q=new Range();q.setStart(n,at+j);q.setEnd(n,at+j+1);const g=q.getBoundingClientRect();if(!(g.width>0&&g.height>0&&g.left>=r.left-.6&&g.right<=r.right+.6&&g.top>=r.top-.6&&g.bottom<=r.bottom+.6))return false;}return true;},ids[i])\\n })));\\n const labels=await read();\\n for(const [i,id] of ids.entries()){\\n   await rows.nth(i).press(\\\"Enter\\\");await p.getByText(markers[i],{exact:true}).waitFor();\\n   const seen=await calls(p,\\\"receipt\\\");assert.equal(seen.at(-1).request_id,id);\\n   await click(p,\\\"Back\\\");await p.waitForFunction(()=>document.querySelectorAll(\\\".ap-list .ap-row\\\").length===2);\\n }\\n const after=await read();\\n console.log(\\\"PRIVATE_RECEIPT_IDENTITY\\\",JSON.stringify({width,mode,labels,after,targets:(await calls(p,\\\"receipt\\\")).map(r=>r.request_id)}));\\n assert.deepEqual(after,labels);\\n assert.ok(labels.every(r=>r.fit),JSON.stringify(labels));\\n assert.equal(new Set(labels.map(r=>r.visible)).size,2,\\\"Distinct exact receipt captions\\\");\\n assert.equal(new Set(labels.map(r=>r.ax)).size,2,\\\"Distinct native accessible receipt names\\\");\\n assert.ok(labels.every(r=>r.ink),JSON.stringify(labels));\\n assert.deepEqual(await calls(p,\\\"call\\\"),[]);assert.deepEqual(await calls(p,\\\"share\\\"),[]);\\n});\\n\",\"edits\":[[\"const receiptRef=r=>r.request_id?\\\"#\\\"+r.request_id.slice(-8):\\\"\\\";\",\"const receiptRef=r=>r.request_id?\\\"#\\\"+r.request_id:\\\"\\\";\"],[\"line(r.tool&&label(r.tool),when(r.updated),a.native&&receiptRef(r)),()=>showReceipt(a,r.request_id))});\",\"line(r.tool&&label(r.tool),when(r.updated),receiptRef(r)),()=>showReceipt(a,r.request_id))});\"],[\"hint(line(appSource(app),when(r.updated),app.native&&receiptRef({request_id:source}))));\",\"hint(line(appSource(app),when(r.updated),receiptRef({request_id:source}))));\"]],\"sourceSha\":\"69d40650c86d4d49922de4f0bc7512cb3b51b0b1\",\"testSha\":\"9b5eddfea744f1a116aadebcfca4f69b7ed5e7a3\"}")
+          source=Path("portal/apps.js");test=Path("tests/apps_panel.cjs")
+          assert subprocess.check_output(["git","hash-object",str(source)],text=True).strip()==config["sourceSha"]
+          assert subprocess.check_output(["git","hash-object",str(test)],text=True).strip()==config["testSha"]
+          if os.environ["VARIANT"]=="candidate":
+              s=source.read_text()
+              for before,after in config["edits"]:
+                  assert s.count(before)==1,before
+                  s=s.replace(before,after,1)
+              source.write_text(s)
+              subprocess.run(["git","add",str(source)],check=True)
+          with test.open("a",encoding="utf-8") as out:out.write(config["fixture"])
+          subprocess.run(["git","add",str(test)],check=True)
+          expected={str(test)}|({str(source)} if os.environ["VARIANT"]=="candidate" else set())
+          assert set(subprocess.check_output(["git","diff","--cached","--name-only"],text=True).splitlines())==expected
+          print("PRIVATE_RECEIPT_OVERLAY",os.environ["VARIANT"],subprocess.check_output(["git","write-tree"],text=True).strip())
+          PY
+          (cd source && python3 "$work/probe.py")
+          EXPECTED_OVERLAY_TREE=$(git -C source write-tree)
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct.cjs"
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$EXPECTED_OVERLAY_TREE"
+          git diff --quiet
+          test -z "$(git ls-files --others --exclude-standard)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$ENGINE" = webkit ]; then export NODE_OPTIONS="--require=$WORK/direct.cjs"; fi
+          run_group exact_receipt_identity 4 '^My results · exact private receipt identity ' tests/apps_panel.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$EXPECTED_OVERLAY_TREE"
+          git diff --quiet
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_OVERLAY_TREE="$EXPECTED_OVERLAY_TREE" bash "$work/run-browser.sh"
+
