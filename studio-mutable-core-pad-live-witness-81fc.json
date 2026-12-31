@@ -1,0 +1,13 @@
+{
+  "test": {
+    "path": "tests/test_agent_live.py",
+    "pre": "bd085c14a002447d4066530e58e3c2a71cc45949",
+    "post": "bcee859e47c1c60a4ed4f88511ff230046b230c5",
+    "edits": [
+      {
+        "old": "    def test_personal_context_never_prepared_for_meet_and_excludes_unselected_notes(self):",
+        "new": "    def test_mutable_core_working_note_does_not_retire_current_private_call(self):\n        import json\n        from studio import agent_notepad\n        self.agent.memory(enabled=True)\n        first=\"Fictional ZirconPad working scratch.\"\n        second=\"Fictional AmberPad revised working scratch.\"\n        other=self.agent.remember(\"Retain this ordinary lavender preference.\")\n        with self.agent.store(write=True) as db:\n            self.assertTrue(agent_notepad.write(db,self.agent.actor,dict(text=first),now=self.now)[\"updated\"])\n        self.agent.memory(core=[agent_notepad.ID,other])\n        call=self.open()\n        self.outside(call.ticket,state=\"live\",seconds=0)\n        with patch.object(wire,\"https\",return_value=self.f.send):\n            self.assertTrue(call.current())\n            self.assertTrue(call.observer_current())\n            self.assertTrue(call.local_recall_allowed())\n            result=call.local_notepad(\"rewrite-pad\",json.dumps(dict(text=second)))\n            self.assertEqual(result,{\"result\":{\"id\":agent_notepad.ID,\"updated\":True}})\n            with self.agent.store() as db:\n                self.assertEqual(db.execute(\"SELECT text FROM memories WHERE id=?\",(agent_notepad.ID,)).fetchone()[0],second)\n            alive=call.current()\n            print(\"MUTABLE_CORE_PAD_LIVE_WITNESS\",dict(alive=alive,\n                   opened_old=first in call.instructions),flush=True)\n            self.assertTrue(alive,\"A successful mutable working note rewrite retired the current private call.\")\n            self.assertTrue(call.observer_current())\n            result=call.local_recall(json.dumps(dict(query=\"\",cursor=\"\",open=[agent_notepad.ID])))\n            self.assertIn(second,str(result[\"result\"]))\n            # Deliberate removal of an ordinary approved opening note still\n            # retires the old private authority; no generic bypass.\n            self.agent.memory(core=[agent_notepad.ID])\n            self.assertFalse(call.current())\n\n    def test_personal_context_never_prepared_for_meet_and_excludes_unselected_notes(self):"
+      }
+    ]
+  }
+}
