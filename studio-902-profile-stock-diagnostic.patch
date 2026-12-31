@@ -1,0 +1,160 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+index 0293864..c83a2a4 100644
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -8869,7 +8869,35 @@ test("Profile actions · both decisions fit after a physical drag at double text
+   assert.equal(await p.inputValue("#draft"),"Keep this note");
+ });
+ 
+-test("Profile actions · focus reveals the first line of a tall action",async t=>{
++async function profileFirstLineMeasurement(action){
++  return action.evaluate(async el=>{
++    const {clip,rect}=(await import("/ui.js")).elementPlacement(el),style=getComputedStyle(el);
++    const range=new Range();range.selectNodeContents(el);
++    const r=range.getClientRects()[0],x=r.x+r.width/2,y=r.y+r.height/2;
++    const half=Math.min(r.height,parseFloat(style.lineHeight))/2;
++    const pane=el.closest("#person-more"),glyphs=[];
++    for(const text of el.childNodes)if(text.nodeType===Node.TEXT_NODE){
++      for(let i=0;i<text.length;i++){
++        if(/\s/u.test(text.data[i]))continue;
++        const glyph=new Range();glyph.setStart(text,i);glyph.setEnd(text,i+1);
++        for(const q of glyph.getClientRects()){
++          if(q.width<=0||q.height<=0||Math.abs(q.y+q.height/2-y)>.5)continue;
++          glyphs.push({char:text.data[i],rect:q.toJSON(),hit:el.contains(document.elementFromPoint(q.x+q.width/2,q.y+q.height/2))});
++        }
++      }
++    }
++    return {x,y,visible:r.top>=clip.top-.5&&r.bottom<=clip.bottom+.5,
++      lineVisible:y-half>=clip.top-.5&&y+half<=clip.bottom+.5,
++      focus:el===document.activeElement,focusVisible:el.matches(":focus-visible"),
++      hit:el.contains(document.elementFromPoint(x,y)),raw:r.toJSON(),
++      line:{top:y-half,bottom:y+half},clip,button:rect.toJSON(),
++      lineHeight:style.lineHeight,fontSize:style.fontSize,fontFamily:style.fontFamily,
++      paddingTop:style.paddingTop,paddingBottom:style.paddingBottom,
++      pane:pane.getBoundingClientRect().toJSON(),scroll:pane.scrollTop,viewport:[innerWidth,innerHeight],glyphs};
++  });
++}
++for(const mode of ["original","native layout","native Tab"])
++test("Profile actions · focus reveals the first line of a tall action"+(mode==="original"?"":" · diagnostic "+mode),async t=>{
+   const {p,enter,posts,state:{group}}=await channelFixture(t,320);
+   group.status={archived:false,checkpoint:"shown"};
+   await enter();await p.fill("#draft","Keep this note");
+@@ -8880,14 +8908,20 @@ test("Profile actions · focus reveals the first line of a tall action",async t=
+   await p.setViewportSize({width:320,height:118});
+   await p.locator("#profile-toggle").press("Enter");
+   const action=p.getByRole("button",{name:"Archive channel",exact:true});
+-  await action.focus();await p.clock.runFor(100);
+-  const line=await action.evaluate(async el=>{
+-    const {clip}=(await import("/ui.js")).elementPlacement(el);
+-    const range=new Range();range.selectNodeContents(el);
+-    const r=range.getClientRects()[0];
+-    return {x:r.x+r.width/2,y:r.y+r.height/2,visible:r.top>=clip.top-.5&&r.bottom<=clip.bottom+.5};
+-  });
+-  assert.ok(line.visible);
++  if(mode==="native Tab"){await p.locator("#person-more").focus();await p.keyboard.press("Tab");}
++  else await action.focus();
++  await p.clock.runFor(100);
++  const immediate=await profileFirstLineMeasurement(action);
++  console.log("PROFILE_ARCHIVE_FIRST_LINE",JSON.stringify({mode,stage:"100ms",...immediate}));
++  let line=immediate;
++  if(mode!=="original"){
++    await action.evaluate(el=>new Promise(done=>{
++      const observer=new ResizeObserver(()=>{observer.disconnect();done();});observer.observe(el);
++    }));
++    line=await profileFirstLineMeasurement(action);
++    console.log("PROFILE_ARCHIVE_FIRST_LINE",JSON.stringify({mode,stage:"native layout",...line}));
++    assert.ok(line.focus&&line.focusVisible&&line.hit&&line.lineVisible&&line.glyphs.length>0&&line.glyphs.every(g=>g.hit),JSON.stringify(line));
++  }else assert.ok(line.visible); // original stock oracle remains exact
+   const question=p.waitForEvent("dialog").then(async d=>{await d.dismiss();return d.message();});
+   await p.touchscreen.tap(line.x,line.y);assert.match(await question,/^Archive #Launch/);
+   assert.equal(await p.inputValue("#draft"),"Keep this note");assert.deepEqual(posts,[]);
+@@ -8926,34 +8960,50 @@ async function readableChannelAction(action){
+   assert.ok(line.focus&&line.hit&&line.top>=line.clip.top-.5&&line.bottom<=line.clip.bottom+.5,JSON.stringify(line));
+ }
+ 
+-for(const width of [390,568])
+-test("Profile actions · the focused check stays readable beside a taller decision at "+width,async t=>{
++for(const width of [390,568])for(const mode of ["original","held until explicit retry"])
++test("Profile actions · the focused check stays readable beside a taller decision at "+width+(mode==="original"?"":" · diagnostic "+mode),async t=>{
+   const {p,handlers,posts,state:{group}}=await tallChannelActions(t,width,
+     {archived:true,restore_required:true,can_agree:true,checkpoint:"shown"});
+   const read=handlers.conversation;
+-  let reads=0;
++  let reads=0,release=false,phase="initial";
++  const chronology=[];
++  t.after(()=>console.log("PROFILE_CHECK_CHRONOLOGY",JSON.stringify({width,mode,chronology,reads})));
+   handlers.group=()=>{
+     group.status={...group.status,checkpoint:"saved",can_agree:false,agreed:1,total:3};
+     return "drop";
+   };
+-  handlers.conversation=(...args)=>posts.length&&++reads===1?{status:503,error:"Unavailable"}:read(...args);
++  handlers.conversation=(...args)=>{
++    if(!posts.length)return read(...args);
++    const failed=mode==="original"?++reads===1:(++reads,!release);
++    chronology.push({read:reads,phase,outcome:failed?"503":"accepted",thread:args[0]});
++    return failed?{status:503,error:"Unavailable"}:read(...args);
++  };
+   const check=p.getByRole("button",{name:"Check latest channel messages"});
++  const readable=async label=>{
++    phase=label;
++    const geometry=await p.evaluate(()=>({
++      active:document.activeElement?.textContent?.slice(0,80),scroll:document.getElementById("person-more").scrollTop,
++      time:Date.now(),viewport:[innerWidth,innerHeight]
++    }));
++    console.log("PROFILE_CHECK_STEP",JSON.stringify({width,mode,phase,reads,count:await check.count(),geometry}));
++    await readableChannelAction(check);
++  };
+   await readableChannelAction(p.getByRole("button",{name:"Agree to end",exact:true}));
+-  await p.keyboard.press("Enter");await check.waitFor();
+-  await p.keyboard.press("Tab");await readableChannelAction(check);
+-  await p.keyboard.press("Tab");await p.keyboard.press("Shift+Tab");await readableChannelAction(check);
+-  await p.setViewportSize({width:320,height:118});await readableChannelAction(check);
+-  await p.setViewportSize({width:501,height:118});await readableChannelAction(check);
++  phase="conclude write";await p.keyboard.press("Enter");await check.waitFor();
++  await p.keyboard.press("Tab");await readable("first Tab");
++  await p.keyboard.press("Tab");await p.keyboard.press("Shift+Tab");await readable("first return Tab");
++  await p.setViewportSize({width:320,height:118});await readable("320 resize");
++  await p.setViewportSize({width:501,height:118});await readable("501 resize");
+   await chatTargets(p,["#side-close"]);
+   // A rotation can visit the stacked layout and return to the original
+   // split before the browser delivers a change in the reader's size.
+   for(const dir of ["ltr","rtl"]){
+     await p.evaluate(dir=>document.documentElement.dir=dir,dir);
+-    await readableChannelAction(check);
++    await readable(dir+" first");
+     await p.setViewportSize({width:501,height:128});
+     await p.setViewportSize({width:500,height:118});
+     await p.setViewportSize({width:501,height:118});
+-    await readableChannelAction(check);
++    await readable(dir+" rotation");
+   }
+   // A quick reversal can clamp the reader after the window and the
+   // profile return to their original size. Only the visual viewport fires.
+@@ -8964,14 +9014,23 @@ test("Profile actions · the focused check stays readable beside a taller decisi
+     visualViewport.dispatchEvent(new Event("resize"));
+     return hidden;
+   }));
+-  await readableChannelAction(check);
++  await readable("visual viewport return");
+   // The same offset after real reader input must stay put.
+-  await p.keyboard.press("Home");await p.waitForFunction(()=>document.querySelector("#person-more").scrollTop===0);
++  phase="Home deliberate reader";await p.keyboard.press("Home");await p.waitForFunction(()=>document.querySelector("#person-more").scrollTop===0);
+   await p.evaluate(()=>visualViewport.dispatchEvent(new Event("resize")));
+   assert.equal(await p.locator("#person-more").evaluate(el=>el.scrollTop),0);
+-  await p.keyboard.press("Tab");await p.keyboard.press("Shift+Tab");await readableChannelAction(check);
++  phase="final Tab and Shift+Tab";await p.keyboard.press("Tab");await p.keyboard.press("Shift+Tab");await readable("final returned Check");
++  const before=reads;
++  phase="explicit final Enter";release=true;
+   await p.keyboard.press("Enter");await check.waitFor({state:"hidden"});
+-  assert.equal(reads,2);assert.equal(await p.inputValue("#draft"),"Keep this note");
++  if(mode==="original")assert.equal(reads,2);
++  else{
++    assert.equal(reads,before+1);
++    assert.equal(chronology.filter(r=>r.outcome==="accepted").length,1);
++    assert.equal(chronology.at(-1).phase,"explicit final Enter");
++    assert.ok(chronology.slice(0,-1).every(r=>r.outcome==="503"));
++  }
++  assert.equal(await p.inputValue("#draft"),"Keep this note");
+   assert.deepEqual(posts.map(row=>row.body.action),["conclude_group"]);
+ });
+ 
