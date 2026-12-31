@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: 64904aa507c7fd244edf8c5417a36e7fc66a88a7
-  STUDIO_QUAL_TREE: 0f176d14cf01daba73155c1551a91dcd911ce763
+  STUDIO_QUAL_HEAD: 3766905766678eb276dfe4e6eedf8fb9a773940e
+  STUDIO_QUAL_TREE: d6f4e540c103a3cdc37b0ac28a2a43e28564325b
 jobs:
   exact-native:
     strategy:
@@ -59,7 +59,7 @@ jobs:
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git -C source rev-parse 'HEAD^{tree}')" = 0f176d14cf01daba73155c1551a91dcd911ce763
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = d6f4e540c103a3cdc37b0ac28a2a43e28564325b
           test -z "$(git -C source status --porcelain)"
           test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
           while read -r hash path; do test "$(git -C source hash-object "$path")" = "$hash"; done < "$ci/ci/studio-1636-current-3db2-browser-pins.txt"
@@ -86,7 +86,7 @@ jobs:
           set -euo pipefail
           cd "$WORK/source"
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 0f176d14cf01daba73155c1551a91dcd911ce763
+          test "$(git rev-parse 'HEAD^{tree}')" = d6f4e540c103a3cdc37b0ac28a2a43e28564325b
           test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
           git diff --quiet
           test -z "$(git diff --cached HEAD --name-only)"
@@ -142,7 +142,7 @@ jobs:
           esac
           test "$failed" = 0
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 0f176d14cf01daba73155c1551a91dcd911ce763
+          test "$(git rev-parse 'HEAD^{tree}')" = d6f4e540c103a3cdc37b0ac28a2a43e28564325b
           test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
           git diff --quiet
           test -z "$(git diff --cached HEAD --name-only)"
