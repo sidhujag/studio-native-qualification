@@ -1,0 +1,315 @@
+name: Studio exact combined Learning Space and Apps CPU qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-ui-guard-apps-1369-direct-browser.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 8ab82aef97efd72e564e38636eaadcc48c46a655
+  STUDIO_QUAL_TREE: f70e0319def9bb1a102fbcc05e4145a5e984b5c1
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [guard-learning, guard-chat, guard-profile, guard-participant, guard-ime, guard-study, guard-access, guard-usd, apps-operation, apps-catalog_ltr, apps-catalog_rtl, apps-adjacent, apps-cpu_exact, apps-cpu_adjacent, apps-apps_static, apps-apps_mounted, apps-portal_raster]
+        exclude:
+          - engine: webkit
+            lane: guard-ime
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. No product or fixture overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C "$work/source" hash-object 'portal/app.js')" = 'cd8835d29b986e19280b565448fe8f2bcf9b8a7f'
+          test "$(git -C "$work/source" hash-object 'portal/apps-shell.js')" = '54c2da903a937173059ba2ef04c35db55099103b'
+          test "$(git -C "$work/source" hash-object 'portal/apps.css')" = 'fc88f5a65a22d18ab506949e83adcc3cfb56e0ae'
+          test "$(git -C "$work/source" hash-object 'portal/apps.js')" = '66dfba568ff06df205f75b2b1b2bc4d625ef5443'
+          test "$(git -C "$work/source" hash-object 'portal/index.html')" = 'ce83c5ed5ecfefb279708984ea160516031f1a77'
+          test "$(git -C "$work/source" hash-object 'portal/knowledge.css')" = '86278fd9095361bedf4772bdb380c9bce7a79dd3'
+          test "$(git -C "$work/source" hash-object 'portal/knowledge.js')" = '9efc8a2da32ed5132cf635dc2583ba4bc325a7e8'
+          test "$(git -C "$work/source" hash-object 'portal/participants.css')" = 'f4bb4dc8a758484650a5aefec3915b844093c917'
+          test "$(git -C "$work/source" hash-object 'portal/style.css')" = '2e6b2e5c3919b3841b412fede139106fab971066'
+          test "$(git -C "$work/source" hash-object 'portal/ui.js')" = '22326701b7af8dba0a45a1d1450cff9059eac075'
+          test "$(git -C "$work/source" hash-object 'tests/apps_panel.cjs')" = 'aa6b71c381fe4b02b1d28bfb8361961a00b9fb4f'
+          test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = 'd482c2624b02f1737cbaab165cf717537f613e72'
+          test "$(git -C "$work/source" hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
+          test "$(git -C "$work/source" hash-object 'vercel.json')" = '973aae0c07c81889adc4e1235eed28a25384c69c'
+          test "$(git -C "$work/source" hash-object 'tests/apps_find.cjs')" = '7a577087f8c91380e1683789bab2356b246fb896'
+          test "$(git -C "$work/source" hash-object 'tests/apps_shell.cjs')" = '6eb7fb8f62ecbff7b9e19cb633ef2681d404a705'
+          test "$(git -C "$work/source" hash-object 'tests/support/static_raster.cjs')" = 'a07468869c71cda4425e61fbccf3bc2a9f9b6eb7'
+          test "$(git -C "$work/source" hash-object 'portal/peer-compute.js')" = 'd254f63cf2701e4cb1b6ebc8d93e0034840034a1'
+          test "$(git -C "$work/source" hash-object 'portal/apps-shell.css')" = '853efb22c896c9357933034f408ad0499bbba848'
+          test "$(git -C "$work/source" hash-object 'tests/apps_selected_choice_static.cjs')" = '37b84cbe6ea2d6a9763929ec5a3582beed40ff3e'
+          test "$(git -C "$work/source" hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test "$(git -C "$work/source" hash-object 'portal/team-board.css')" = 'c8f8e97bbad0b89ade4a69de0df931691fb138a8'
+          test "$(git -C "$work/source" hash-object 'portal/team-board.js')" = '82ea1f7bb632ae9cc7601753950a5389282a2bd9'
+          test "$(git -C "$work/source" hash-object 'portal/inbox.js')" = 'e3883bc1008af76f0749efcda3bd78bbef0eb4de'
+          test "$(git -C "$work/source" hash-object 'portal/work.js')" = '7e58bf25b8e8d9981d88da778faa7db7b7f82133'
+          test "$(git -C "$work/source" hash-object 'portal/worklog.js')" = 'fdc5998aa694ef8e0f2ec45f9e3ce4652c2bef30'
+          test "$(git -C "$work/source" hash-object 'portal/storyboard.js')" = '0ee6bc52e7eab53d654c49e8b2f29acb8cd4ac32'
+          test "$(git -C "$work/source" hash-object 'portal/learning.js')" = 'bc85cd4e9ed1ae7a6f47f98d477e8286a195ffdc'
+          test "$(git -C "$work/source" hash-object 'portal/chat.js')" = '16619b0d81249f868cdcd60e08f6c824bfa65854'
+          test "$(git -C "$work/source" hash-object 'portal/participants.js')" = '650c3b09a9df7557ffc55f35af8c8da3f5f046ed'
+          test "$(git -C "$work/source" hash-object 'tests/participants.cjs')" = '86378fb17f555d257708411a6907859951dc7c73'
+          test "$(git -C "$work/source" hash-object 'portal/community.js')" = '24b12425666196237fe7758e1cb162a4893d7a0c'
+          test "$(git -C "$work/source" hash-object 'tests/work_held_task.cjs')" = '4b7a00eab04f2693e5954134ed2fe5b2177233df'
+          test "$(git -C "$work/source" hash-object 'portal/hosting.js')" = 'da373f367a4416b768d16e3378111ae19d9a976c'
+          test "$(git -C "$work/source" hash-object 'portal/groups.js')" = 'cc5244b078c52527cbfff3bc401e0965312a459b'
+          test "$(git -C "$work/source" hash-object 'tests/work_description_selection.cjs')" = 'dae35c671a734061bc804e53ab27a98369943d53'
+          test "$(git -C "$work/source" hash-object 'portal/resources.js')" = 'ed67c06d477278a2f69c2733d0e686d3c6e6ce54'
+          test "$(git -C "$work/source" hash-object 'portal/chat-nav.js')" = 'ef72757cffd79974ff5f43e57d9cb5186747eff5'
+          test "$(git -C "$work/source" hash-object 'portal/portraits.js')" = '762d4e1dc11e46e78f520c987a7fdb82e03a3441'
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct.cjs"
+          # WebKit direct-mounted Apps panel uses one fixture-only origin substitution.
+          # Same actual route assertions, no server, no renderer/product/gesture changes.
+          cat > "$work/panel-loopback.patch" <<'PATCH'
+          diff --git a/tests/apps_find.cjs b/tests/apps_find.cjs
+          index 7a577087f8c91380e1683789bab2356b246fb896..2fc6e96f2079ddeaf2a2d6d4a17e04d92f956317 100644
+          --- a/tests/apps_find.cjs
+          +++ b/tests/apps_find.cjs
+          @@ -3,7 +3,7 @@ const {before,after,test}=require("node:test");
+           const assert=require("node:assert/strict");
+           const path=require("node:path");
+           const {chromium}=require("playwright-core");
+          -const origin="https://find.invalid";
+          +const origin="http://127.0.0.1:18481";
+           let browser;
+           before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROME_PATH});});
+           after(()=>browser?.close());
+          diff --git a/tests/apps_panel.cjs b/tests/apps_panel.cjs
+          index aa6b71c381fe4b02b1d28bfb8361961a00b9fb4f..9a71c5bdf6bf9374f8834ad7f2184434c1f26eaa 100644
+          --- a/tests/apps_panel.cjs
+          +++ b/tests/apps_panel.cjs
+          @@ -3,7 +3,7 @@ const {after,before,test}=require("node:test");
+           const assert=require("node:assert/strict");
+           const path=require("node:path");
+           const {chromium}=require("playwright-core");
+          -const site="https://panel.example.invalid";
+          +const site="http://127.0.0.1:18482";
+           let browser;
+           before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROME_PATH});});
+           after(()=>browser?.close());
+          diff --git a/tests/apps_shell.cjs b/tests/apps_shell.cjs
+          index 6eb7fb8f62ecbff7b9e19cb633ef2681d404a705..77db56865fa084b2b0a6fdee3c1c6731de0b1d56 100644
+          --- a/tests/apps_shell.cjs
+          +++ b/tests/apps_shell.cjs
+          @@ -5,7 +5,7 @@ const assert=require("node:assert/strict");
+           const path=require("node:path");
+           const {chromium}=require("playwright-core");
+           const {portalHeaders}=require("./support/portal_headers.cjs");
+          -const origin="https://apps.example.invalid";
+          +const origin="http://127.0.0.1:18483";
+           let browser;
+           before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROME_PATH});});
+           after(()=>browser?.close());
+          PATCH
+          echo '62a2ec60bc166c3873abf6bd9fb4f7d4bc145cb8942dff0ec99bfc15ff1b9e4d  panel-loopback.patch' | sha256sum -c -
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = f70e0319def9bb1a102fbcc05e4145a5e984b5c1
+          test -z "$(git status --porcelain)"
+          test -z "$(git diff --name-only)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            local -a cmd=(node --test --test-reporter=tap --test-name-pattern="$pattern" "$file")
+            if [[ "$LANE" == apps-* ]]; then cmd=(timeout --signal=TERM --kill-after=15s 360s node --test --test-timeout=60000 --test-reporter=tap --test-name-pattern="$pattern" "$file"); fi
+            if "${cmd[@]}" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$ENGINE" = webkit ] && { [ "$LANE" = apps-operation ] || [ "$LANE" = apps-catalog_ltr ] || [ "$LANE" = apps-catalog_rtl ] || [ "$LANE" = apps-adjacent ] || [ "$LANE" = apps-apps_mounted ]; }; then
+            export NODE_OPTIONS="--require=$WORK/direct.cjs"
+            git apply --index "$WORK/panel-loopback.patch"
+            test "$(git write-tree)" = b0f6fbaf48664a9b029526f909097957586a4ed3
+            test "$(git hash-object tests/apps_find.cjs)" = 2fc6e96f2079ddeaf2a2d6d4a17e04d92f956317
+            test "$(git hash-object tests/apps_panel.cjs)" = 9a71c5bdf6bf9374f8834ad7f2184434c1f26eaa
+            test "$(git hash-object tests/apps_shell.cjs)" = 77db56865fa084b2b0a6fdee3c1c6731de0b1d56
+            test -z "$(git diff --name-only)"
+            test "$(git diff --cached --name-only)" = "$(printf '%s\n' tests/apps_find.cjs tests/apps_panel.cjs tests/apps_shell.cjs)"
+            echo "Native WebKit exact loopback fixture overlay b0f6fbaf48664a9b029526f909097957586a4ed3"
+          fi
+          case "$LANE" in
+            guard-learning)
+              run_group guard-mounted 6 '^Learning · a held Space cannot toggle a newly focused summary ' tests/cloud_portal.cjs
+              run_group guard-native_tab 2 '^Learning · real Tab transfer of held Space requires fresh activation ' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 8 strict native tests"
+              ;;
+            guard-chat)
+              run_group guard-review 4 '^Channel threads · (Space (release|repeat)|holding Enter) on Review requires a fresh Reply over ' tests/cloud_portal.cjs
+              run_group guard-held_send 2 '^Chat Send · a held Space cannot send after ' tests/cloud_portal.cjs
+              run_group guard-typed_space 1 '^Chat Send · holding a typed space cannot post an edited draft after a lost receipt$' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 7 strict native tests"
+              ;;
+            guard-profile)
+              run_group guard-held_focus 1 '^Profile actions · moving focus cancels a held press and leaves a fresh click available$' tests/cloud_portal.cjs
+              run_group guard-destination 6 '^Profile actions · Space .* cannot activate .* after ' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 7 strict native tests"
+              ;;
+            guard-participant)
+              run_group guard-held_send 2 '^Participant composer · a held Space cannot send after ' tests/participants.cjs
+              run_group guard-approval 4 '^Participant composer · holding Enter to approve recipients at ' tests/participants.cjs
+              run_group guard-held_task 12 '^Public task discussion held native Space · ' tests/participants.cjs
+              echo "Exact target $ENGINE $LANE: 18 strict native tests"
+              ;;
+            guard-ime)
+              test "$ENGINE" = chromium
+              run_group guard-learning_ime 2 '^Learning observation · composing Enter never opens confirmation at ' tests/cloud_portal.cjs
+              run_group guard-rail_ime 2 '^Chats rail · Unicode whitespace native IME limit ' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 4 strict native tests"
+              ;;
+            guard-study)
+              run_group guard-held_study 16 '^Learning Study summary held native Space through current refresh · ' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 16 strict native tests"
+              ;;
+            guard-access)
+              run_group guard-direct_reader 18 '^Learning direct permission reader during refresh · ' tests/cloud_portal.cjs
+              run_group guard-request_reader 8 '^Learning service request reader during refresh · (same|changed|removed|newer) at ' tests/cloud_portal.cjs
+              run_group guard-action_identity 4 '^Learning standing permission actions announce exact grants ' tests/cloud_portal.cjs
+              run_group guard-lifecycle 6 '^(Learning · explicit scoped permission, expiry, paused and revoked receipts |Owner surface · prior social permission can be reviewed and revoked without new publishing |Learning · active grant lists original IDs after hiring and remains revocable without target$|Learning permissions · retired central correspondence has no actions$)' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 36 strict native tests"
+              ;;
+            guard-usd)
+              run_group guard-usd_focal 4 '^Learning USD draft keeps the full pasted amount ' tests/cloud_portal.cjs
+              run_group guard-usd_adjacent 16 '^(Objective costs · (shared invoice allocation stays exact|reuse a confirmed price without adding an invoice|late invoice confirms a formerly blank observation|exact older receipt when recent selection is full|unknown usage, late receipt and lost acknowledgment)|Learning · (cost per outcome keeps unconfirmed spend distinct and shows member attribution|one cohort, exact amounts, lost receipt and intentional retry)|Owner surface · community final cost is one aggregate receipt) ' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 20 strict native tests"
+              ;;
+            apps-operation)
+              run_group apps-clipped_provider_descriptions 6 '^App operation picker distinguishes clipped provider descriptions ' tests/apps_panel.cjs
+              run_group apps-coincident_tools_adjacent 4 '^App operation picker distinguishes coincident exact tools · ' tests/apps_panel.cjs
+              echo "Exact target $ENGINE $LANE: 10 strict native tests"
+              ;;
+            apps-catalog_ltr)
+              run_group apps-raw_catalog_ltr 6 '^Full Apps catalog exact installation source paint (320|1180) [123] ltr$' tests/apps_shell.cjs
+              echo "Exact target $ENGINE $LANE: 6 strict native tests"
+              ;;
+            apps-catalog_rtl)
+              run_group apps-raw_catalog_rtl 6 '^Full Apps catalog exact installation source paint (320|1180) [123] rtl$' tests/apps_shell.cjs
+              echo "Exact target $ENGINE $LANE: 6 strict native tests"
+              ;;
+            apps-adjacent)
+              run_group apps-quick_picker_adjacent 1 '^Same-name pins and long installation names are legible before opening a provider$' tests/apps_shell.cjs
+              run_group apps-typed_find_adjacent 1 '^Same provider and operation keep the installation visible before and after Open$' tests/apps_find.cjs
+              echo "Exact target $ENGINE $LANE: 2 strict native tests"
+              ;;
+            apps-cpu_exact)
+              run_group apps-cpu_exact 10 '^Independent CPU · (exact whole-number permission |long exact whole-number draft )' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 10 strict native tests"
+              ;;
+            apps-cpu_adjacent)
+              run_group apps-cpu_adjacent 7 '^Independent CPU · (bounded grant and immediate revoke |host or member revision requires a fresh choice$|fresh owner only and no controls on unsupported teams$|lost grant response never retries automatically$|contextual permission controls at )' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 7 strict native tests"
+              ;;
+            apps-apps_static)
+              if [ "$ENGINE" = webkit ]; then export STUDIO_STATIC_WEBKIT=1; fi
+              run_group apps-apps_static 19 '.' tests/apps_selected_choice_static.cjs
+              echo "Exact target $ENGINE $LANE: 19 strict native tests"
+              ;;
+            apps-apps_mounted)
+              run_group apps-apps_mounted 2 '^(Optional fields omit unset values and keep false, zero and numeric enums typed$|Long instructions and unsafe integers block submission without truncating text$)' tests/apps_panel.cjs
+              echo "Exact target $ENGINE $LANE: 2 strict native tests"
+              ;;
+            apps-portal_raster)
+              run_group apps-portal_raster_adjacent 8 '^Inbox long row · visible keyboard focus at ' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 8 strict native tests"
+              ;;
+            *) exit 1;;
+          esac
+          if [ "$ENGINE" = webkit ] && { [ "$LANE" = apps-operation ] || [ "$LANE" = apps-catalog_ltr ] || [ "$LANE" = apps-catalog_rtl ] || [ "$LANE" = apps-adjacent ] || [ "$LANE" = apps-apps_mounted ]; }; then
+            git apply -R --index "$WORK/panel-loopback.patch"
+            test "$(git write-tree)" = f70e0319def9bb1a102fbcc05e4145a5e984b5c1
+            test -z "$(git status --porcelain)"
+          fi
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = f70e0319def9bb1a102fbcc05e4145a5e984b5c1
+          test -z "$(git status --porcelain)"
+          test -z "$(git diff --name-only)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
