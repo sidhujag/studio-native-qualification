@@ -1,0 +1,177 @@
+name: Exact stock native H264 readiness repetitions and diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-h264-503a-readiness.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 503aea8b5798620ee236a98d5d83ce550ef635c0
+  STUDIO_QUAL_TREE: d0abdc0b9915584dd2c8fa72400993205df1924d
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            lane: original-1
+          - engine: chromium
+            lane: original-2
+          - engine: chromium
+            lane: original-3
+          - engine: chromium
+            lane: diagnostic
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Stock Playwright Chromium, exact source, no provider or external RTP.
+          # Diagnostic lane changes only one disposable test file.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = d0abdc0b9915584dd2c8fa72400993205df1924d
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = 26ce348275718bc512e6bf83c32ff60742b6c370
+          test "$(git -C "$work/source" hash-object 'portal/voice.js')" = eaca44b6562372a9c39a53fba47c2a3ad0070b7a
+          test "$(git -C "$work/source" hash-object 'portal/turn.js')" = f8f2badc66d72b1ccb0603cfef5086e41b0fa505
+          test "$(git -C "$work/source" hash-object 'portal/app.js')" = 209ccba2f6139980cf1923299ba178d97da845b6
+          test "$(git -C "$work/source" hash-object 'portal/index.html')" = 6b30d96f771f3018d9f1b0143bf235f43e22263a
+          test "$(git -C "$work/source" hash-object 'tests/support/portal_headers.cjs')" = c09cd8f4803cfc937df2dee38041bc63ac7f8a26
+          test "$(git -C "$work/source" hash-object 'tests/support/draft_reader.cjs')" = 9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = d0abdc0b9915584dd2c8fa72400993205df1924d
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git status --porcelain)"
+          export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+          test -x "$CHROME_PATH"
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$LANE" = diagnostic ]; then
+            python - <<'PY'
+          from pathlib import Path
+          p=Path("tests/cloud_portal.cjs")
+          s=p.read_text()
+          start=s.index("async function screenCall(")
+          end=s.index('test("Private video', start)
+          piece=s[start:end]
+          def replace(a,b):
+           global piece
+           assert piece.count(a)==1, a
+           piece=piece.replace(a,b)
+          replace('    const devices={async getUserMedia(request){','''    probe.phase=[];
+              const mark=(name,peer)=>probe.phase.push({name,ms:performance.now(),...(peer?{gather:peer.iceGatheringState,ice:peer.iceConnectionState,connection:peer.connectionState,signal:peer.signalingState}: {})});
+              const trace=(peer,label)=>{for(const event of ["icegatheringstatechange","iceconnectionstatechange","connectionstatechange","signalingstatechange"])peer.addEventListener(event,()=>mark(label+":"+event,peer));};
+              const devices={async getUserMedia(request){
+                mark("mic:requested");''')
+          replace('      return probe.mic=mic.stream;','      mark("mic:ready");return probe.mic=mic.stream;')
+          replace('constructor(){super({iceServers:[]});probe.peer=this;}','constructor(){super({iceServers:[]});probe.peer=this;mark("local:created",this);trace(this,"local");}')
+          replace('        return super.createOffer();','        const offer=await super.createOffer();mark("local:offer",this);return offer;')
+          replace('        await super.setRemoteDescription({type:"answer",sdp:probe.nativeAnswer});','        mark("local:answer:start",this);await super.setRemoteDescription({type:"answer",sdp:probe.nativeAnswer});mark("local:answer:done",this);')
+          replace('        probe.ready=true;','        probe.ready=true;mark("fixture:ready",this);')
+          replace('      const peer=new Peer({iceServers:[]});','      const peer=new Peer({iceServers:[]});mark("remote:created",peer);trace(peer,"remote");')
+          replace('        peer.ondatachannel=e=>{probe.live=e.channel;};','        peer.ondatachannel=e=>{probe.live=e.channel;mark("remote:datachannel",peer);e.channel.addEventListener("open",()=>mark("remote:datachannel:open",peer));};')
+          replace('      await peer.setRemoteDescription({type:"offer",sdp:probe.nativeOffer});','      await peer.setRemoteDescription({type:"offer",sdp:probe.nativeOffer});mark("remote:offer:done",peer);')
+          replace('      const answer=await peer.createAnswer();','      const answer=await peer.createAnswer();mark("remote:answer",peer);')
+          replace('        await peer.setLocalDescription(answer);','        await peer.setLocalDescription(answer);mark("remote:localdesc",peer);')
+          replace('        probe.nativeAnswer=peer.localDescription.sdp;','        probe.nativeAnswer=peer.localDescription.sdp;mark("remote:gather:done",peer);')
+          replace('  await p.click("#call");','''  const began=Date.now();
+            await p.click("#call");
+            const diagnostic=async(label)=>console.log("H264_PHASE",label,JSON.stringify({hostElapsed:Date.now()-began,requests:posts.filter(x=>x.op==="voice").map(x=>x.body.action),page:await p.evaluate(()=>({phase:probe.phase,status:document.getElementById("call-status")?.textContent,ready:!!probe.ready,channel:probe.live?.readyState}))}));''')
+          replace('  else await p.waitForFunction(()=>probe.ready);','''  else if(mode==="loopback"){
+              try{await p.waitForFunction(()=>probe.ready);await diagnostic("original-readiness-met");}
+              catch(error){
+                await diagnostic("original-readiness-timeout");
+                if(error.name!=="TimeoutError")throw error;
+                const remaining=25000-(Date.now()-began);
+                if(remaining<=0)throw error;
+                try{await p.waitForFunction(()=>probe.ready,null,{timeout:remaining});await diagnostic("same-peer-readiness-met");}
+                catch(e){await diagnostic("bounded-readiness-failed");throw e;}
+              }
+            }else await p.waitForFunction(()=>probe.ready);''')
+          replace('    await p.waitForFunction(()=>probe.live?.readyState==="open",null,{timeout:8000});','    try{await p.waitForFunction(()=>probe.live?.readyState==="open",null,{timeout:8000});await diagnostic("data-channel-open");}catch(e){await diagnostic("data-channel-failed");throw e;}')
+          s=s[:start]+piece+s[end:]
+          p.write_text(s)
+          PY
+            node --check tests/cloud_portal.cjs
+            test "$(git diff --name-only)" = tests/cloud_portal.cjs
+            test "$(git hash-object portal/voice.js)" = eaca44b6562372a9c39a53fba47c2a3ad0070b7a
+          fi
+          run_group "$LANE" 1 '^Native local codec transport only · H264 decodes after sharing and audio survives stop \(not TURN\)$' tests/cloud_portal.cjs
+          if [ "$LANE" = diagnostic ]; then git restore tests/cloud_portal.cjs; fi
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = d0abdc0b9915584dd2c8fa72400993205df1924d
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
