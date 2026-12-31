@@ -1,0 +1,242 @@
+name: "Studio #1697 exact current fresh inbox retirement"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1697-current-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: e0a59ed0f230b90fd5dff5cfa994d71d1953b13c
+  STUDIO_QUAL_TREE: 2508bfebd6b600e2599b4c344a1a6a8e208c29ce
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [direct]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-inbox-retirement.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          EXPECTED_TREE=dc6f314bf46c4f61cb9c56d6f6b3a14dea193896
+          test "$(git -C source hash-object studio/org_directory.py)" = d60f482ee9aca06247e0a567b6ee5220bd605bf2
+          test "$(git -C source hash-object studio/org_inboxes.py)" = af0786e2bd9a7253b4a6ccb5f9a3395803e2fd06
+          test "$(git -C source hash-object studio/org_invited.py)" = 8085a7f770f84bb7c1b1ea2686536634fca504ed
+          test "$(git -C source hash-object studio/org_store.py)" = 641458ab8b6a8aaebadf3bac446fa30bcdfdeed2
+          test "$(git -C source hash-object tests/test_actor_local_voice.py)" = 3242ddf2f82f0570a7e639d8869dfeaed1059b20
+          test "$(git -C source hash-object tests/test_agent_cross_provider.py)" = 19f4ba8da0ccbac324b3f9f54d79e877c86c39fe
+          test "$(git -C source hash-object tests/test_app_meet_consent_follow.py)" = f06fe0f19d9ceb1263691f0d7e476b5c257845b8
+          test "$(git -C source hash-object tests/test_app_meet_follow.py)" = 658e37638eb1baf6871cddb9b4885ce04b7d6eee
+          test "$(git -C source hash-object tests/test_calendar_context.py)" = 508a0e482d4c07c4b70bda47945ba5ab3fa27e02
+          test "$(git -C source hash-object tests/test_calendar_guests.py)" = fe26b8ad7f984012ad2f562116d6ff2f8664a940
+          test "$(git -C source hash-object tests/test_calendar_tags.py)" = 171fbeba84d0e9751d2e2a787ab11ad6797a72ac
+          test "$(git -C source hash-object tests/test_cloud_calendar_bridge.py)" = c1c9035bc117ac68430a16c58d3b47f6ecab56c9
+          test "$(git -C source hash-object tests/test_cloud_meet.py)" = ee012c772c4c7db59371f105f3be711a4d732ed7
+          test "$(git -C source hash-object tests/test_cloud_meet_link.py)" = 522eb82c4f2a8d3cf8915683e913627d45727197
+          test "$(git -C source hash-object tests/test_cloud_query_locks.py)" = 7a9a2acb11311527a850f064936963c3ba67e8e5
+          test "$(git -C source hash-object tests/test_cloud_worker_calendar.py)" = ee9d9566294732d6f6465694a27cf37523cf8ed3
+          test "$(git -C source hash-object tests/test_independent_voice.py)" = 6c7699a3f891ad590eb1efdb4d9d00ca1127c359
+          test "$(git -C source hash-object tests/test_independent_voice_mail.py)" = 54b8349aae1ddf4f19472900ed15a99c9c4310bf
+          test "$(git -C source hash-object tests/test_live_authority.py)" = cb3b93269b2e0b7d0a5fc2b2ee8c3fb03c4dd71b
+          test "$(git -C source hash-object tests/test_live_screen.py)" = a76aa49341cc5d18da214ccf3e4c0e0387150dac
+          test "$(git -C source hash-object tests/test_meet_duplex.py)" = 0c1a486f805fea19153a89cdd0838715c0bb7234
+          test "$(git -C source hash-object tests/test_meet_live_screen.py)" = fc98b0f47f79986c070987587f517dd77c191d21
+          test "$(git -C source hash-object tests/test_meet_queue.py)" = 30674b672dd6ffa9caf4eab6e063b760b9fa86ec
+          test "$(git -C source hash-object tests/test_meet_receipts.py)" = 92d27b58ecc19a80b91f25252c08388197d14ab9
+          test "$(git -C source hash-object tests/test_meet_rotation.py)" = 1643152c0244f2ee38043377b7d60c71b7c5e90b
+          test "$(git -C source hash-object tests/test_meet_stage.py)" = 69a1a858ff499b748e30387fd4ead9ed72f60393
+          test "$(git -C source hash-object tests/test_native_pg_projects.py)" = ac53ab2a549e54926e426a2e2885220baeaf7afe
+          test "$(git -C source hash-object tests/test_operator_voice_only.py)" = d5f0c896d7120257e20459ae38b7449f7d8d6d41
+          test "$(git -C source hash-object tests/test_operator_voice_wire.py)" = 748fe4a0f158340810252ab1b0e99e0097fb76ca
+          test "$(git -C source hash-object tests/test_org_attendance.py)" = 7377a9db375067282b22d4bbd7401e1fb0f57908
+          test "$(git -C source hash-object tests/test_org_inboxes.py)" = f955bb8b6f8a31ceaa88a46307ddbddd2dc0b599
+          test "$(git -C source hash-object tests/test_org_invited.py)" = b03ceeff9d1e3ca934d54b07cd2153da895323ac
+          test "$(git -C source hash-object tests/test_org_outbound.py)" = f9426f22c54546bfea971f85d8fba648cc261b43
+          test "$(git -C source hash-object tests/test_pg_apps.py)" = c977b5ff4732e3ee5859f89975c5c1519b065978
+          test "$(git -C source hash-object tests/test_pg_invitation_check.py)" = 0f21ed622acdd4453bb327999d3e47323eecef1a
+          test "$(git -C source hash-object tests/test_private_meet.py)" = 8479b8b764c2a99ad6cede0fa451e603b7a321c2
+          test "$(git -C source hash-object tests/test_voluntary_meet.py)" = 0dc004a0b1d80fd3b22d73ec08b9c1ce7f9079be
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin b310f5fab3de007911902a07b4f0a19bd5802079
+          test "$(git -C source rev-parse FETCH_HEAD)" = b310f5fab3de007911902a07b4f0a19bd5802079
+          test "$(git -C source rev-parse 'FETCH_HEAD^{tree}')" = b965f40e6780f741165bd80624bd0f26c1cede75
+          git -C source checkout FETCH_HEAD -- studio/org_directory.py studio/org_invited.py studio/org_store.py tests/test_actor_local_voice.py tests/test_agent_cross_provider.py tests/test_app_meet_consent_follow.py tests/test_app_meet_follow.py tests/test_calendar_context.py tests/test_calendar_guests.py tests/test_calendar_tags.py tests/test_cloud_calendar_bridge.py tests/test_cloud_meet.py tests/test_cloud_meet_link.py tests/test_cloud_query_locks.py tests/test_cloud_worker_calendar.py tests/test_independent_voice.py tests/test_independent_voice_mail.py tests/test_live_authority.py tests/test_live_screen.py tests/test_meet_duplex.py tests/test_meet_live_screen.py tests/test_meet_queue.py tests/test_meet_receipts.py tests/test_meet_rotation.py tests/test_meet_stage.py tests/test_native_pg_projects.py tests/test_operator_voice_only.py tests/test_operator_voice_wire.py tests/test_org_attendance.py tests/test_org_inboxes.py tests/test_org_invited.py tests/test_org_outbound.py tests/test_pg_apps.py tests/test_pg_invitation_check.py tests/test_private_meet.py tests/test_voluntary_meet.py
+          git -C source rm studio/org_inboxes.py
+          test "$(git -C source hash-object studio/org_directory.py)" = 3317444db85d4ce512871b700271d93b8011371a
+          test ! -e source/studio/org_inboxes.py
+          test "$(git -C source hash-object studio/org_invited.py)" = 05bbea1a9f027365691d91ca3cbd2e5b5bb42b9e
+          test "$(git -C source hash-object studio/org_store.py)" = 56dbc078adf678a9a370fd47c35f7c6f7965543a
+          test "$(git -C source hash-object tests/test_actor_local_voice.py)" = 98e4c6d856099973102cc1b026baf3e6ce03aa87
+          test "$(git -C source hash-object tests/test_agent_cross_provider.py)" = d80e2289b3293692150af9eacbab2127c18db404
+          test "$(git -C source hash-object tests/test_app_meet_consent_follow.py)" = 47e9c39eb921084028b4b68305942e05de1b7c58
+          test "$(git -C source hash-object tests/test_app_meet_follow.py)" = 53feee0d8b110c8cdf4046904f16b3d2117f7646
+          test "$(git -C source hash-object tests/test_calendar_context.py)" = 4798f3f8d3116866ff9c12283e110e154391fe22
+          test "$(git -C source hash-object tests/test_calendar_guests.py)" = 9afc0cdb8b20ff6cd2de26e949fc606b9315df63
+          test "$(git -C source hash-object tests/test_calendar_tags.py)" = 9bf666aeebe74f02f955567b6c1bfd248a2a7f79
+          test "$(git -C source hash-object tests/test_cloud_calendar_bridge.py)" = 18c98bec2b1d475d9625bef965096ced95cefe34
+          test "$(git -C source hash-object tests/test_cloud_meet.py)" = cc8795af359a6aa44198250b216392cc54464ca2
+          test "$(git -C source hash-object tests/test_cloud_meet_link.py)" = d1a658bf1a0050dceae8520df249f0f94ac52808
+          test "$(git -C source hash-object tests/test_cloud_query_locks.py)" = 880785c7090f4559055a2406c45dcfd57e61feff
+          test "$(git -C source hash-object tests/test_cloud_worker_calendar.py)" = 3a131f3294115e2f4c4d1128b600e4d12f5eda15
+          test "$(git -C source hash-object tests/test_independent_voice.py)" = ab54a938041f19016fbe76fcf80cd02cd72e01c8
+          test "$(git -C source hash-object tests/test_independent_voice_mail.py)" = e626836b84d23a5583d670e35d4262cc58e4a4b1
+          test "$(git -C source hash-object tests/test_live_authority.py)" = 871558e1f5c9ff9fb676d0816e07f7ffa172b835
+          test "$(git -C source hash-object tests/test_live_screen.py)" = 35ef9179e1f1900993a7f9b817859c3b5e8fbe37
+          test "$(git -C source hash-object tests/test_meet_duplex.py)" = 10a040bb800d630efcee7b55479d92b8966ef998
+          test "$(git -C source hash-object tests/test_meet_live_screen.py)" = 58a60db93e62d7b776066fc378c5a05edf901dc0
+          test "$(git -C source hash-object tests/test_meet_queue.py)" = 676e5767ae99e0d069b5fa48381cba3c89237304
+          test "$(git -C source hash-object tests/test_meet_receipts.py)" = a9e035e82180ab330698b099165d0790de13f6dd
+          test "$(git -C source hash-object tests/test_meet_rotation.py)" = f78d247b699711358955f6e45817c86cbdae6727
+          test "$(git -C source hash-object tests/test_meet_stage.py)" = 937047e1de2f77c5f7d039a249b6fb57bc5512e6
+          test "$(git -C source hash-object tests/test_native_pg_projects.py)" = 5f0b302412ede694aa47c7c4ac192769021443ab
+          test "$(git -C source hash-object tests/test_operator_voice_only.py)" = 2973d886112197aa8382795c355f5dd003e52e25
+          test "$(git -C source hash-object tests/test_operator_voice_wire.py)" = 3c54ffc69294298e8e160db811ebb7607fbffc69
+          test "$(git -C source hash-object tests/test_org_attendance.py)" = 27cdb4c07a2b8dff7d36dc3f798dfefe4b0fda3d
+          test "$(git -C source hash-object tests/test_org_inboxes.py)" = 46f6211ce10ca9f5be1bf36b435f0e508fe82ec0
+          test "$(git -C source hash-object tests/test_org_invited.py)" = 90fc55bf277f74740cbe9f4ac17bdf898cc7bc7c
+          test "$(git -C source hash-object tests/test_org_outbound.py)" = 88b145fea1332f454af48cb0f9dc5ea523877e88
+          test "$(git -C source hash-object tests/test_pg_apps.py)" = 0c81665ede918ea68f22dfdbd1b14360e32a0bd7
+          test "$(git -C source hash-object tests/test_pg_invitation_check.py)" = a93b4ce9290c428d3e8a3b4c5cc7f9e5274fdc62
+          test "$(git -C source hash-object tests/test_private_meet.py)" = be94d856496f0684eb36d7c68e6f0942337275b6
+          test "$(git -C source hash-object tests/test_voluntary_meet.py)" = ddfbb9179c6a35020ebcd63509e6ac874874eac9
+          test "$(git -C source diff --cached --name-only | paste -sd,)" = studio/org_directory.py,studio/org_inboxes.py,studio/org_invited.py,studio/org_store.py,tests/test_actor_local_voice.py,tests/test_agent_cross_provider.py,tests/test_app_meet_consent_follow.py,tests/test_app_meet_follow.py,tests/test_calendar_context.py,tests/test_calendar_guests.py,tests/test_calendar_tags.py,tests/test_cloud_calendar_bridge.py,tests/test_cloud_meet.py,tests/test_cloud_meet_link.py,tests/test_cloud_query_locks.py,tests/test_cloud_worker_calendar.py,tests/test_independent_voice.py,tests/test_independent_voice_mail.py,tests/test_live_authority.py,tests/test_live_screen.py,tests/test_meet_duplex.py,tests/test_meet_live_screen.py,tests/test_meet_queue.py,tests/test_meet_receipts.py,tests/test_meet_rotation.py,tests/test_meet_stage.py,tests/test_native_pg_projects.py,tests/test_operator_voice_only.py,tests/test_operator_voice_wire.py,tests/test_org_attendance.py,tests/test_org_inboxes.py,tests/test_org_invited.py,tests/test_org_outbound.py,tests/test_pg_apps.py,tests/test_pg_invitation_check.py,tests/test_private_meet.py,tests/test_voluntary_meet.py
+          git -C source diff --quiet
+          test -z "$(git -C source ls-files --others --exclude-standard)"
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases=[
+              ("tests.test_org_inboxes.InboxTests",1),
+              ("tests.test_native_pg_projects.ProjectSpine",4),
+              ("tests.test_org_invited.Invited",19),
+              ("tests.test_calendar_guests.CalendarGuests",13),
+              ("tests.test_calendar_tags.CalendarTags",13),
+              ("tests.test_pg_invitation_check.InvitationCheck",14),
+              ("tests.test_org_outbound.Outbound",12),
+              ("tests.test_calendar_context.Calendar",6),
+              ("tests.test_org_retirement.Retirement",1),
+          ]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          def ids(tests):
+              for test in tests:
+                  if isinstance(test,unittest.TestSuite):
+                      yield from ids(test)
+                  else:
+                      yield test.id()
+          actual=list(ids(suite))
+          assert len(actual)==count==len(set(actual))==suite.countTestCases(),(name,actual,count)
+          assert all("_FailedTest" not in i for i in actual),actual
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_CONTROL_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=1200)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print("QUAL_DIRECT_TOTAL",sum(x[1] for x in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh"
