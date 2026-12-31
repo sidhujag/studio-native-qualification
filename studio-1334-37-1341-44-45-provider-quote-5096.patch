@@ -1,0 +1,884 @@
+diff --git a/portal/inbox.js b/portal/inbox.js
+--- a/portal/inbox.js
++++ b/portal/inbox.js
+@@ -302,7 +302,7 @@
+       const group=row.thread.startsWith("group:")?channelTitle(row.title,row.thread.slice(6),"",groups.get(row.thread.slice(6))):
+         row.title||"channel #"+row.thread.slice(6);
+       const decision=row.kind==="decision"?line(decisionLabel(row.title),decisionMarks.get(row.thread)):null;
+-      readingMarks.set(button,JSON.stringify([row.thread,row.id,row.sender,name(row.sender),row.kind,decision||group,row.count]));
++      readingMarks.set(button,JSON.stringify([row.thread,row.id,row.sender,name(row.sender),row.kind,row.title,decision||group,row.count]));
+       copy.append(setMemberName(node("strong"),name(row.sender)),node("small","",
+         row.kind==="decision"?decision:
+           row.kind==="dm"?"Direct message":(row.kind==="mention"?"Mentioned you in ":"Replied in ")+group));
+@@ -312,21 +312,30 @@
+       return button;
+     });
+     const owned=focused&&document.activeElement===prior;
+-    list.replaceChildren(...(rows.length?rows:[node("p","empty",offpage?"No unread conversations in this list.":"You’re caught up.")]));
++    const next=rows.length?rows:[node("p","empty",offpage?"No unread conversations in this list.":"You’re caught up.")];
++    // A held Inbox action belongs to its exact head. Keep unchanged rows
++    // attached while another conversation changes; a new head or decision
++    // revision still retires the old button and requires a fresh press.
++    for(const [i,row] of next.entries()){
++      const old=list.children[i];
++      if(old&&readingMarks.get(old)===readingMarks.get(row)&&old.isEqualNode(row))next[i]=old;
++      else if(old)old.replaceWith(row);else list.append(row);
++    }
++    while(list.children.length>next.length)list.lastElementChild.remove();
+     if(dialog.open){
+       list.scrollTop=scroll;dialog.scrollTop=outer;
+     }
+-    if(owned&&document.activeElement===document.body){
+-      const equivalent=rows.find(b=>b.dataset.thread===focused&&b.dataset.decisionIdentity===decision);
+-      const target=equivalent||$("inbox-close");
+-      target.focus({preventScroll:true});
++    if(owned&&(document.activeElement===prior||document.activeElement===document.body)){
++      const equivalent=rows.includes(prior)?prior:rows.find(b=>b.dataset.thread===focused&&b.dataset.decisionIdentity===decision);
++      const target=equivalent||$("inbox-close"),refocus=document.activeElement!==target;
++      if(refocus)target.focus({preventScroll:true});
+       if(document.activeElement===target){
+         if(wasVisible||partlyVisible&&(target===$("inbox-close")||!elementPlacement(target)?.visible))reveal(target);
+         else restoreReadingMarker(rows,markers);
+       }
+       // A passive replacement of the same row does not end its reader motion.
+       // A real later focus change does.
+-      if(moved&&target===equivalent&&document.activeElement===target){
++      if(moved&&target===equivalent&&refocus&&document.activeElement===target){
+         rowMotion.add(target);
+         target.addEventListener("blur",()=>rowMotion.delete(target),{once:true});
+       }
+diff --git a/portal/app.js b/portal/app.js
+--- a/portal/app.js
++++ b/portal/app.js
+@@ -6,7 +6,7 @@
+ import { inboxPanel } from "./inbox.js";
+ import { memberInspection } from "./oversight.js";
+ import { groups } from "./groups.js";
+-import { drawWork, reconcileWorkContacts, expandedWork, refreshWorkTimes, visibleWorkRead, focusWorkRead, returnDecisionFocus, decisionWait, decisionPrompt, captureWorkPager } from "./work.js";
++import { drawWork, reconcileWorkContacts, expandedWork, refreshWorkTimes, visibleWorkRead, focusWorkRead, returnDecisionFocus, decisionWait, decisionPrompt, captureWorkPager, captureWorkAttention } from "./work.js";
+ import { voicePanel } from "./voice.js";
+ import { meetVideoSettings } from "./call-media.js";
+ import { learningPanel } from "./learning.js";
+@@ -1953,6 +1953,9 @@
+ function showConversation(row,fresh=false,cursor=null){
+   returnHistory=null;
+   const [kind,id]=row.thread.split(":");
++  // A pending People return belongs to this exact channel visit, not to
++  // another conversation chosen while its initial reader was still pending.
++  if(returnChannel!==row.thread)returnChannel=null;
+   if(row.people&&kind==="group")returnChannel=row.thread;
+   if(kind==="dm"&&roster.has(id)){inspect(id,cursor);return;}
+   resetThread();thread=row.thread;selected=thread;version++;
+@@ -2814,7 +2817,7 @@
+   const prior=briefing;
+   briefing=next;
+   if(view==="activity"){
+-    const pagerHandoff=prior?captureWorkPager():null;
++    const pagerHandoff=prior?captureWorkPager():null,attentionHandoff=prior?captureWorkAttention():null;
+     reconcileWorkContacts(id=>roster.has(id));
+     const visible=cards.slice(0,maxWork);
+     // Only the displayed Work cards and their current labels/actions can
+@@ -2847,7 +2850,7 @@
+     $("show-more").hidden=maxWork>=cards.length&&!next.more_projects;
+     const more=maxWork>=cards.length&&next.more_projects?"More projects":"Show more";
+     if($("show-more").textContent!==more)text("show-more",more);
+-    pagerHandoff?.();
++    pagerHandoff?.();attentionHandoff?.();
+     if(revealProjects){
+       revealProjects=false;
+       const title=$("initiatives-title"),owner=projectRevealFocus;
+@@ -3315,7 +3318,7 @@
+ }
+ function inspect(id,cursor=null){
+   const p=roster.get(id);if(!p)return;
+-  returnHistory=null;
++  returnChannel=null;returnHistory=null;
+   resetThread();
+   selected=id; version++;pendingPost=null;messageCursor=cursor;$("pages").hidden=true;
+   chat.begin({title:p.name,sub:rosterRole(p),person:true,owner:owner(),independent:p.independent});
+@@ -3955,7 +3958,7 @@
+   const entry=history.state?.workDocument===workDocument?history.state:null;
+   const outgoingFocus=target!==view&&$(view).contains(prior);
+   if(target!=="activity")workIntent=false;
+-  if(target!==view){portraits.close();closeTeamTask(false);}
++  if(target!==view){returnChannel=null;portraits.close();closeTeamTask(false);}
+   if(channelsOnly()&&target!==view)closeChannels();
+   version++;
+   if(target!=="settings")clearSharing();
+diff --git a/portal/work.js b/portal/work.js
+--- a/portal/work.js
++++ b/portal/work.js
+@@ -96,7 +96,7 @@
+ }
+ 
+ // Only open details awaiting their current storyboard read can carry a choice.
+-const pendingStoryboardSelections=new WeakMap();
++const pendingStoryboardSelections=new WeakMap(),decisionSources=new WeakMap();
+ function brief(item,load,memberName,storyboard,ask,available,selection){
+   const detail=node("details","trace"),body=node("div");
+   detail.append(node("summary","","Details · "+item.category+" #"+item.id),body);
+@@ -216,9 +216,13 @@
+   const active=document.activeElement;
+   return active===$("project-back")||active===$("show-more")?active:null;
+ }
++function focusedWorkAttention(){
++  const active=document.activeElement;
++  return active===$("work-attention-open")&&!$("work-attention").hidden?active:null;
++}
+ function watchWorkReader(){
+   return initiativeReader??=watchReaderScroll({events:document,scrollEvents:window,
+-    focused:()=>focusedInitiativeAction()||focusedStoryboardChoice()||focusedInitiativeTitle()||focusedInitiativeSummary()||focusedDecisionSummary()||focusedWorkPager(),
++    focused:()=>focusedInitiativeAction()||focusedStoryboardChoice()||focusedInitiativeTitle()||focusedInitiativeSummary()||focusedDecisionSummary()||focusedWorkPager()||focusedWorkAttention(),
+     position:()=>scrollY,limit:()=>Math.max(0,document.scrollingElement.scrollHeight-innerHeight)});
+ }
+ // A passive read can retire either page control. Capture its ownership
+@@ -234,6 +238,22 @@
+   };
+ }
+ 
++// The direct question launcher retires when the accepted count reaches
++// zero. This is independent of an Inbox dialog's own return visit.
++export function captureWorkAttention(){
++  const control=focusedWorkAttention();
++  if(!control)return;
++  const reveal=visibleWorkRead(control)&&watchWorkReader().snapshot()!==control;
++  return ()=>{
++    if(!$("work-attention").hidden||![control,document.body].includes(document.activeElement))return;
++    const inbox=$("open-inbox"),heading=$("work-tools-heading");
++    const target=!inbox.hidden&&!inbox.disabled&&inbox.getClientRects().length?inbox:heading;
++    if(!target.getClientRects().length)return;
++    if(target===heading)heading.tabIndex=-1;
++    focusWorkRead(target,reveal);
++  };
++}
++
+ function initiative(item,{memberName,elapsed,ask,available,details,decide,storyboard,coordinator},selection,decisionMark){
+   const card=node("article","initiative");
+   card.dataset.key=item.category+"-"+item.id;
+@@ -252,6 +272,7 @@
+     const answer=node("button","primary","Answer");
+     if(decisionMark)answer.ariaLabel=line("Answer",title,memberName(item.lead_id));
+     identifyAction(answer,"answer",item.lead_id,item.revision,item.work_id,item.work_version,item.route);
++    decisionSources.set(card,JSON.stringify(item));
+     answer.onclick=()=>decide(item);
+     buttons.append(answer);
+     card.append(buttons);
+@@ -369,7 +390,28 @@
+     for(const child of [...root.children])if(child!==anchor)child.remove();
+     const at=cards.indexOf(anchor);
+     cards.forEach((card,i)=>{if(card!==anchor)root.insertBefore(card,i<at?anchor:null);});
+-  }else root.replaceChildren(...(cards.length?cards:[node("p","empty","Team initiatives will appear here.")]));
++  }else{
++    const old=[...root.children];
++    let retained=false;
++    // Preserve a held Answer on the exact current decision when only a
++    // sibling changes. Its displayed identity and full source must agree.
++    for(const [i,card] of cards.entries()){
++      const key=decisionSources.get(card),previous=old[i];
++      if(!key||decisionSources.get(previous)!==key)continue;
++      // The waiting clock is refreshed separately from the card identity.
++      const clock=card.querySelector("[data-wait]"),label=clock.textContent;
++      clock.textContent=previous.querySelector("[data-wait]").textContent;
++      if(previous.isEqualNode(card)){cards[i]=previous;retained=true;}
++      else clock.textContent=label;
++    }
++    if(retained){
++      for(const [i,card] of cards.entries()){
++        if(old[i]===card)continue;
++        if(old[i])old[i].replaceWith(card);else root.append(card);
++      }
++      while(root.children.length>cards.length)root.lastElementChild.remove();
++    }else root.replaceChildren(...(cards.length?cards:[node("p","empty","Team initiatives will appear here.")]));
++  }
+   if(prior&&(document.activeElement===document.body||document.activeElement===active)){
+     const matches=cards.filter(item=>item.dataset.key===prior.dataset.key),card=matches[0];
+     const equivalent=action&&uniquePrior&&matches.length===1?[...card.querySelectorAll(":scope > .buttons > button")]
+diff --git a/portal/learning.js b/portal/learning.js
+--- a/portal/learning.js
++++ b/portal/learning.js
+@@ -1336,8 +1336,9 @@
+       position:()=>scrollY,limit:()=>Math.max(0,document.documentElement.scrollHeight-innerHeight)}):null;
+     let revealReader=false;
+     loading=true;
+-    const progress=action&&(access||movingPage)?actionProgress(action,access,"Loading…",access?"Still loading access…":"Still loading experiments…",movingPage):null;
+-    controls();if(!progress)showProgress(message,"Loading…","Still loading experiments…");
++    const slow=access?"Still loading access…":"Still loading experiments…";
++    const progress=action&&(access||movingPage)?actionProgress(action,access,"Loading…",slow,movingPage):null;
++    controls();if(!progress)showProgress(message,"Loading…",slow);
+     let clearMessage=false,readingY,serviceVisit;const readingAnchors=[];
+     try{
+       const data=await studyRead(before);
+diff --git a/portal/groups.js b/portal/groups.js
+--- a/portal/groups.js
++++ b/portal/groups.js
+@@ -195,11 +195,14 @@
+       if(!saving&&editing()&&allowed()&&confirmPeople(group.id,!!(person.value||email.value)))resetPeople();
+     };
+     copy.onclick=async()=>{
+-      const here=epoch,room=group,url=location.origin+"/";
++      const here=epoch,room=group,url=location.origin+"/",status=$("people-status");
++      // Preserve the current text, but only this clipboard request owns its node.
++      // A later access validation or another Copy can replace it.
++      const receipt=document.createTextNode(status.textContent);status.replaceChildren(receipt);
+       let note="Studio link copied.";
+       try{await navigator.clipboard.writeText(url);}
+       catch{note="Share "+url+" so they can sign in.";}
+-      if(here===epoch&&room===group&&editing()&&!saving)text("people-status",note);
++      if(here===epoch&&room===group&&editing()&&!saving&&status.firstChild===receipt)receipt.data=note;
+     };
+   }
+   function count(){
+diff --git a/portal/community.js b/portal/community.js
+--- a/portal/community.js
++++ b/portal/community.js
+@@ -101,6 +101,10 @@
+   info.setAttribute("role","status");readInfo.setAttribute("role","status");
+   readInfo.dataset.communityRead="true";
+   const refreshControl=()=>panel.querySelector("[data-community-refresh]");
++  function refreshButton(){
++    const refresh=button("Refresh projects",()=>update(),"quiet");
++    refresh.dataset.communityRefresh="true";return refresh;
++  }
+   function restoreFocus(target,from=document.body,reveal=true){
+     if(document.activeElement!==from||!target?.getClientRects().length||target.disabled)return;
+     target.focus({preventScroll:true});
+@@ -355,6 +359,11 @@
+           "Could not confirm the update. Try again or refresh.";
+       }
+       if(!feedback.isConnected)panel.prepend(feedback);
++      // Before the first accepted projection, a read failure is not an empty list.
++      if(!payload&&!last){
++        root.hidden=false;
++        if(!refreshControl())panel.append(refreshButton());
++      }
+       if(fieldReading)restoreParkedField(fieldReading,fieldReading.field);
+       if(restoreRead)restoreFocus(readInfo.querySelector("a")||refreshControl());
+     }finally{
+@@ -519,9 +528,7 @@
+     if(sectionTitle.textContent!=="Community projects")sectionTitle.textContent="Community projects";
+     // A refreshed list is not a receipt for a pending submission.
+     if(sent||!retry)info.textContent=sent?.action==="invite"?"Invitation saved in Studio.":sent?.action==="answer"?"Reply shared with the contributor.":"";
+-    const refresh=button("Refresh projects",()=>update(),"quiet");
+-    refresh.dataset.communityRefresh="true";
+-    const children=[info,refresh];
++    const children=[info,refreshButton()];
+     if(readInfo.textContent)children.unshift(readInfo);
+     const projectNames=projectLabels(projects);
+     if(can_invite)children.push(invitation(null,projects,now,projectNames));
+diff --git a/portal/index.html b/portal/index.html
+--- a/portal/index.html
++++ b/portal/index.html
+@@ -296,7 +296,7 @@
+ <input id="inbox-token" type="file" accept=".token">
+ </div>
+ <label for="compute-key">Provider API key</label>
+-<input id="compute-key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" required maxlength="1000">
++<input id="compute-key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+ <div class="buttons"><button id="compute-save" type="submit">Save key</button>
+ <button id="compute-check" type="button" hidden>Check access</button>
+ <button id="compute-show" type="button" hidden>Reveal for 15s</button>
+diff --git a/portal/resources.js b/portal/resources.js
+--- a/portal/resources.js
++++ b/portal/resources.js
+@@ -1,6 +1,9 @@
+ import { $, text, node, elementPlacement, watchReaderScroll, ownedReader, identitySuffixes, authoredDisplayName, line } from "./ui.js";
+ 
+ const addServerLabel="+ Add a server";
++// A provider token has up to 1,000 core characters and optional padding.
++const validProviderKey=value=>/^[A-Za-z0-9._+/-]{16,1000}={0,2}$/.test(value)&&
++  !/^(-----|ssh-|sr_|sk-|b3BlbnNzaC1rZXkt)/.test(value);
+ const serverLabel=(id,item)=>id==="new"?"":item?.label||id.charAt(0).toUpperCase()+id.slice(1);
+ function serverLabels(servers){
+   const rows=Object.entries(servers).map(([id,item])=>({id,label:serverLabel(id,item)}));
+@@ -15,7 +18,14 @@
+   let inventory=null, resourceEpoch=0, requesting=false, concealTimer, resourceTimer, readingControl, readingRefresh;
+   const refresh=$("resource-refresh"),status=$("resource-status"),help=$("report-help").querySelector(":scope > summary"),serverControl=$("server");
+   const tokenFile=()=>$("inbox-token").files[0];
+-  const keyEditing=()=>!!$("compute-key").value||!!tokenFile();
++  const keyInput=$("compute-key");
++  function checkedTypedKey(){
++    const value=keyInput.value.trim(),valid=validProviderKey(value);
++    keyInput.setCustomValidity(keyInput.value&&!valid?"Enter one provider API key with up to 1,000 characters plus optional padding.":"");
++    if(keyInput.validity.customError)keyInput.setAttribute("aria-invalid","true");else keyInput.removeAttribute("aria-invalid");
++    return valid?value:null;
++  }
++  const keyEditing=()=>!!keyInput.value||!!tokenFile();
+   const resourceVisible=()=>visible() && !document.hidden && $("resources").open;
+   const serviceSlot=()=>$("provider").value;
+   function placeStatus(before=refresh,keepFocus=false){
+@@ -419,6 +429,7 @@
+     clearTimeout(resourceTimer);hideResources();closeLogin();
+     $("resources").open=false;
+     $("compute-key").value=$("inbox-token").value="";
++    checkedTypedKey();
+     drawRetired(true);
+     $("resource-body").hidden=true;
+     preparationControls(true);
+@@ -431,6 +442,7 @@
+     preparationControls(wait);
+     for(const el of $("ssh").elements)el.disabled=requesting||!fresh();
+     if(!fresh())$("compute-key").value=$("inbox-token").value="";
++    checkedTypedKey();
+     $("ssh-open").disabled=$("ssh-remove").disabled=wait||keyEditing();
+     for(const id of ["revoke","pair","compute-save","compute-show","compute-remove","compute-check","inbox-token"]){
+       $(id).disabled=wait;
+@@ -505,6 +517,8 @@
+     const prev=retired?inventory.providers[slot]:server?inventory?.servers[slot]:selectedProvider();
+     const name=target.selectedOptions[0].textContent;
+     const token=action==="save"?tokenFile():undefined;
++    const typed=action==="save"&&!token?checkedTypedKey():null;
++    if(action==="save"&&!token&&!typed){keyInput.reportValidity();return;}
+     const reportStatus=poll&&document.activeElement===status&&$("resource-body").contains(status)&&!!status.textContent;
+     const origin=action==="remove"?retired?.button||removeKey:action==="check"?$("compute-check"):!action&&!poll?refresh:reportStatus?status:null;
+     if(action==="remove"){
+@@ -515,6 +529,7 @@
+     }else if(prev?.configured&&["save","pair","revoke"].includes(action)&&
+         !confirm(({pair:"Replace the pairing code for ",revoke:prev.mode==="ssh"?"Disconnect and delete the saved login for ":"Revoke reporting for ",
+           save:"Replace the saved key for "})[action]+name+"?"))return;
++    if(action==="save"&&!token&&checkedTypedKey()!==typed)return;
+     const epoch=++resourceEpoch;
+     const readFocus=origin?ownedReader(origin,{current:()=>resourceVisible()&&epoch===resourceEpoch}):null;
+     clearTimeout(resourceTimer);hideResources();
+@@ -549,15 +564,19 @@
+         try{
+           if(!token.name.endsWith(".token")||token.size>1004)throw Error();
+           payload.value=(await token.text()).trim();
+-          if(!/^[A-Za-z0-9._+/-]{16,1000}={0,2}$/.test(payload.value)||
+-             /^(-----|ssh-|sr_|sk-|b3BlbnNzaC1rZXkt)/.test(payload.value))throw Error();
++          if(!validProviderKey(payload.value))throw Error();
+         }catch{
+           if(epoch===resourceEpoch)text("resource-status","Choose a .token file containing one provider API key.");
+           return;
+         }
+         if(!stillSelected())return;
+         $("inbox-token").value="";
+-      }else if(action==="save"){payload.value=$("compute-key").value.trim();$("compute-key").value="";}
++      }else if(action==="save"){
++        // A replace confirmation can outlive the recent authorization.
++        // The busy-state controls may already have cleared the draft.
++        if(!stillSelected()||checkedTypedKey()!==typed)return;
++        payload.value=typed;keyInput.value="";checkedTypedKey();
++      }
+       const result=await api(action?"resource":"resources",payload);
+       if(!resourceVisible()||epoch!==resourceEpoch)return;
+       captureViewport();
+diff --git a/portal/chat.js b/portal/chat.js
+--- a/portal/chat.js
++++ b/portal/chat.js
+@@ -1553,7 +1553,9 @@
+     if(item.subject&&!human)bubble.append(node("strong","",item.subject),node("br"));
+     if(item.reply&&(!list.root||item.reply.id!==list.root.id)){
+       const back=node("button","quote");
+-      back.append(quote(item.reply,display));back.title="View quoted message";
++      const excerpt=quote(item.reply,display);
++      back.append(excerpt);back.title="View quoted message";
++      if(Number.isSafeInteger(item.reply.id)&&item.reply.id>0)back.ariaLabel=excerpt.firstElementChild.textContent+" "+excerpt.lastElementChild.textContent+" · Message #"+item.reply.id;
+       back.onclick=()=>{
+         if(container===box)return openQuote(item.reply.id,article);
+         const origin=messageAt(container,item.reply.id);
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -1552,11 +1552,21 @@
+ });
+ 
+ for(const width of [320,1180])for(const mode of ["withdrawn","replacement","surviving"])test("Work decision · actual dialog return after "+mode+" launcher at "+width,async t=>{
+- const {p,open,dialog,items,posts}=await decisionFixture(t,width);await p.setViewportSize({width,height:300});await open("/#activity");
+- const origin=p.locator("#initiatives").getByRole("button",{name:"Answer",exact:true});const prior=await origin.elementHandle();await origin.press("Enter");
++ const {p,open,dialog,items,posts,handlers}=await decisionFixture(t,width);await p.setViewportSize({width,height:300});await open("/#activity");
++ const origin=p.locator('#initiatives [data-key="Decision-13"] > .buttons button');const prior=await origin.elementHandle();await origin.press("Enter");
+  await dialog.getByRole("textbox").fill("Fictional local draft only");
+  if(mode==="withdrawn"){items.pop();await p.clock.fastForward(16000);await dialog.getByText(/no longer current/).waitFor();}
+- else if(mode==="replacement"){items.push({category:"Project",id:77,revision:1,lead_id:"eng",status:"active",title:"Fictional adjacent update",updated_at:now});await p.clock.fastForward(16000);await p.getByText("Fictional adjacent update",{exact:true}).waitFor({state:"attached"});}
++ else if(mode==="replacement"){
++   // A same-title decision changes the original visible identity marker
++   // without changing its question or recipient. Its old launcher must
++   // actually be retired before this fallback is exercised.
++   items.push({...items[0],id:77,revision:78,question:"Fictional second question"});
++   handlers.inbox=()=>({unread:items.length,latest:items.map(item=>({thread:"decision:"+item.id,
++    id:item.revision,kind:"decision",sender:item.lead_id,title:item.title,count:1})).sort((a,b)=>b.id-a.id)});
++   await p.clock.fastForward(16000);
++   await p.locator('#initiatives [data-key="Decision-77"]').waitFor({state:"attached"});
++   await p.waitForFunction(el=>!el.isConnected,prior);
++ }
+  assert.equal(await prior.evaluate(e=>e.isConnected),mode==="surviving");
+  const later=dialog.getByRole("button",{name:"Later"});await later.focus();assert.ok(await later.evaluate(async el=>el===document.activeElement&&(await import("/ui.js")).elementPlacement(el)?.full));
+  await later.press("Enter");await dialog.waitFor({state:"detached"});
+@@ -56420,10 +56430,11 @@
+    latest[1].id++;latest[1].count++;
+  }
+  handlers.snapshot=original;held.resolve();await tick;
+- await p.waitForFunction(el=>!el.isConnected,old);
+  if(mode==="changed revision"||mode==="newer close"){
+    await decision.getByText("Decision needed · Updated fictional decision",{exact:true}).waitFor();
+- }else assert.equal(await conversation.locator(".count").textContent(),"2");
++ }else await conversation.locator(".count").filter({hasText:"2"}).waitFor();
++ if(mode==="same revision")assert.ok(await old.evaluate(el=>el.isConnected),"An unrelated chat head must keep the exact current decision mounted");
++ else assert.ok(!await old.evaluate(el=>el.isConnected),"A changed head or decision revision must retire its old control");
+  const target=mode==="changed revision"||mode==="newer close"?close:chosen;
+  const after=await geometry(target),actual=await p.evaluate(()=>({id:document.activeElement.id,thread:document.activeElement.dataset.thread}));
+  console.log("INBOX_DECISION_PASSIVE_FOCUS",JSON.stringify({width,mode,before,after,actual}));
+@@ -61412,3 +61423,463 @@
+  if(mode==="sibling"||mode==="quiet"){assert.ok(exact.focus&&sameCard);}
+  else assert.equal(exact.focus,false);
+ });
++
++for(const width of [320,1180])for(const mode of ["same direct head","same decision","changed direct head","changed decision"])
++test("Inbox · held exact action across another unread projection · "+width+" "+mode,async t=>{
++ const decision=mode.endsWith("decision"),changed=mode.startsWith("changed");
++ const f=decision?await decisionFixture(t,width):await inboxFixture(t,width),{p,open,handlers,posts,reads}=f;
++ const head=decision?{thread:"decision:13",id:18,kind:"decision",sender:"eng",title:"Release decision",count:1}:
++  {thread:"dm:eng",id:101,kind:"dm",sender:"eng",count:1};
++ const neighbor={thread:"dm:coordinator",id:100,kind:"dm",sender:"coordinator",count:2};
++ // The server orders event IDs newest-first, while the visible Inbox pins
++ // owner decisions before chat heads. Keep the exact chosen row in place.
++ const latest=decision?[neighbor,head]:[head,neighbor];handlers.inbox=()=>({unread:latest.reduce((n,r)=>n+r.count,0),latest});
++ const directReads=[],decisionReads=[],original=handlers.briefing;
++ handlers.messages=member=>{directReads.push(member);return {member,items:[{id:head.id,member_id:member,body:"Fictional direct note "+head.id,created_at:now}]};};
++ handlers.briefing=(...args)=>{if(args[3].get("item"))decisionReads.push(args[3].get("item"));return original(...args);};
++ handlers.seen=body=>({through:body.through});
++ await open("/#activity");await p.locator("#open-inbox").press("Enter");
++ const inbox=p.locator("#chat-inbox"),row=inbox.locator('[data-thread="'+head.thread+'"]'),other=inbox.locator('[data-thread="'+neighbor.thread+'"]');
++ await row.waitFor();const old=await row.elementHandle(),oldOther=await other.elementHandle();
++ const point=await row.evaluate(e=>{const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
++  return {x,y,full:r.top>=0&&r.bottom<=innerHeight,hit:e.contains(document.elementFromPoint(x,y))};});
++ assert.ok(point.full&&point.hit,JSON.stringify(point));await p.mouse.move(point.x,point.y);
++ await old.evaluate(e=>{window.inboxHeldPress=null;document.addEventListener("pointerdown",event=>{
++  inboxHeldPress={trusted:event.isTrusted,exact:e.contains(event.target)};
++ },{capture:true,once:true});});await p.mouse.down();assert.deepEqual(await p.evaluate(()=>inboxHeldPress),{trusted:true,exact:true});
++ const count=reads.filter(op=>op==="snapshot").length;
++ if(changed){
++  head.id++;
++  if(decision){f.items[0].revision=f.detail.revision=head.id;}
++  else head.count++;
++ }else neighbor.count=1; // Another reader acknowledged an older message in this other thread.
++ await p.clock.fastForward(5200);
++ if(changed&&decision)await p.waitForFunction(id=>document.querySelector('#inbox-items [data-thread="decision:13"]').dataset.decisionIdentity===JSON.stringify([id,"eng"]),head.id);
++ else await (changed?row:other).locator(".count").filter({hasText:changed?"2":"1"}).waitFor();
++ const observation=await old.evaluate((e,point)=>{const b=document.elementFromPoint(point.x,point.y)?.closest("button");return {connected:e.isConnected,same:b===e,thread:b?.dataset.thread,identity:b?.dataset.decisionIdentity};},point);
++ assert.equal(reads.filter(op=>op==="snapshot").length,count+1);
++ if(!changed)assert.ok(!await oldOther.evaluate(e=>e.isConnected),"The changed other row must render its new head");
++ assert.deepEqual(directReads,[]);assert.deepEqual(decisionReads,[]);assert.deepEqual(posts,[]);
++ await p.mouse.up();await p.clock.runFor(300);
++ const opened=decision?await f.dialog.isVisible():await p.isVisible("#detail[open]");
++ console.log("INBOX_HELD_CURRENT",JSON.stringify({width,mode,point,observation,opened,directReads,decisionReads,posts}));
++ if(changed){
++  assert.ok(!observation.connected&&observation.thread===head.thread&&!opened,JSON.stringify(observation));
++  assert.ok(await inbox.isVisible());assert.deepEqual(directReads,[]);assert.deepEqual(decisionReads,[]);assert.deepEqual(posts,[]);
++  await row.click(); // A fresh intentional action may open the exact new head.
++ }else assert.ok(observation.connected&&observation.same&&observation.thread===head.thread&&opened,JSON.stringify({observation,opened}));
++ if(decision){
++  await f.dialog.locator("textarea").waitFor();assert.equal(await f.dialog.locator("h2").innerText(),f.detail.question);assert.deepEqual(decisionReads,["decision:13"]);assert.deepEqual(directReads,[]);assert.deepEqual(posts,[]);
++ }else{
++  await p.waitForSelector('#messages article[data-message="'+head.id+'"]');assert.equal(await p.textContent("#person"),"Sam");assert.deepEqual(directReads,["eng"]);assert.deepEqual(decisionReads,[]);
++  assert.ok(posts.every(post=>post.op==="seen"&&post.body.thread===head.thread&&post.body.through===head.id));
++ }
++});
++
++// The Work question launcher can retire directly during a passive overview,
++// without an Inbox dialog visit or any decision/action being activated.
++for(const width of [320,1180])for(const mode of ["retired","no inbox","surviving","newer","parked","parked visible"])
++test("Work passive · direct attention launcher "+width+" "+mode,async t=>{
++ const {p,open,handlers,posts,reads,items,dialog}=await decisionFixture(t,width);
++ const question=items[0],other={...question,id:14,revision:19,title:"Fictional second question"};
++ items.push(other,...Array.from({length:8},(_,i)=>({id:30+i,category:"Case",title:"Fictional open report "+i,lead_id:"eng",status:"active",updated_at:now-i-100})));
++ let projection=true;const pending=()=>items.filter(row=>row.category==="Decision");
++ handlers.inbox=()=>projection?{unread:pending().length,latest:pending().map(row=>({thread:"decision:"+row.id,id:row.revision,kind:"decision",sender:"eng",title:row.title,count:1}))}:undefined;
++ const original=handlers.briefing;
++ handlers.briefing=(...args)=>({...original(...args),owner_wait:{open:pending().length,oldest_at:now,answered_30d:0,mean_seconds_30d:null,history:[]}});
++ await p.setViewportSize({width,height:480});await open("/#activity");
++ const control=p.locator("#work-attention-open"),inbox=p.locator("#open-inbox"),heading=p.locator("#work-tools-heading"),back=p.locator("#work-back");
++ await control.waitFor();await control.focus();await p.keyboard.press("Shift+Tab");await p.keyboard.press("Tab");
++ await control.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
++ await pauseAfterSetup(p);
++ const before=await initiativeActionGeometry(control);
++ assert.ok(before.focus&&before.full&&before.hit,JSON.stringify(before));assert.ok(await control.evaluate(el=>el.matches(":focus-visible")));
++ assert.equal(await p.textContent("#work-attention-count"),"2 questions need your answer");
++ const old=await control.elementHandle(),prior=reads.filter(op=>op==="briefing").length;
++ let chosen;
++ if(mode==="newer"){
++   await back.focus();chosen=await initiativeActionGeometry(back);assert.ok(chosen.focus&&chosen.full&&chosen.hit);
++ }else if(mode.startsWith("parked")){
++   await p.mouse.move(width/2,300);await boardWheel(p,mode.endsWith("visible")?190:720);await p.clock.runFor(180);
++   chosen=await initiativeActionGeometry(control);
++   assert.ok(chosen.focus&&(mode.endsWith("visible")?chosen.full&&chosen.hit:!chosen.full&&chosen.bottom<0),JSON.stringify({before,chosen}));
++   await p.evaluate(()=>{
++     window.attentionRevealCalls=[];
++     const reveal=Element.prototype.scrollIntoView;
++     Element.prototype.scrollIntoView=function(...args){attentionRevealCalls.push(this.id||this.tagName);return reveal.apply(this,args);};
++     for(const name of ["scrollBy","scrollTo"]){const original=window[name];window[name]=function(...args){attentionRevealCalls.push(name);return original.apply(this,args);};}
++   });
++ }
++ if(mode==="surviving")items.splice(0,1);else items.splice(0,2);
++ if(mode==="no inbox")projection=false;
++ await passiveBriefingTick(p);
++ if(mode==="surviving")await p.getByText("1 question needs your answer",{exact:true}).waitFor();
++ else await p.locator("#work-attention").waitFor({state:"hidden"});
++ const target=mode==="surviving"?control:mode==="newer"?back:mode==="no inbox"?heading:inbox;
++ const after=await initiativeActionGeometry(target);
++ console.log("WORK_DIRECT_ATTENTION",JSON.stringify({width,mode,before,chosen,after}));
++ assert.equal(reads.filter(op=>op==="briefing").length,prior+1);assert.deepEqual(posts,[]);
++ assert.ok(await dialog.isHidden());assert.ok(await p.locator("#inbox-close").isHidden());
++ assert.ok(await old.evaluate(el=>el.isConnected));
++ if(mode==="no inbox")assert.ok(await inbox.isHidden());
++ if(mode.startsWith("parked")){
++   assert.deepEqual(await p.evaluate(()=>attentionRevealCalls),[]);
++   assert.ok(after.focus&&after.y<=chosen.y,JSON.stringify({chosen,after}));
++   // Natural layout contraction may keep the replacement at the original
++   // physical stop (mobile) or leave it clipped (wide). Neither requires a
++   // script reveal. A genuinely offscreen reader must stay offscreen.
++   if(mode==="parked")assert.ok(!after.full&&after.top<0,JSON.stringify({chosen,after}));
++   else if(after.full)assert.ok(Math.abs(after.top-chosen.top)<=1,JSON.stringify({chosen,after}));
++ }
++ else if(mode==="newer")assert.deepEqual(after,chosen);
++ else assert.ok(after.focus&&after.full&&after.hit,JSON.stringify({before,after}));
++});
++
++for(const width of [320,1180])for(const view of ["settings","activity"])
++test(`Shared access and Learning label pending reopen ${view} ${width}`,async t=>{
++  const {p,data,handlers,reads,posts}=await learningPage(t,width,view);
++  const id=view==="settings"?"permissions":"experiments",box=p.locator("#"+id),summary=box.locator(":scope > summary");
++  const refresh=box.getByRole("button",{name:"Refresh",exact:true}),status=box.locator(".learn-message");
++  await p.waitForFunction(id=>!document.querySelector("#"+id+" .buttons button").disabled,id);
++  await summary.press("Enter");await p.waitForFunction(id=>{
++    const box=document.getElementById(id);return !box.open&&!box.querySelector(".learn-item")&&!box.querySelector(".learn-message").textContent;
++  },id);
++  const before=reads.filter(op=>op==="learning").length,held=Promise.withResolvers(),entered=Promise.withResolvers();
++  handlers.learning=()=>{entered.resolve();return held.promise;};t.after(()=>held.resolve(data));
++  await summary.press("Enter");await entered.promise;
++  assert.equal(await status.textContent(),"Loading…");
++  assert.ok(await summary.evaluate(e=>e===document.activeElement));
++  await p.clock.fastForward(2100);
++  const label=await status.textContent();console.log("SHARED_SECTION_SLOW_LABEL",JSON.stringify({view,width,label}));
++  assert.equal(label,view==="settings"?"Still loading access…":"Still loading experiments…");
++  assert.ok(await summary.evaluate(e=>e===document.activeElement));
++  held.resolve(data);
++  await p.waitForFunction(id=>{const box=document.getElementById(id);return !box.querySelector(".buttons button").disabled&&!box.querySelector(".learn-message").textContent;},id);
++  await p.clock.fastForward(2200);
++  assert.equal(await status.textContent(),"");assert.ok(await summary.evaluate(e=>e===document.activeElement));
++  assert.ok(await refresh.isEnabled());assert.equal(reads.filter(op=>op==="learning").length,before+1);assert.deepEqual(posts,[]);
++});
++
++for(const width of [320,1180])for(const ok of [true,false])for(const mode of ["newer validation","newer copy"])
++test(`Channel People clipboard receipt owns exact status ${width} ${mode} ${ok}`,async t=>{
++  const {p,state,enter,handlers,posts}=await channelFixture(t,width,false,{nativeClock:true});
++  state.group.people=[{id:"human-"+"1".repeat(32),name:"Existing person"}];
++  handlers["channel-people"]=()=>({status:400,error:"Synthetic validation only"});
++  await enter();if(!await p.locator("#manage-group").isVisible())await p.locator("#chat-tools").press("Enter");
++  await p.locator("#manage-group").press("Enter");await p.locator("#group-humans").press("Enter");
++  const status=p.locator("#people-status"),copy=p.locator("#people-copy"),field=p.locator("#people-name"),save=p.locator("#people-add");
++  await copy.waitFor();
++  await p.evaluate(()=>{window.peopleCopyCalls=[];window.peopleCopySettlers=[];
++    Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:value=>{
++      peopleCopyCalls.push(value);return new Promise((resolve,reject)=>peopleCopySettlers.push(ok=>ok?resolve():reject(Error("Denied"))));
++    }}});});
++  const exactUrl=await p.evaluate(()=>location.origin+"/");
++  const settle=async(index,value)=>{
++    await p.evaluate(([i,ok])=>peopleCopySettlers[i](ok),[index,value]);
++    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
++  };
++  await copy.press("Enter");await p.waitForFunction(()=>peopleCopyCalls.length===1);
++  let expected,focus;
++  if(mode==="newer validation"){
++    await field.fill("Duplicate person");await p.fill("#people-email","fixture-duplicate@example.invalid");
++    await save.press("Enter");expected="Check the Google email and choose a distinct display name.";
++    await status.filter({hasText:expected}).waitFor();
++    await p.waitForFunction(()=>document.activeElement===document.getElementById("people-name"));focus=field;
++    assert.equal(await field.inputValue(),"Duplicate person");assert.equal(await p.inputValue("#people-email"),"fixture-duplicate@example.invalid");
++    assert.deepEqual(posts.map(x=>x.op),["channel-people"]);
++  }else{
++    await copy.press("Enter");await p.waitForFunction(()=>peopleCopyCalls.length===2);
++    // The newer ordinary success or denied clipboard must still show its actual result.
++    await settle(1,!ok);expected=ok?"Share "+exactUrl+" so they can sign in.":"Studio link copied.";focus=copy;
++    assert.equal(await status.textContent(),expected);assert.deepEqual(posts,[]);
++  }
++  await settle(0,ok);
++  const actual=await status.textContent();console.log("CHANNEL_PEOPLE_COPY",JSON.stringify({width,mode,ok,expected,actual}));
++  assert.equal(actual,expected);assert.ok(await focus.evaluate(e=>e===document.activeElement));
++  assert.deepEqual(await p.evaluate(()=>peopleCopyCalls),mode==="newer validation"?[exactUrl]:[exactUrl,exactUrl]);
++  assert.equal(await p.locator("#people-list .contact").count(),1);
++  if(mode==="newer validation"){assert.deepEqual(posts.map(x=>x.op),["channel-people"]);assert.equal(await field.inputValue(),"Duplicate person");}
++  else assert.deepEqual(posts,[]);
++});
++
++for(const width of [320,1180])for(const mode of ["unchanged decision","changed revision"])
++test("Work decision · held exact Answer across passive briefing · "+width+" "+mode,async t=>{
++ const f=await decisionFixture(t,width),{p,open,dialog,handlers,items,detail,posts,reads}=f;
++ const head=items[0],sibling={category:"Project",id:77,revision:1,lead_id:"eng",status:"active",title:"Fictional report A",updated_at:now};
++ items.push(sibling);
++ const inbox=()=>({unread:1,latest:[{thread:"decision:13",id:head.revision,kind:"decision",sender:head.lead_id,title:head.title,count:1}]});
++ handlers.inbox=inbox;
++ const original=handlers.briefing,details=[];
++ handlers.briefing=(...args)=>{
++  const item=args[3].get("item"),data=original(...args);
++  if(item){details.push([item,head.revision]);return data;}
++  // Work normally includes the decision waiting report, which changes the
++  // clock's text from the initial elapsed label independently of identity.
++  return {...data,owner_wait:{open:1,oldest_at:now,answered_30d:0,mean_seconds_30d:null,history:[]}};
++ };
++ await open("/#activity");await p.locator('#initiatives [data-key="Project-77"]').waitFor();await pauseAfterSetup(p);
++ const row=p.locator('#initiatives [data-key="Decision-13"]').getByRole("button",{name:"Answer",exact:true}),other=p.locator('#initiatives [data-key="Project-77"]');
++ await row.scrollIntoViewIfNeeded();
++ const point=await row.evaluate(e=>{const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
++  return {x,y,full:r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth,hit:e.contains(document.elementFromPoint(x,y))};});
++ assert.ok(point.full&&point.hit,JSON.stringify(point));const old=await row.elementHandle(),oldOther=await other.elementHandle();
++ await p.mouse.move(point.x,point.y);
++ await old.evaluate(e=>{window.workHeldAnswer=null;document.addEventListener("pointerdown",ev=>{
++  workHeldAnswer={trusted:ev.isTrusted,exact:e.contains(ev.target)};
++ },{capture:true,once:true});});await p.mouse.down();
++ assert.deepEqual(await p.evaluate(()=>workHeldAnswer),{trusted:true,exact:true});
++ const changed=mode==="changed revision",count=reads.filter(op=>op==="briefing").length;
++ if(changed){
++   head.revision++;detail.revision=head.revision;
++   head.question=detail.question="Can we review the modified fictional build?";
++ }else sibling.title="Fictional report B";
++ await passiveBriefingTick(p);
++ if(!changed)await other.getByText("Fictional report B",{exact:true}).waitFor();
++ else await p.waitForFunction(el=>!el.isConnected,old);
++ const observation=await old.evaluate((e,{x,y})=>{const current=document.elementFromPoint(x,y)?.closest("button");return {
++  connected:e.isConnected,same:current===e,key:current?.closest("article")?.dataset.key,label:current?.textContent};},point);
++ assert.equal(reads.filter(op=>op==="briefing").length,count+1);
++ if(!changed)assert.ok(!await oldOther.evaluate(e=>e.isConnected),"New sibling report must actually replace old projection");
++ assert.deepEqual(details,[]);assert.deepEqual(posts,[]);
++ await p.mouse.up();await p.clock.runFor(300);
++ const opened=await dialog.isVisible();
++ console.log("WORK_HELD_DECISION",JSON.stringify({width,mode,point,observation,opened,details,posts}));
++ if(changed){
++  assert.ok(!observation.connected&&observation.key==="Decision-13"&&observation.label==="Answer"&&!opened,JSON.stringify({observation,opened}));
++  assert.deepEqual(details,[]);assert.deepEqual(posts,[]);
++  await row.click(); // A fresh intentional action may open the current revision.
++ }else assert.ok(observation.connected&&observation.same&&observation.key==="Decision-13"&&opened,JSON.stringify({observation,opened}));
++ await dialog.locator("textarea").waitFor();
++ assert.equal(await dialog.locator("h2").innerText(),detail.question);
++ assert.deepEqual(details,[["decision:13",head.revision]]);assert.deepEqual(posts,[]);
++});
++
++// A sign-in return is an exact one-shot UI intent. A newer ordinary chat
++// choice while the original read waits must not revive its People dialog.
++for(const width of [320,1180])for(const mode of ["initial","different","direct member","same channel","route"])
++test("Channel sign-in return · stale People launch "+width+" "+mode,async t=>{
++ const {p,open,user,handlers,rail,posts}=await chatDesk(t,width);
++ const groups=[{id:4,title:"Fictional returned channel",revision:2,members:["eng"],people:[]},
++   {id:7,title:"Fictional newer channel",revision:2,members:["eng"],people:[]}];
++ handlers.conversations=()=>({channels:groups.map(({id,title})=>({id,title,updated_at:now})),recent:["eng"],before:null});
++ const held=Promise.withResolvers(),started=Promise.withResolvers(),calls=[];
++ t.after(()=>held.resolve());
++ let first=true;
++ handlers.conversation=async thread=>{
++   calls.push(thread);const group=groups.find(g=>"group:"+g.id===thread);
++   assert.ok(group,"Unexpected channel reader "+thread);
++   if(thread==="group:4"&&first){first=false;started.resolve();await held.promise;}
++   return {thread,group,items:[{id:group.id+100,member_id:"eng",body:group.title+" current message",created_at:now}]};
++ };
++ await open("/#channel=4");await started.promise;
++ const dialog=p.locator("#group-picker"),messages=p.locator("#messages");
++ const row=id=>p.locator('#rail-channels [data-thread="group:'+id+'"]');
++ if(mode!=="initial"&&mode!=="route"){await rail();await row(7).waitFor();}
++ assert.ok(await dialog.isHidden());assert.deepEqual(calls,["group:4"]);
++ if(mode==="same channel"){
++   await row(4).press("Enter");
++   if(width===320&&await p.locator("#rail-search").isVisible())await p.locator("#rail-toggle").press("Enter");
++ }else if(mode==="different"){
++   await row(7).press("Enter");
++   await messages.getByText(groups[1].title+" current message",{exact:true}).waitFor();
++   assert.deepEqual(calls,["group:4","group:7"]);
++   assert.ok(await dialog.isHidden());
++ }else if(mode==="direct member"){
++   await p.locator('#rail-dms [data-thread="dm:eng"]').press("Enter");
++   await messages.getByText("Hello from eng",{exact:true}).waitFor();
++   assert.ok(await dialog.isHidden());
++ }else if(mode==="route"){
++   await p.goto(origin+"/#activity");
++   await p.waitForFunction(()=>document.getElementById("heading").textContent==="Work");
++ }
++ held.resolve();
++ if(mode==="initial"||mode==="same channel"){
++   await messages.getByText(groups[0].title+" current message",{exact:true}).waitFor();
++   await dialog.waitFor();assert.ok(await dialog.locator("#people-form").isVisible());
++   await p.locator("#group-close").press("Enter");
++   await dialog.waitFor({state:"hidden"});
++   await p.clock.fastForward(12000);
++   assert.ok(await dialog.isHidden(),"The exact accepted return opens People once");
++ }else{
++   if(mode!=="route"){await rail();await row(4).press("Enter");}
++   await messages.getByText(groups[0].title+" current message",{exact:true}).waitFor();
++   await p.waitForFunction(()=>document.querySelector("#manage-group").getClientRects().length);
++   console.log("CHANNEL_RETURN_CURRENT",JSON.stringify({width,mode,calls,people:await dialog.isVisible(),focus:await p.evaluate(()=>document.activeElement.id)}));
++   assert.ok(await dialog.isHidden(),"An old sign-in return must not reopen People");
++   if(mode==="different")assert.deepEqual(calls,["group:4","group:7","group:4"]);
++   else if(mode==="direct member")assert.deepEqual(calls,["group:4","group:4"]);
++   else assert.ok(calls.every(thread=>thread==="group:4"));
++ }
++ assert.deepEqual(posts,[]);
++});
++
++// Initial eligible Community read failure is not proof that no projects exist.
++for(const [width,role,mode] of [[320,"viewer","project"],[1180,"owner","project"],[320,"owner","empty"],[1180,"viewer","empty"],[320,"viewer","known empty"],[1180,"owner","known empty"],[320,"owner","ineligible"],[1180,"viewer","ineligible"]])
++test(`Community first read recovery ${width} ${role} ${mode}`,async t=>{
++ const {p,open,user,handlers,reads,posts}=await portal(t,{width,role});user.community=mode!=="ineligible";
++ const project={id:"fictional",label:"Fictional reading group",brief:"Neutral reading summary.",kind:"general",start:now-5,initial_end:now+600,end:now+1200,evidence:[],members:role==="owner"?[]:[{id:9,revision:1,state:"active",posts:[]}]};
++ let fail=mode==="project"||mode==="empty";
++ handlers.community=()=>fail?{status:503,error:"Synthetic unavailable"}:{owner:role==="owner",can_invite:false,now,projects:mode==="project"?[project]:[]};
++ const response=mode!=="ineligible"?p.waitForResponse(r=>new URL(r.url()).searchParams.get("op")==="community"):null;
++ await open("/#activity");if(response)await (await response).finished();
++ const root=p.locator("#community"),panel=p.locator("#community-panel"),summary=root.locator(":scope > summary"),status=panel.locator("[data-community-read]"),refresh=panel.locator("[data-community-refresh]");
++ await p.waitForFunction(()=>!document.querySelector("#community-panel").inert);
++ if(fail)await status.filter({hasText:"Could not refresh projects"}).waitFor({state:"attached"});
++ else if(mode==="known empty")await refresh.waitFor({state:"attached"});
++ await pauseAfterSetup(p);
++ const initial=await root.evaluate(e=>({hidden:e.hidden,open:e.open,status:e.querySelector("[data-community-read]")?.textContent??null,refresh:!!e.querySelector("[data-community-refresh]"),count:e.querySelectorAll("[data-project],form").length}));
++ console.log("COMMUNITY_FIRST_READ",JSON.stringify({width,role,mode,initial,reads:reads.filter(s=>s==="community").length}));
++ if(!fail){
++   assert.ok(initial.hidden&&!initial.open);assert.equal(initial.status,null);assert.equal(reads.filter(s=>s==="community").length,mode==="ineligible"?0:1);
++   if(mode==="known empty"){
++     fail=true;await passiveCommunityPulse(p);await status.filter({hasText:"Could not refresh projects"}).waitFor({state:"attached"});
++     assert.ok(await root.evaluate(e=>e.hidden&&!e.open));assert.ok(!await status.isVisible()&&!await refresh.isVisible());
++     assert.equal(reads.filter(s=>s==="community").length,2);
++   }
++   assert.deepEqual(posts,[]);return;
++ }
++ assert.ok(!initial.hidden&&initial.refresh&&initial.count===0,JSON.stringify(initial));
++ assert.equal(initial.status,"Could not refresh projects. Try again.");
++ await summary.scrollIntoViewIfNeeded();await summary.press("Enter");await status.waitFor({state:"visible"});await refresh.waitFor({state:"visible"});
++ assert.equal(await status.getAttribute("role"),"status");assert.equal(await panel.locator("form,[data-project]").count(),0);
++ await refresh.scrollIntoViewIfNeeded();await refresh.focus();
++ const retry=()=>{const answer=p.waitForResponse(r=>new URL(r.url()).searchParams.get("op")==="community");return Promise.all([refresh.press("Enter"),answer.then(r=>r.finished())]);};
++ await retry();await p.waitForFunction(()=>!document.querySelector("#community-panel").inert);assert.equal(await status.textContent(),initial.status);assert.ok(await refresh.evaluate(e=>e===document.activeElement));
++ fail=false;await retry();await p.waitForFunction(()=>!document.querySelector("#community-panel").inert);await status.waitFor({state:"detached"});
++ if(mode==="empty"){assert.ok(await root.evaluate(e=>e.hidden));assert.ok(await p.locator("#heading").evaluate(e=>e===document.activeElement));}
++ else{assert.ok(await root.isVisible());assert.ok(await panel.getByText(project.label,{exact:true}).isVisible());assert.ok(await refresh.evaluate(e=>e===document.activeElement));}
++ assert.equal(reads.filter(s=>s==="community").length,3);assert.deepEqual(posts,[]);
++});
++
++for(const width of [320,1180])for(const mode of ["typed","file"])test("Provider credential exact maximum padded draft "+width+" "+mode,async t=>{
++ const {p,handlers,posts}=await resourcesPage(t,{width});
++ const prefix="FictionalProviderFixture",core=prefix+"A".repeat(1000-prefix.length),value=core+"==";
++ assert.equal(value.length,1002);
++ await p.selectOption("#provider","runpod");
++ const field=p.locator("#compute-key"),save=p.locator("#compute-save"),started=Promise.withResolvers();
++ // The only recipient of this fictional value is an inert mock route.
++ handlers.resource=body=>{started.resolve(body);return {status:400,error:"Fixture stops before provider storage or access."};};
++ if(mode==="typed"){await field.focus();await p.keyboard.insertText(value);}
++ else await p.setInputFiles("#inbox-token",{name:"fictional.token",mimeType:"text/plain",buffer:Buffer.from(value+"\n")});
++ const entered=await field.inputValue();await save.click();const body=await started.promise;
++ assert.equal(body.action,"save");assert.equal(body.slot,"runpod");assert.equal(body.revision,0);
++ console.log("PROVIDER_KEY_BOUNDARY",JSON.stringify({width,mode,entered:entered.length,sent:body.value.length,paddingPreserved:body.value.endsWith("=="),exact:body.value===value}));
++ assert.equal(body.value===value,true,"Typed and file paths must preserve the same exact synthetic key");
++ assert.equal(mode==="typed"?entered===value:entered==="",true);
++ assert.equal(posts.length,1);assert.equal(posts[0].op,"resource");assert.equal(posts[0].body.value===value,true);
++});
++
++for(const width of [320,1180])test("Provider credential invalid typed draft is retained before any save "+width,async t=>{
++ const {p,handlers,posts}=await resourcesPage(t,{width});
++ const prefix="FictionalProviderFixture",core=prefix+"A".repeat(1000-prefix.length),value=core+"==",raw=value+"=";
++ await p.selectOption("#provider","runpod");
++ const field=p.locator("#compute-key"),save=p.locator("#compute-save"),started=Promise.withResolvers();
++ handlers.resource=body=>{started.resolve(body);return {status:400,error:"Fixture stops before provider storage or access."};};
++ await field.focus();await p.keyboard.insertText(raw);
++ const before=await field.evaluate(el=>({length:el.value.length,valid:el.validity.valid,custom:el.validity.customError,message:el.validationMessage}));
++ await save.click();
++ if(before.valid)await started.promise;else await p.waitForTimeout(100);
++ console.log("PROVIDER_KEY_INVALID",JSON.stringify({width,length:before.length,valid:before.valid,custom:before.custom,mockRequests:posts.length}));
++ assert.equal(await field.inputValue()===raw,true,"Retain the exact fictional invalid draft");
++ assert.equal(before.valid,false);assert.equal(before.custom,true);assert.match(before.message,/1,000/);assert.deepEqual(posts,[]);
++ assert.equal(await field.getAttribute("aria-invalid"),"true");assert.ok(await p.locator("#provider").isDisabled());
++ // A programmatic change may not emit input; validate again before sending.
++ await field.evaluate(el=>el.setCustomValidity(""));await save.evaluate(button=>button.form.dispatchEvent(new SubmitEvent("submit",{bubbles:true,cancelable:true,submitter:button})));
++ await p.waitForTimeout(100);assert.deepEqual(posts,[]);assert.equal(await field.inputValue()===raw,true);
++ await field.fill(core+"A");assert.equal(await field.inputValue().then(v=>v.length),1001);assert.ok(await field.evaluate(el=>!el.validity.valid));
++ await save.click();assert.deepEqual(posts,[]);
++ await field.fill(raw);await field.focus();await p.keyboard.press("End");await p.keyboard.press("Backspace");
++ assert.equal(await field.inputValue()===value,true);assert.ok(await field.evaluate(el=>el.validity.valid));assert.equal(await field.getAttribute("aria-invalid"),null);
++ // Existing typed edge whitespace normalization stays unchanged.
++ await field.fill(" "+value+" ");assert.equal(await field.inputValue().then(v=>v.length),1004);
++ assert.ok(await field.evaluate(el=>el.validity.valid));await save.click();const body=await started.promise;
++ assert.equal(body.action,"save");assert.equal(body.slot,"runpod");assert.equal(body.value===value,true);
++ assert.equal(posts.length,1);assert.equal((await p.textContent("body")).includes(prefix),false);
++});
++
++for(const width of [320,1180])test("Provider credential file rejects third padding without a request "+width,async t=>{
++ const {p,posts}=await resourcesPage(t,{width});
++ const prefix="FictionalProviderFixture",raw=prefix+"A".repeat(1000-prefix.length)+"===";
++ await p.selectOption("#provider","runpod");
++ await p.setInputFiles("#inbox-token",{name:"fictional.token",mimeType:"text/plain",buffer:Buffer.from(raw+"\n")});
++ await p.click("#compute-save");await p.waitForSelector("#resource-status:has-text('.token file')");
++ assert.deepEqual(posts,[]);assert.equal(await p.inputValue("#compute-key"),"");assert.equal((await p.textContent("body")).includes(prefix),false);
++});
++
++for(const width of [320,1180])test("Provider typed replace confirmation cannot send after expiry "+width,async t=>{
++ const {p,handlers,posts,inventory}=await resourcesPage(t,{width});
++ await p.selectOption("#provider","runpod");
++ Object.assign(inventory.providers.runpod,{configured:true,revision:1,hint:"••••fictional"});
++ await p.click("#resource-refresh");await p.waitForSelector("#compute-show");
++ const field=p.locator("#compute-key"),save=p.locator("#compute-save"),fictional="FictionalProviderFixture-"+"Q".repeat(20);
++ await field.fill(fictional);assert.ok(await save.isEnabled());
++ handlers.resource=()=>({status:428,error:"Fictional expired confirmation. No storage."});
++ // A real blocking confirmation can outlive the recent owner authorization.
++ // Advance only the synthetic wall clock inside that synchronous boundary.
++ await p.evaluate(()=>{
++   const realDate=Date.now,realConfirm=window.confirm;
++   window.providerConfirmQuestions=[];
++   window.restoreProviderClock=()=>{Date.now=realDate;window.confirm=realConfirm;};
++   window.confirm=question=>{providerConfirmQuestions.push(question);Date.now=()=>realDate()+301000;return true;};
++ });
++ try{
++   await save.click();await p.waitForTimeout(100);
++   const questions=await p.evaluate(()=>providerConfirmQuestions);
++   assert.equal(questions.length,1);assert.match(questions[0],/Replace the saved key for/i);
++   assert.equal(questions[0].includes(fictional),false);
++   console.log("PROVIDER_EXPIRED_CONFIRM",JSON.stringify({width,requests:posts.length,capturedKeySent:posts.some(record=>record.body.value===fictional)}));
++   assert.deepEqual(posts,[],"No typed provider credential may be sent after the owner's recent confirmation expires");
++   assert.equal(await field.inputValue(),"");assert.ok(await save.isDisabled());assert.equal((await p.textContent("body")).includes(fictional),false);
++ }finally{await p.evaluate(()=>restoreProviderClock());}
++});
++
++// A quote identifies the exact source event, not just its displayed excerpt.
++for(const width of [320,1180])for(const mode of ["current DM","former DM","discussion"])test("Owner transcript quote identity · "+mode+" at "+width,async t=>{
++ const discussion=mode==="discussion",f=discussion?await channelFixture(t,width):await portal(t,{width});
++ const {p,handlers,posts}=f,caption="The same release check remains. · Message #9";
++ let targets;
++ if(discussion){
++   const sources=f.state.replies.slice(0,2);for(const item of sources)Object.assign(item,{member_id:"eng",body:caption});
++   targets=[sources[0].id,sources[1].id,sources[0].id];
++   f.state.replies.push(...targets.map((id,i)=>({id:13+i,member_id:"owner",body:"Response "+i,created_at:now+i})));
++   const read=handlers.conversation;
++   handlers.conversation=(...args)=>{
++     const data=read(...args);
++     for(const item of data.items)if(item.id>=13&&item.id<=15){
++       const source=sources.find(x=>x.id===targets[item.id-13]);item.reply={id:source.id,member_id:source.member_id,body:source.body};
++     }
++     return data;
++   };
++   await f.enter();await p.locator("#messages .thread-summary").press("Enter");
++ }else{
++   const roster=handlers.snapshot().members,source=id=>({id,member_id:"eng",body:caption,created_at:now-20+id});
++   const sources=[source(8),source(9)];targets=[8,9,8];
++   const rows=[...sources,...targets.map((id,i)=>({id:10+i,member_id:"owner",body:"Response "+i,created_at:now+i,reply:{id,member_id:"eng",body:caption}}))];
++   handlers.messages=member=>({member,items:rows,names:{eng:"Sam",owner:"You"}});
++   await f.open();await p.click("#branches button");await p.waitForSelector("#messages [data-message='12'] button.quote");
++   if(mode==="former DM"){
++     roster.splice(roster.findIndex(m=>m.id==="eng"),1);
++     await p.clock.fastForward(5200);await p.waitForSelector("#former-note:visible");
++     await p.clock.fastForward(5200);assert.ok(await p.locator("#draft").evaluate(el=>el.readOnly));
++   }
++ }
++ const scope=discussion?".discussion-list":"#messages",draft=p.locator(discussion?"#discussion-draft":"#draft");
++ if(mode!=="former DM")await draft.fill("Retain the unsent draft");
++ const originalDraft=await draft.inputValue(),control=p.locator(scope+" button.quote"),names=[],activated=[];
++ await control.nth(2).waitFor();assert.equal(await control.count(),3);
++ await control.evaluateAll(es=>window.originalQuoteControls=es);
++ for(let i=0;i<3;i++){
++   const quote=control.nth(i),visible=await quote.innerText();
++   assert.ok(visible.includes(caption));assert.ok(visible.endsWith(caption));
++   names.push({ax:(await quote.ariaSnapshot()).split("\n")[0],author:await quote.locator("strong").textContent()});
++   await quote.focus();await p.keyboard.press("Enter");
++   await p.waitForFunction(id=>document.activeElement.dataset.message===String(id),targets[i]);
++   activated.push(Number(await p.evaluate(()=>document.activeElement.dataset.message)));
++ }
++ assert.deepEqual(activated,targets);assert.deepEqual(posts,[]);assert.equal(await draft.inputValue(),originalDraft);
++ assert.ok(await control.evaluateAll(es=>es.every((el,i)=>el===window.originalQuoteControls[i])));
++ console.log("QUOTE_TARGET_IDENTITY",JSON.stringify({width,mode,names,activated}));
++ assert.equal(new Set(names.map(x=>x.ax)).size,2,JSON.stringify(names));
++ assert.equal(names[0].ax,names[2].ax);
++ for(let i=0;i<3;i++)assert.ok(names[i].ax.includes('"'+names[i].author+' '+caption+' · Message #'+targets[i]+'"'),JSON.stringify(names[i]));
++});

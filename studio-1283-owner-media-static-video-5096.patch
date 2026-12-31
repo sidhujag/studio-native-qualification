@@ -1,0 +1,277 @@
+diff --git a/portal/media.js b/portal/media.js
+index 3ad45164..d80bbd1e 100644
+--- a/portal/media.js
++++ b/portal/media.js
+@@ -431,8 +431,9 @@ export function mediaViewer(api,refresh,{root=$("messages"),readOnly=false,remov
+     button.type="button";if(audio)button.classList.add("audio-file");else button.append(image);button.append(label);
+     const remove=node("button","delete-file");
+     remove.type="button";
+-    const ordinal=item.media?.indexOf(file);
+-    remove.title=remove.ariaLabel=ordinal>=0&&item.id?"Remove attachment "+(ordinal+1)+" from message #"+item.id:"Remove attachment";
++    const ordinal=item.media?.indexOf(file),attachment=ordinal>=0&&item.id?"attachment "+(ordinal+1)+" from message #"+item.id:"attachment";
++    remove.title=remove.ariaLabel="Remove "+attachment;
++    if(!readOnly)button.ariaLabel=(audio?"Play audio":video?"Play video":"Open image")+" · "+attachment;
+     frame.append(button);
+     if(!readOnly){
+       const bin=pathIcon("M3 6h18M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M10 10v7m4-7v7");
+@@ -512,7 +513,7 @@ export function mediaViewer(api,refresh,{root=$("messages"),readOnly=false,remov
+     function failed(){
+       label.textContent="Try again";
+       if(picture)label.classList.add("photo-retry");
+-      if(readOnly)button.ariaLabel="Try again · "+(action??=button.ariaLabel);
++      button.ariaLabel="Try again · "+(action??=button.ariaLabel);
+     }
+     const full=()=>original??=load(false).catch(error=>{original=null;throw error;});
+     if(readOnly){
+@@ -599,7 +600,7 @@ export function mediaViewer(api,refresh,{root=$("messages"),readOnly=false,remov
+             if(focused)button.focus({preventScroll:true});
+           },{once:true});
+           player.controls=true;player.playsInline=true;player.src=url;
+-          player.ariaLabel=audio?"Audio recording":"Video recording";
++          player.ariaLabel=(audio?"Audio recording":"Video recording")+(readOnly?"":" · "+attachment);
+           const focused=document.activeElement===button,placed=focused&&elementPlacement(button);
+           const reveal=placed&&(placed.full||placed.visible&&reader?.reveal()&&placed.rect.height>launch.rect.height);
+           button.replaceWith(player);
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+index d076e6ad..e1de55b7 100644
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -39705,6 +39705,20 @@ test("Mention placement rejects a sub-line interior but retains readable compact
+  assert.deepEqual(posts,[]);assert.equal(reads.length,initial);assert.equal(await p.evaluate(()=>Date.now()),frozen);
+ });
+ 
++// These identity/retry tests exercise decoding an incoming attachment, not
++// capture. Use exact offline silent VP8 clips on both engines; MediaRecorder
++// is not available in the Linux native WebKit qualification build.
++async function recordedChatFixture(p,width,height){
++  const data=require("node:fs").readFileSync(path.join(__dirname,"support","owner-video-"+width+"x"+height+".webm"));
++  assert.ok(data.length>0&&data.length<256*1024);
++  const preview=await p.evaluate(({width,height})=>{
++    const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
++    const ctx=canvas.getContext("2d");ctx.fillStyle="#265";ctx.fillRect(0,0,width,height);
++    return canvas.toDataURL("image/jpeg",.5).split(",")[1];
++  },{width,height});
++  return {size:data.length,data:data.toString("base64"),preview};
++}
++
+ async function largeChatVideo(p,portrait){
+   return p.evaluate(async portrait=>{
+     const canvas=document.createElement("canvas");
+@@ -39751,7 +39765,7 @@ for(const shared of [false,true])for(const video of [false,true])
+ test("Chat media · retry a damaged "+(video?"video":"audio recording")+" in "+(shared?"Shared":"messages"),async t=>{
+   const {p,handlers,open,posts}=await portal(t,{width:320});
+   await open();
+-  const wav=silence().buffer,clip=video?await largeChatVideo(p,false):{size:wav.length,data:wav.toString("base64")};
++  const wav=silence().buffer,clip=video?await recordedChatFixture(p,1920,1080):{size:wav.length,data:wav.toString("base64")};
+   const mime=video?"video/webm":"audio/wav",file={id:"c".repeat(32),mime,size:clip.size};
+   const item={id:8,body:"Recorded lesson",member_id:"owner",created_at:now,media:[file]};
+   handlers.messages=member=>({member,items:[item]});
+@@ -61412,3 +61426,123 @@ test("Work passive · storyboard format chooser "+width+" "+mode,async t=>{
+  if(mode==="sibling"||mode==="quiet"){assert.ok(exact.focus&&sameCard);}
+  else assert.equal(exact.focus,false);
+ });
++
++for(const width of [320,1180])test("Owner photo launcher identity · "+width,async t=>{
++ const {p,page,handlers,posts}=await previewDM(t,width);
++ const ids=["00000000-0000-4000-8000-000000000001","00000000-0000-4000-8000-000000000002","00000000-0000-4000-8000-000000000003"];
++ const data=await p.evaluate(ids=>Object.fromEntries(ids.map((id,i)=>{
++   const canvas=document.createElement("canvas");canvas.width=8+i;canvas.height=8;
++   const ctx=canvas.getContext("2d");ctx.fillStyle=["#45a981","#557abc","#a84f4f"][i];ctx.fillRect(0,0,8+i,8);
++   return [id,{original:canvas.toDataURL("image/png").split(",")[1],preview:canvas.toDataURL("image/jpeg").split(",")[1]}];
++ })),ids);
++ const files=ids.map(id=>({id,mime:"image/png",size:Buffer.from(data[id].original,"base64").length}));
++ page.items.push({id:81,member_id:"owner",body:"Two distinct images",created_at:now,media:files.slice(0,2)},
++   {id:82,member_id:"owner",body:"Another image",created_at:now+1,media:files.slice(2)});
++ let failed=false;
++ handlers.media=body=>{
++   const exact=data[body.id];assert.ok(exact);assert.equal(body.event_id,body.id===ids[2]?82:81);
++   if(body.part===-1)return {data:exact.preview};
++   if(body.id===ids[1]&&!failed){failed=true;return {status:503,error:"Synthetic unavailable"};}
++   return {data:exact.original};
++ };
++ await p.clock.fastForward(4100);
++ const controls=p.locator("#messages .preview");await controls.nth(2).waitFor();assert.equal(await controls.count(),3);
++ await controls.evaluateAll(es=>window.ownerPhotoOriginals=es);
++ const expected=["Open image · attachment 1 from message #81","Open image · attachment 2 from message #81","Open image · attachment 1 from message #82"],names=[];
++ for(let i=0;i<3;i++){const button=controls.nth(i);names.push((await button.ariaSnapshot()).split("\n")[0]);assert.equal(await button.innerText(),"Open");}
++ const photo=p.locator("#photo-view"),retry=controls.nth(1),returned=[];
++ let retryName;
++ for(let i=0;i<3;i++){
++   const button=controls.nth(i);await button.focus();await p.keyboard.press("Enter");
++   if(i===1){
++     await retry.getByText("Try again",{exact:true}).waitFor();
++     retryName=(await retry.ariaSnapshot()).split("\n")[0];
++     console.log("OWNER_PHOTO_RETRY",JSON.stringify({width,name:retryName,focus:await retry.evaluate(el=>el===document.activeElement)}));
++     assert.equal(await retry.innerText(),"Try again");assert.ok(await retry.evaluate(el=>el===document.activeElement));
++     await p.keyboard.press("Enter");
++   }
++   await photo.waitFor();await p.waitForFunction(n=>document.querySelector("#photo-full").naturalWidth===n,i+8);
++   await p.keyboard.press("Escape");await photo.waitFor({state:"hidden"});
++   assert.ok(await button.evaluate(el=>el===document.activeElement));
++   assert.equal(await button.innerText(),"Open");returned.push((await button.ariaSnapshot()).split("\n")[0]);
++ }
++ page.items.push({id:83,member_id:"eng",body:"Unrelated incoming photo chat message",created_at:now+2});
++ await p.clock.fastForward(4100);await p.getByText("Unrelated incoming photo chat message",{exact:true}).waitFor();
++ assert.ok(await controls.evaluateAll(es=>es.length===3&&es.every((el,i)=>el===window.ownerPhotoOriginals[i])&&es[2]===document.activeElement));
++ assert.deepEqual(await Promise.all((await controls.all()).map(async el=>(await el.ariaSnapshot()).split("\n")[0])),returned);
++ const opened=posts.filter(row=>row.op==="media"&&row.body.part===0).map(row=>[row.body.event_id,row.body.id]);
++ console.log("OWNER_PHOTO_LAUNCHER_IDENTITY",JSON.stringify({width,names,opened}));
++ assert.deepEqual(opened,[[81,ids[0]],[81,ids[1]],[81,ids[1]],[82,ids[2]]]);
++ assert.ok(posts.every(row=>row.op==="media"));
++ assert.equal(new Set(names).size,3,JSON.stringify(names));
++ assert.ok(names.every((name,i)=>name.includes('"'+expected[i]+'"')),JSON.stringify(names));
++ assert.ok(retryName.includes('"Try again · '+expected[1]+'"'),retryName);
++ assert.deepEqual(returned,names);
++});
++
++for(const width of [320,1180])for(const kind of ["audio","video"])test("Owner recording launcher identity · "+kind+" at "+width,async t=>{
++ const {p,open,handlers,posts}=await portal(t,{width});
++ const ids=["00000000-0000-4000-8000-000000000011","00000000-0000-4000-8000-000000000012","00000000-0000-4000-8000-000000000013"];
++ await open();
++ const video=kind==="video",wav=silence().buffer,clip=video?await recordedChatFixture(p,160,90):{size:wav.length,data:wav.toString("base64")};assert.ok(clip.size>0&&clip.size<256*1024);
++ const mime=video?"video/webm":"audio/wav";
++ const media=ids.map(id=>({id,mime,size:clip.size}));
++ const items=[{id:81,member_id:"owner",body:"Two distinct recorded attachments",created_at:now,media:media.slice(0,2)},
++   {id:82,member_id:"owner",body:"Another recording",created_at:now+1,media:media.slice(2)}];
++ handlers.messages=member=>({member,items});
++ let failed=false;
++ handlers.media=body=>{
++   assert.ok(ids.includes(body.id));assert.equal(body.event_id,body.id===ids[2]?82:81);
++   if(body.part===-1)return {data:clip.preview};
++   if(body.id===ids[1]&&!failed){failed=true;return {status:503,error:"Synthetic unavailable"};}
++   assert.equal(body.part,0);return {data:clip.data};
++ };
++ await p.click("#branches button");
++ const controls=p.locator("#messages .preview");await controls.nth(2).waitFor();assert.equal(await controls.count(),3);
++ const frames=ids.map(id=>p.locator('#messages .chat-file[data-file="'+id+'"]'));
++ const attachment=["attachment 1 from message #81","attachment 2 from message #81","attachment 1 from message #82"];
++ const expected=attachment.map(x=>(video?"Play video":"Play audio")+" · "+x),expectedPlayers=attachment.map(x=>(video?"Video recording":"Audio recording")+" · "+x);
++ const names=[],players=[];let retryName;
++ for(let i=0;i<3;i++){
++   const button=frames[i].locator(".preview");names.push((await button.ariaSnapshot()).split("\n")[0]);
++   assert.equal(await button.innerText(),video?"▶ Play":"▶ Audio");
++   assert.equal(await frames[i].locator(".delete-file").getAttribute("aria-label"),"Remove "+attachment[i]);
++ }
++ for(let i=0;i<3;i++){
++   const button=frames[i].locator(".preview");await button.focus();await p.keyboard.press("Enter");
++   if(i===1){
++     await button.getByText("Try again",{exact:true}).waitFor();assert.ok(await button.evaluate(el=>el===document.activeElement));
++     retryName=(await button.ariaSnapshot()).split("\n")[0];assert.equal(await button.innerText(),"Try again");
++     console.log("OWNER_RECORDING_RETRY",JSON.stringify({width,kind,name:retryName}));
++     await p.keyboard.press("Enter");
++   }
++   const player=frames[i].locator(kind);await player.waitFor();await p.waitForFunction(({id,kind})=>document.querySelector('.chat-file[data-file="'+id+'"] '+kind)?.readyState>=2,{id:ids[i],kind});
++   await player.evaluate(el=>el.pause());
++   assert.ok(await player.evaluate(el=>el===document.activeElement&&el.controls));
++   let native=null;
++   // The actual Chromium media roles are omitted by ariaSnapshot but
++   // exposed by the browser accessibility tree, including their name.
++   if(p.context().browser().browserType().name()==="chromium"){
++     const cdp=await p.context().newCDPSession(p);const {root}=await cdp.send("DOM.getDocument");
++     const {nodeId}=await cdp.send("DOM.querySelector",{nodeId:root.nodeId,selector:'.chat-file[data-file="'+ids[i]+'"] '+kind});
++     const {nodes}=await cdp.send("Accessibility.getPartialAXTree",{nodeId,fetchRelatives:false});
++     const ax=nodes[0];native={role:ax.role?.value,name:ax.name?.value,ignored:ax.ignored};await cdp.detach();
++   }
++   if(video)assert.deepEqual(await player.evaluate(el=>[el.videoWidth,el.videoHeight]),[160,90]);
++   players.push({native,label:await player.getAttribute("aria-label")});
++ }
++ const allPlayers=p.locator("#messages "+kind);await allPlayers.evaluateAll(es=>window.ownerRecordingOriginals=es);
++ items.push({id:83,member_id:"eng",body:"Unrelated incoming recording chat message",created_at:now+2});
++ await p.clock.fastForward(4100);await p.getByText("Unrelated incoming recording chat message",{exact:true}).waitFor();
++ assert.ok(await allPlayers.evaluateAll(es=>es.length===3&&es.every((el,i)=>el===window.ownerRecordingOriginals[i])&&es[2]===document.activeElement));
++ assert.deepEqual(await allPlayers.evaluateAll(es=>es.map(el=>el.getAttribute("aria-label"))),players.map(x=>x.label));
++ const opened=posts.filter(row=>row.op==="media"&&row.body.part===0).map(row=>[row.body.event_id,row.body.id]);
++ console.log("OWNER_RECORDING_IDENTITY",JSON.stringify({width,kind,names,players,opened}));
++ assert.deepEqual(opened,[[81,ids[0]],[81,ids[1]],[81,ids[1]],[82,ids[2]]]);assert.ok(posts.every(row=>row.op==="media"));
++ assert.equal(new Set(names).size,3,JSON.stringify(names));
++ assert.ok(names.every((name,i)=>name.includes('"'+expected[i]+'"')),JSON.stringify(names));
++ assert.ok(retryName.includes('"Try again · '+expected[1]+'"'),retryName);
++ assert.deepEqual(players.map(row=>row.label),expectedPlayers);
++ for(let i=0;i<3;i++)if(players[i].native)assert.deepEqual(players[i].native,{role:video?"Video":"Audio",name:expectedPlayers[i],ignored:false});
++});
++
+diff --git a/tests/support/owner-video-160x90.webm b/tests/support/owner-video-160x90.webm
+new file mode 100644
+index 0000000000000000000000000000000000000000..012666e4772d0c10e94fa39662ee6064db857326
+GIT binary patch
+literal 879
+zcmb1gy}x+AQ(GgW({~{L)X3uWxsk)EsiizMDc7mJk;$pGkx3%BA)S!{1eomweP@^K
+z^4;AXyt+lyb7flan#P3?o><7bY#{HL@9rL;oKVQ&^x!p3jKUDEOz>`?WD~RI8;Cg!
+zkznI!L4aJfK<oO(W_~9J--Z^S#Im$-M=<5m+2PP$0Jan4*c0oZZn3}K$XI-|1L_#Y
+zIgJcTTjw;F=B0ErGPJdZ#fJr0G&eFTKW=Ve`99(5g9#fN7wl?`n$^e@x}ha>XCouX
+zuNR7o&n6$}PDU7$eqx5};&xX*XMY#hAeZ)TphJ=sax#<33M$f1EOcGm;Sw6;7~<*g
+z=h8mez`zQO^vq2SAb>&Md0VOD?&pmRi+?mSFf?3XW0=dRwSXatfx(@lwY8(QrGtry
+zSt-oi`}+ama?V1Vt%ijS^)G^(f2@$Ji|A&3=ghQg*=5~#RtH#PjvoE*@bBM=WB*?j
+z{y%yAzq<VO+aI_2>7Ck>uNJzvX1>h%wVy78*KzLoWi)?z<l~(gn|CU(C@^$4EMD8l
+z5X^9qnSn*1he3itV$u0842%~}ggrc@b<Bu++qGCW{)dlv9{hW*_0{V9K8D5f8X1-|
+zTx5bNkI?-8N+e)a+2!Btcc<N8U;r8SizMS1eeoN|xR5mCzTh)%eIt`QLm|ks0wM_v
+zNwecGFz_>*<hdKWl<bvUE*1XY{J_8OZcPuhYA=>PIZ*)eF4Jrj17Apq27NA<n`0CU
+b@-8UJPu$(VxshRe7cgsmY+}s#(8vq`4o^Iw
+
+literal 0
+HcmV?d00001
+
+diff --git a/tests/support/owner-video-1920x1080.webm b/tests/support/owner-video-1920x1080.webm
+new file mode 100644
+index 0000000000000000000000000000000000000000..cf111bce8b3cf83f42f76dc16cfeda0f535488a0
+GIT binary patch
+literal 12237
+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
+E01Y0JTmS$7
+
+literal 0
+HcmV?d00001
+
