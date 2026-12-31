@@ -1,0 +1,158 @@
+{
+  "base": "8dd74263f9bb11296a69c9a041797db9899d5bd8",
+  "lanes": {
+    "arrival": [
+      {
+        "defined_ids": [
+          "tests.test_agent_arrival.Arrival.test_application_is_one_use_and_does_not_grant_work",
+          "tests.test_agent_arrival.Arrival.test_approved_fields_only",
+          "tests.test_agent_arrival.Arrival.test_cli_signed_mail_round_trip_with_private_local_model",
+          "tests.test_agent_arrival.Arrival.test_current_read_retries_only_a_typed_sequence_rejection",
+          "tests.test_agent_arrival.Arrival.test_delayed_status_cannot_lower_a_newer_local_counter",
+          "tests.test_agent_arrival.Arrival.test_expiry_before_first_use_and_different_workspace",
+          "tests.test_agent_arrival.Arrival.test_explicit_leave_after_replacement_never_dispatches_to_successor",
+          "tests.test_agent_arrival.Arrival.test_fixed_https_path_and_signed_cli_confirmation",
+          "tests.test_agent_arrival.Arrival.test_hosted_batch_uses_the_same_signed_protocol",
+          "tests.test_agent_arrival.Arrival.test_inflight_status_cannot_undo_newer_departure",
+          "tests.test_agent_arrival.Arrival.test_no_custom_endpoint_or_cli_secret",
+          "tests.test_agent_arrival.Arrival.test_no_overlong_request_or_secret_sent",
+          "tests.test_agent_arrival.Arrival.test_only_the_current_signed_status_can_advance_a_restored_counter",
+          "tests.test_agent_arrival.Arrival.test_personal_key_and_invitation_not_in_archive_inspection_or_workspace",
+          "tests.test_agent_arrival.Arrival.test_pinned_outside_invite_waits_for_departure",
+          "tests.test_agent_arrival.Arrival.test_pinned_welcome_before_dispatch_and_after_lost_acknowledgment",
+          "tests.test_agent_arrival.Arrival.test_public_key_command_reads_only_the_existing_signer",
+          "tests.test_agent_arrival.Arrival.test_results_and_departure_survive_lost_receipts_and_restart",
+          "tests.test_agent_arrival.Arrival.test_retired_identity_still_requires_its_own_key",
+          "tests.test_agent_arrival.Arrival.test_retired_member_cannot_read_or_reuse_an_earlier_result",
+          "tests.test_agent_arrival.Arrival.test_retirement_then_new_invitation_keeps_receipts_and_authority_separate",
+          "tests.test_agent_arrival.Arrival.test_signed_status_resumes_restored_counter_without_replaying_work",
+          "tests.test_agent_arrival.Arrival.test_symmetric_binding_and_signed_payload_validation",
+          "tests.test_agent_arrival.Arrival.test_token_expiry_does_not_erase_accepted_application_or_placement",
+          "tests.test_agent_arrival.Arrival.test_transaction_rollback_and_fresh_poll"
+        ],
+        "module": "tests.test_agent_arrival"
+      }
+    ],
+    "assembly_founder": [
+      {
+        "defined_ids": [
+          "tests.test_assembly_count_scale.AssemblyCount.test_current_roster_counts_with_retained_applications_and_departures",
+          "tests.test_assembly_count_scale.AssemblyCount.test_owner_status_counts_skip_never_submitted_archive"
+        ],
+        "module": "tests.test_assembly_count_scale"
+      },
+      {
+        "defined_ids": [
+          "tests.test_peer_founder.Founder.test_explicit_prior_roster_is_preserved_not_implicitly_reformed",
+          "tests.test_peer_founder.Founder.test_first_signed_leader_then_report_and_deferral_without_demo_formation",
+          "tests.test_peer_founder.Founder.test_retired_roster_setting_cannot_change_fresh_or_saved_team"
+        ],
+        "module": "tests.test_peer_founder"
+      },
+      {
+        "defined_ids": [
+          "tests.test_generic_workspace.GenericWorkspace.test_fresh_workspace_neutral_and_existing_owner_direction_untouched",
+          "tests.test_generic_workspace.GenericWorkspace.test_signed_direction_rotation_and_agent_owned_profile"
+        ],
+        "module": "tests.test_generic_workspace"
+      }
+    ],
+    "briefing_project": [
+      {
+        "defined_ids": [
+          "tests.test_cloud_briefing_project_page.BriefingProjectPage.test_project_pages_do_not_buffer_unrequested_archive",
+          "tests.test_cloud_briefing_project_page.BriefingProjectPage.test_project_pages_resolve_only_selected_attachment_kinds"
+        ],
+        "module": "tests.test_cloud_briefing_project_page"
+      },
+      {
+        "defined_ids": [
+          "tests.test_org_project_visibility.ProjectVisibility.test_held_change_does_not_move_the_read_cursor",
+          "tests.test_org_project_visibility.ProjectVisibility.test_manager_sees_own_assignment_while_team_rotates",
+          "tests.test_org_project_visibility.ProjectVisibility.test_new_project_does_not_reset_the_read_rotation",
+          "tests.test_org_project_visibility.ProjectVisibility.test_recurring_request_leaves_room_for_the_other_assignments",
+          "tests.test_org_project_visibility.ProjectVisibility.test_routine_turns_cycle_without_notices_and_keep_pinned_evidence",
+          "tests.test_org_project_visibility.ProjectVisibility.test_work_pages_keep_project_identity_without_exposing_body_in_summary"
+        ],
+        "module": "tests.test_org_project_visibility"
+      }
+    ],
+    "native_workspace": [
+      {
+        "defined_ids": [
+          "tests.test_native_pg_workspace.NativeWorkspace.test_actual_native_revision_noop_and_outer_rollback",
+          "tests.test_native_pg_workspace.NativeWorkspace.test_cold_native_reader_across_multiple_commits_and_rollback",
+          "tests.test_native_pg_workspace.NativeWorkspace.test_concurrent_fresh_seed_is_one_native_schema",
+          "tests.test_native_pg_workspace.NativeWorkspace.test_current_revision_poll_reads_only_one_native_revision",
+          "tests.test_native_pg_workspace.NativeWorkspace.test_fresh_format_seven_and_current_service_restart_preserve_namespace",
+          "tests.test_native_pg_workspace.NativeWorkspace.test_independent_pools_keep_both_nonoverlapping_native_commits",
+          "tests.test_native_pg_workspace.NativeWorkspace.test_invalid_service_config_cannot_leave_partial_startup",
+          "tests.test_native_pg_workspace.NativeWorkspace.test_notification_and_receipt_commit_together",
+          "tests.test_native_pg_workspace.NativeWorkspace.test_overlapping_writer_aborts_without_receipt_or_revision",
+          "tests.test_native_pg_workspace.NativeWorkspace.test_portal_session_checkout_is_already_server_read_only",
+          "tests.test_native_pg_workspace.NativeWorkspace.test_previous_format_is_rejected_before_workspace_and_service_mutation",
+          "tests.test_native_pg_workspace.NativeWorkspace.test_read_only_server_rejects_write_even_inside_existing_writer",
+          "tests.test_native_pg_workspace.NativeWorkspace.test_read_snapshot_does_not_block_actual_writer",
+          "tests.test_native_pg_workspace.NativeWorkspace.test_table_exists_uses_only_the_exact_current_schema_and_relation_kind"
+        ],
+        "module": "tests.test_native_pg_workspace"
+      },
+      {
+        "defined_ids": [
+          "tests.test_pg_workspace.PostgresWorkspaceTest.test_existing_member_starts_regular_work_without_relabelling_history"
+        ],
+        "module": "tests.test_pg_workspace"
+      }
+    ],
+    "service_inventory_plane": [
+      {
+        "defined_ids": [
+          "tests.test_service_inventory_snapshot.ColdNativeInventorySnapshot.test_dense_current_inventory_keeps_exact_grants_and_one_path",
+          "tests.test_service_inventory_snapshot.ColdNativeInventorySnapshot.test_owner_permissions_reuse_current_paths_with_exact_authority_parity",
+          "tests.test_service_inventory_snapshot.ColdNativeInventorySnapshot.test_signed_inventory_and_owner_revocation_share_one_snapshot",
+          "tests.test_service_inventory_snapshot.PostgresInventorySnapshot.test_dense_current_inventory_keeps_exact_grants_and_one_path",
+          "tests.test_service_inventory_snapshot.PostgresInventorySnapshot.test_owner_permissions_reuse_current_paths_with_exact_authority_parity",
+          "tests.test_service_inventory_snapshot.PostgresInventorySnapshot.test_signed_inventory_and_owner_revocation_share_one_snapshot"
+        ],
+        "module": "tests.test_service_inventory_snapshot"
+      },
+      {
+        "defined_ids": [
+          "tests.test_service_plane_receipts.RetiredReceipts.test_exact_retained_unknown_receipt_and_explicit_reconciliation",
+          "tests.test_service_plane_receipts.RetiredReceipts.test_old_queue_never_enters_current_service_scheduler",
+          "tests.test_service_plane_receipts.RetiredReceipts.test_prior_public_reservation_remains_unknown_without_provider_scheduler",
+          "tests.test_service_plane_receipts.RetiredReceipts.test_retired_owner_notice_keeps_prior_identity_and_private_receipt_hidden",
+          "tests.test_service_plane_receipts.RetiredReceipts.test_retired_paid_verification_rejected_before_any_access"
+        ],
+        "module": "tests.test_service_plane_receipts"
+      }
+    ],
+    "service_review_receipts": [
+      {
+        "defined_ids": [
+          "tests.test_service_review_history.ServiceReviewHistory.test_current_owner_reviews_skip_settled_history"
+        ],
+        "module": "tests.test_service_review_history"
+      },
+      {
+        "defined_ids": [
+          "tests.test_service_receipts.Receipts.test_fresh_owner_only_local_review_across_cold_routes",
+          "tests.test_service_receipts.Receipts.test_lost_read_review_cannot_settle_refund_retry_or_create_work",
+          "tests.test_service_receipts.Receipts.test_owner_cannot_inject_results_or_reuse_another_file",
+          "tests.test_service_receipts.Receipts.test_partial_cost_late_signed_worker_receipt_remains_authoritative",
+          "tests.test_service_receipts.Receipts.test_partial_known_charge_and_unknown_delivery_stay_held",
+          "tests.test_service_receipts.Receipts.test_review_after_revoke_is_audit_only_and_a_late_receipt_blocks_stale_review"
+        ],
+        "module": "tests.test_service_receipts"
+      },
+      {
+        "defined_ids": [
+          "tests.test_service_replay.ServiceReplay.test_exact_receipt_is_private_to_current_actor_not_chat_replay",
+          "tests.test_service_replay.ServiceReplay.test_private_voice_and_shared_search_do_not_rebroadcast_service_results"
+        ],
+        "module": "tests.test_service_replay"
+      }
+    ]
+  },
+  "tree": "c0212fff0bfa86aecba7e08c014bc946374c73f1"
+}
