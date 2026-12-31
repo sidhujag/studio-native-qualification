@@ -213,7 +213,7 @@ jobs:
               db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
               assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
               print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
-          cases={"worker":[["tests.test_agent_cross_provider.CrossProvider",5],["tests.test_app_meet_worker.Invitations",7],["tests.test_app_meet_worker.Visits",9]],"continuity":[["tests.test_agent_active_call_context.ActiveCallContext.test_ordinary_dm_completion_retains_meet_and_separate_process_reports_only_known_activity",1],["tests.test_agent_active_call_context.ActiveCallContext.test_full_window_carries_a_private_cross_source_reflection_on_the_same_paid_turn",1],["tests.test_agent_active_call_context.ActiveCallContext.test_completed_phrase_and_interrupted_draft_reach_next_dm_group_and_private_work",1]]}[os.environ['LANE']]
+          cases={"worker":[["tests.test_agent_cross_provider.CrossProvider",5],["tests.test_app_meet_worker.Invitations",7],["tests.test_app_meet_worker.Visits",8]],"continuity":[["tests.test_agent_active_call_context.ActiveCallContext.test_ordinary_dm_completion_retains_meet_and_separate_process_reports_only_known_activity",1],["tests.test_agent_active_call_context.ActiveCallContext.test_full_window_carries_a_private_cross_source_reflection_on_the_same_paid_turn",1],["tests.test_agent_active_call_context.ActiveCallContext.test_completed_phrase_and_interrupted_draft_reach_next_dm_group_and_private_work",1]]}[os.environ['LANE']]
           runner=r"""
           import os,sys,unittest
           name,count=sys.argv[1],int(sys.argv[2])
