@@ -1,0 +1,119 @@
+{
+  "base": "002f6d07ff54036f13d37c49c6a4a0386eb4b3bc",
+  "tree": "ef6eb20624fd3fa68d38948a915eb27c84d6aaaf",
+  "lanes": {
+    "work": [
+      {
+        "module": "tests.test_cloud_briefing_project_page",
+        "defined_ids": [
+          "tests.test_cloud_briefing_project_page.BriefingProjectPage.test_project_pages_do_not_buffer_unrequested_archive",
+          "tests.test_cloud_briefing_project_page.BriefingProjectPage.test_project_pages_do_not_read_attachment_rows"
+        ]
+      },
+      {
+        "module": "tests.test_native_pg_projects",
+        "defined_ids": [
+          "tests.test_native_pg_projects.ProjectSpine.test_exact_project_work_attachment_and_current_branch",
+          "tests.test_native_pg_projects.ProjectSpine.test_mailbox_metadata_counts_and_native_case_unique",
+          "tests.test_native_pg_projects.ProjectSpine.test_owner_decision_exact_current_receipt_and_no_stale_response",
+          "tests.test_native_pg_projects.ProjectSpine.test_retired_education_work_kind_is_not_authorable"
+        ]
+      },
+      {
+        "module": "tests.test_org_projects",
+        "defined_ids": [
+          "tests.test_org_projects.OrganizationProjects.test_a_reference_prioritizes_a_visible_project_without_granting_access",
+          "tests.test_org_projects.OrganizationProjects.test_board_and_update_cursors_reach_early_blockers_without_crossing_branches",
+          "tests.test_org_projects.OrganizationProjects.test_lead_replaced_then_manager_retired_does_not_strand_work",
+          "tests.test_org_projects.OrganizationProjects.test_malformed_decisions_and_rollback_leave_no_project_or_message",
+          "tests.test_org_projects.OrganizationProjects.test_multiple_references_prioritize_up_to_six_visible_projects_and_preserve_goals",
+          "tests.test_org_projects.OrganizationProjects.test_new_assignment_wakes_only_the_new_lead_and_retries_dont_duplicate_it",
+          "tests.test_org_projects.OrganizationProjects.test_only_manager_can_direct_a_project_and_only_the_lead_can_contribute",
+          "tests.test_org_projects.OrganizationProjects.test_project_board_checks_exact_attachment_pins_in_existing_reads",
+          "tests.test_org_projects.OrganizationProjects.test_recent_limits_preserve_counts_and_work_and_keep_direct_context_useful",
+          "tests.test_org_projects.OrganizationProjects.test_review_pins_the_exact_submission_and_new_progress_reopens_the_project",
+          "tests.test_org_projects.OrganizationProjects.test_subtree_board_assignments_and_context_are_scoped",
+          "tests.test_org_projects.OrganizationProjects.test_succession_preserves_proposer_history_and_direct_report_authority",
+          "tests.test_org_projects.OrganizationProjects.test_unread_invitation_follows_the_latest_submission_but_read_receipts_are_historical",
+          "tests.test_org_projects.OrganizationProjects.test_work_versions_preserve_failures_and_completion_requires_evidence"
+        ]
+      },
+      {
+        "module": "tests.test_org_readers",
+        "defined_ids": [
+          "tests.test_org_readers.IndividualWork.test_historical_reader_assignment_does_not_open_unrelated_media",
+          "tests.test_org_readers.ReaderTests.test_stored_work_handoffs_reach_reader_in_order_and_creator_can_recall_them"
+        ]
+      },
+      {
+        "module": "tests.test_thread_files",
+        "defined_ids": [
+          "tests.test_thread_files.ThreadFiles.test_attached_files_are_exact_and_current",
+          "tests.test_thread_files.ThreadFiles.test_dense_history_is_exhaustive_without_quoting_or_reading",
+          "tests.test_thread_files.ThreadFiles.test_files_shelf_checks_only_the_visible_lookahead",
+          "tests.test_thread_files.ThreadFiles.test_history_omits_simulated_and_inferred_rows",
+          "tests.test_thread_files.ThreadFiles.test_invalid_selectors_rejected",
+          "tests.test_thread_files.ThreadFiles.test_original_media_metadata_only_beyond_first_page",
+          "tests.test_thread_files.ThreadFiles.test_pair_group_dm_and_trash_are_separate",
+          "tests.test_thread_files.ThreadFiles.test_prose_links_match_chat_and_respect_explicit_destinations",
+          "tests.test_thread_files.ThreadFiles.test_reject_non_web_malformed_overlong_and_account_urls",
+          "tests.test_thread_files.ThreadFiles.test_sparse_history_pages_and_continuation_during_new_messages",
+          "tests.test_thread_files.ThreadFiles.test_visible_urls_are_distinct_and_keep_balanced_paths"
+        ]
+      },
+      {
+        "module": "tests.test_org_work_sources",
+        "defined_ids": [
+          "tests.test_org_work_sources.WorkSources.test_distinct_cited_deliverables_keep_current_credit_after_reopen",
+          "tests.test_org_work_sources.WorkSources.test_fresh_work_has_only_private_code_and_ordinary_document_fields"
+        ]
+      },
+      {
+        "module": "tests.test_org_requests",
+        "defined_ids": [
+          "tests.test_org_requests.CurrentRequests.test_daemon_admits_only_current_signed_queue_and_retains_original_unknown",
+          "tests.test_org_requests.CurrentRequests.test_departed_queued_request_is_held_without_provider_or_data",
+          "tests.test_org_requests.CurrentRequests.test_departure_after_dispatch_expiry_preserves_unknown_hold_without_retry"
+        ]
+      },
+      {
+        "module": "tests.test_org_activity",
+        "defined_ids": [
+          "tests.test_org_activity.Activity.test_confirmed_submission_manager_outcome_and_reopening",
+          "tests.test_org_activity.Activity.test_history_cursor_and_read_only_snapshot",
+          "tests.test_org_activity.Activity.test_malformed_and_unknown_keys_do_not_fall_back_to_latest",
+          "tests.test_org_activity.Activity.test_manager_change_preserves_the_actual_proposer_and_current_supervisor",
+          "tests.test_org_activity.Activity.test_owner_submission_is_not_ordinary_owner_chat",
+          "tests.test_org_activity.Activity.test_pages_skip_superseded_submitted_revisions",
+          "tests.test_org_activity.Activity.test_private_simulation_stays_out",
+          "tests.test_org_activity.Activity.test_read_snapshot_batches_selected_owner_project_and_case_cards",
+          "tests.test_org_activity.Activity.test_support_case_shows_only_recorded_outcomes",
+          "tests.test_org_activity.Activity.test_tied_pages_and_current_lead_after_handoff",
+          "tests.test_org_activity.Activity.test_unrelated_chat_and_private_drafts_do_not_infer_an_assignment"
+        ]
+      },
+      {
+        "module": "tests.test_native_pg_signoffs_cases",
+        "defined_ids": [
+          "tests.test_native_pg_signoffs_cases.SignoffsCases.test_actual_public_case_exact_source_revision",
+          "tests.test_native_pg_signoffs_cases.SignoffsCases.test_anonymous_voice_count_replay_and_no_content",
+          "tests.test_native_pg_signoffs_cases.SignoffsCases.test_current_exact_signoff_held_on_withdrawal_not_recreated_from_description"
+        ]
+      },
+      {
+        "module": "tests.test_org_signoffs",
+        "defined_ids": [
+          "tests.test_org_signoffs.Signoffs.test_both_credits_revalidate_approval_work_and_revision",
+          "tests.test_org_signoffs.Signoffs.test_fresh_submission_and_independent_review_reconfirm_both_roles",
+          "tests.test_org_signoffs.Signoffs.test_missing_submission_pin_never_adopts_prose_or_an_unrelated_work",
+          "tests.test_org_signoffs.Signoffs.test_signed_off_exact_work_survives_unrelated_private_drafts",
+          "tests.test_org_signoffs.Signoffs.test_signoff_cannot_outlive_a_submission_pin"
+        ]
+      },
+      {
+        "module": "tests.test_org_project_visibility",
+        "defined_ids": [
+          "tests.test_org_project_visibility.ProjectVisibility.test_held_change_does_not_move_the_read_cursor",
+          "tests.test_org_project_visibility.ProjectVisibility.test_manager_sees_own_assignment_while_team_rotates",
+          "tests.test_org_project_visibility.ProjectVisibility.test_new_project_does_not_reset_the_read_rotation",
+       

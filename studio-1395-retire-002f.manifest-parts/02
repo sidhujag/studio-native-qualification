@@ -1,0 +1,75 @@
+    "tests.test_cloud_learning.Integrations.test_retired_central_social_and_rpc_targets_never_grant_authority",
+          "tests.test_cloud_learning.Integrations.test_registered_healthy_servers_do_not_offer_old_rollout_but_real_service_targets_remain",
+          "tests.test_cloud_learning.Studies.test_owner_desk_reuses_bounded_study_page_without_changing_costs",
+          "tests.test_cloud_learning.Studies.test_outcome_labels_follow_unconfirmed_study_costs",
+          "tests.test_cloud_learning.Studies.test_only_distinct_owner_aggregate_reports_are_recorded",
+          "tests.test_cloud_learning.Studies.test_simulation_has_no_measured_results_or_owner_observations",
+          "tests.test_cloud_learning.Studies.test_stop_after_cold_review_projection_checks_revision_and_deduplicates",
+          "tests.test_cloud_learning.Studies.test_community_rollup_never_takes_owner_counts_or_keeps_a_withdrawn_result",
+          "tests.test_cloud_learning.OwnerRoute.test_older_studies_remain_reachable_with_full_desk_totals",
+          "tests.test_cloud_learning.OwnerRoute.test_owner_read_only_and_fresh_write_gate_without_dispatch",
+          "tests.test_cloud_learning.OwnerRoute.test_authorization_rechecked_after_workspace_lock",
+          "tests.test_cloud_learning.OwnerRoute.test_native_owner_observations_include_missing",
+          "tests.test_cloud_learning.OwnerRoute.test_native_learning_write_rolls_back_if_owner_retires_after_decide",
+          "tests.test_cloud_learning.OwnerRoute.test_cold_receipt_replay_needs_fresh_auth_and_returns_current_board",
+          "tests.test_cloud_learning.OwnerRoute.test_refresh_failure_cannot_roll_back_a_revocation",
+          "tests.test_cloud_learning.OwnerRoute.test_withdraw_closed_result_and_replay_after_restart",
+          "tests.test_cloud_learning.OwnerRoute.test_study_only_owner_actions_and_exact_response_contract"
+        ]
+      }
+    ],
+    "boundary": [
+      {
+        "module": "tests.test_vercel_http",
+        "defined_ids": [
+          "tests.test_vercel_http.VercelHTTP.test_alias_has_its_own_sign_in_and_same_origin_requests",
+          "tests.test_vercel_http.VercelHTTP.test_challenge_session_and_logout_cross_cold_starts",
+          "tests.test_vercel_http.VercelHTTP.test_coordination_boot_requires_production_and_a_release_id",
+          "tests.test_vercel_http.VercelHTTP.test_current_heartbeat_retains_its_age_across_cold_reopen",
+          "tests.test_vercel_http.VercelHTTP.test_expired_daemon_does_not_discard_shared_history_or_owner_access",
+          "tests.test_vercel_http.VercelHTTP.test_history_cursor_is_one_positive_integer",
+          "tests.test_vercel_http.VercelHTTP.test_http_requests_do_not_count_as_daemon_heartbeat",
+          "tests.test_vercel_http.VercelHTTP.test_independent_owner_message_is_private_idempotent_and_replayed_only_to_recipient",
+          "tests.test_vercel_http.VercelHTTP.test_independent_reader_agrees_with_the_daemon_across_deployments",
+          "tests.test_vercel_http.VercelHTTP.test_misconfiguration_does_not_start",
+          "tests.test_vercel_http.VercelHTTP.test_only_owner_can_set_guidance_for_the_same_current_role",
+          "tests.test_vercel_http.VercelHTTP.test_owner_history_and_reports_have_independent_windows",
+          "tests.test_vercel_http.VercelHTTP.test_policy_changes_require_new_sign_in",
+          "tests.test_vercel_http.VercelHTTP.test_presence_requires_matching_release_and_capacity",
+          "tests.test_vercel_http.VercelHTTP.test_rejects_ambiguous_cookies_and_unsupported_requests",
+          "tests.test_vercel_http.VercelHTTP.test_retired_public_operation_is_not_registered",
+          "tests.test_vercel_http.VercelHTTP.test_signed_out_owner_does_not_finish_a_waiting_guidance_edit",
+          "tests.test_vercel_http.VercelHTTP.test_surface_and_request_validation",
+          "tests.test_vercel_http.VercelHTTP.test_team_cases_show_only_public_metadata"
+        ]
+      },
+      {
+        "module": "tests.test_native_pg_media_fence",
+        "defined_ids": [
+          "tests.test_native_pg_media_fence.MediaFence.test_read_after_waiting_for_retirement_does_not_recover_old_snapshot",
+          "tests.test_native_pg_media_fence.MediaFence.test_read_fence_waits_for_existing_preview_then_removal_retires_it",
+          "tests.test_native_pg_media_fence.MediaFence.test_repeatable_read_default_cannot_recover_removed_preview"
+        ]
+      },
+      {
+        "module": "tests.test_agent_signed_source_dispatch",
+        "defined_ids": [
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_addressed_group_replaced_at_connect",
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_combined_page_and_preview_denies_changed_page",
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_combined_page_and_preview_denies_changed_sibling",
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_combined_page_and_preview_denies_replaced_preview",
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_combined_page_and_preview_has_one_coherent_late_proof",
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_current_preview_healthy",
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_direct_partial_attachment_removed_at_connect",
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_local_revocation_during_positive_proof_never_posts",
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_non_callable_verifier_does_not_reserve",
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_ordinary_failed_choice_remains_held",
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_retire_media_lesson_only_on_signed_removal",
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_selected_shared_page_withdrawn_at_connect",
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_shared_page_wrong_signed_member_is_not_current",
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_source_verifier_requires_explicit_true"
+        ]
+      }
+    ]
+  }
+}

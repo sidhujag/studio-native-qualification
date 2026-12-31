@@ -1,0 +1,14 @@
+portal/storyboard.js
+scripts/encode_story.cjs
+studio/org_storyboard.py
+studio/story_render.py
+tests/storyboard_caption_static.cjs
+tests/storyboard_marker_direction_static.cjs
+tests/storyboard_video.cjs
+tests/test_story_captions.py
+tests/test_storyboard.py
+tests/test_storyboard_caption_reuse.py
+tests/test_storyboard_layout_static.py
+tests/test_storyboard_preview_projection.py
+tests/test_storyboard_review_scale.py
+tests/test_storyboard_text.py
