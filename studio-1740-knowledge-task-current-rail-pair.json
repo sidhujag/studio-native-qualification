@@ -1,0 +1,1 @@
+{"base":"b7a409733a7b293062bde7281adba647d1098ea6","pre":"5e87f10ae3b40c0a7b7c2aa5be6a64a4c3f4c750","post":"a4e655b5bcc38b9eb57284fa76342771e14d098b","changes":[["    task:(key,back)=>tools.openTask(key,back),showChat","    task:(key,back)=>{\n      const opened=tools.openTask(key,back);\n      if(opened&&visible()&&!thread())highlight();\n      return opened;\n    },showChat"]]}
