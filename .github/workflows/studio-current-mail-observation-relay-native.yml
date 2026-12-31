@@ -1,0 +1,144 @@
+name: Studio current mailbox, observation and relay receipt native qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-current-mail-observation-relay-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 6dd5eb140debd210e336a3a3ea8987c9858c1211
+  STUDIO_QUAL_TREE: 4acbb4fd54349715bb087caeb8d1f769f99da835
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [mailbox, mailbox_reopen, mail_receipt_recovery, mail_work, mail_context, observation_correction, unified, reply_recovery, call_memory, relay, cooperation, chat]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact public source and disposable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-local-reminder.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "6dd5eb140debd210e336a3a3ea8987c9858c1211"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "4acbb4fd54349715bb087caeb8d1f769f99da835"
+          test -z "$(git -C source status --porcelain)"
+          while read -r hash path; do
+            test "$(git -C source hash-object "$path")" = "$hash"
+          done <<'PINS'
+          f419817701d4ed09c3b33219383b2413fa795d3c studio/agent_mailbox.py
+          9addf4cca6080c0363c9b9c8ee3cbed8fda57fe1 tests/test_agent_mailbox.py
+          6ab3b04fe8c06312fe1d91a06aac8fc9530c944b studio/agent_call_memory.py
+          d7541eb7bc170a310c1ee2e6976fe975203642f5 studio/agent_messages.py
+          1d05e2e7c9f277e19a55b015327765d17ae4df3a studio/agent_observation_turn.py
+          edb7764ee038952cf8f18b0a1fba1397791811e1 tests/test_agent_context_evidence.py
+          b5088418ee99e96148592f5951d485e08254fd5b tests/test_agent_history_corrections.py
+          a899eb3fbad9a2cf703747f4d89d605d71573bef tests/test_agent_pending_studio_stream.py
+          6a626c77dfcd4b4548f6075167d08ad3b739ef00 tests/test_agent_unified_experience.py
+          cd972458ad4fbcfd671bbe3abe6dc2cc0366f161 studio/agent_relay.py
+          0696fbe148eb04a330b096282749eece0265a90e tests/test_agent_relay.py
+          adc27433cc09e5f1dac361cff29b5ef8bc5286d3 tests/test_agent_mailbox_reply_receipts.py
+          63fbf61817e34c835434236bb0d3fbad33ba4025 tests/test_agent_pending_mailbox_index.py
+          55c03538d90b7b35c539e44226b8103a56651b4c tests/test_agent_mail_memory_accounting.py
+          ebc186c396537e45070a735f15e1fcaa8067a10a tests/test_agent_worker_mail.py
+          109ac2bf5f936d632fc486bd5fbbfae3b32a5d25 tests/test_agent_mail_pricing.py
+          4461f6193e6159dac27c07266efe14d74f244899 tests/test_agent_mail_quota.py
+          3ca6b590ec4e018b4f43dd9e1857336bffce7b6d tests/test_agent_mail_one_brain.py
+          90c6900f009326730f6b6813cf6d72bc4ca0d8da tests/test_agent_mail_context.py
+          91d515a3286c08c0092d5edc91c6b8bb6e8cb0fd tests/test_agent_native_mail_own_archive.py
+          6db579d0159060fb6011021ef79faa099d7872c6 tests/test_agent_reply_recovery.py
+          8437920e8368fb8cba347c6cb720e19a721b1d4f tests/test_agent_call_memory.py
+          cd8be7833286b19991bf47a2edbaf17840ba682a tests/test_agent_recall_identity.py
+          419dce1b39011f9102c5157d69c934b947d7e87a tests/test_agent_live_optional_arguments.py
+          2ac45c92bd2a24c56a10f65a9d7d662a6723f6f0 tests/test_live_context_refresh.py
+          c91372ef73c37f26aef5e320fa8de374f2746ed7 tests/test_meet_local_recall.py
+          36f6a9a683028c14b77053afc8a4780c887e592a tests/test_agent_private_status_credentials.py
+          249939197f90b862ac1cdd8b81900ec235b73c7e tests/test_agent_relay_queue_index.py
+          1aa0f916299ae75cffc1f0b31d051126182c008f tests/test_agent_goal_queue.py
+          af2dcce98fed7cdfcfd20026d08dd7932b698778 tests/test_agent_decisions.py
+          fcb83a2d16f21846f8cfc5f7bc99b360f65b2a69 tests/test_agent_cooperation.py
+          130c446ee8d79d3933ba1f96fd8a69a5caee8f07 tests/test_agent_cooperation_delivery.py
+          de039bebe33c27768bb836e55dd76c1557efa9bf tests/test_agent_discovery.py
+          e3aac2135cc12ab2a534766721d4079bd7b80ad3 tests/test_agent_chat.py
+          71512f1b28ee24ca40a5cd20f91103e34f15525b studio/agent_inference.py
+          a3efa82581675fa0fba884ccc9cd750969db8ce1 studio/agent_assignment.py
+          15c32b70157ad5be73197a3d2566678850af892b studio/agent_live_sdk.py
+          cdd6e6ec9343bbafc1a4ae4be9a0cf16cda91be0 studio/agent_live.py
+          06e5c346201009580222d4cb43dc7c4a8f870dae studio/agent_store.py
+          bd01ca3bc05fd5cf736a232ab1f0b91f566d903c studio/agent_worker.py
+          fc693e8c760c9a039910169516db4874c5902ef2 tests/native_pg_fixture.py
+          c34c9b42162824d3e93a2ff8a4fd6bec7cc0a69b studio/pg_workspace.py
+          PINS
+          while read -r bytes hash sha path; do
+            manifest="$ci/$path"
+            test "$(wc -c < "$manifest")" = "$bytes"
+            test "$(git hash-object "$manifest")" = "$hash"
+            printf '%s  %s\n' "$sha" "$manifest" | sha256sum -c -
+            cp "$manifest" "$work/$path"
+          done <<'MANIFESTS'
+          13052 0acc8fae77420ce0bf3f5dc580f932cc682a9627 8b24683127259b7f7937e5853954672febab9d81c63a285cc64755bc811b2f78 studio-current-mail-observation-relay-native-part1.json
+          13254 6f761eb1aa1094bce26effa255dc4088e2020051 f2f4a6ab14cf9cd580e66545076e9c3ede9af8372641cccb8130f730980627c1 studio-current-mail-observation-relay-native-part2.json
+          11300 cdeb80d81c19b0ed4f1c1b139835fcde87180c78 80c63bccda78754c5189e2dca2d87757f483e9388a7f8b7f00c779d8edca5c01 studio-current-mail-observation-relay-native-part3.json
+          5367 6650686c67fb44f1b8bfc2b5ebd58d5b1dfd5d7b c4f8f9456383a5ee1b690b9a83a20c2430e89956f5d656af0ec534a88b4758de studio-current-mail-observation-relay-native-part4.json
+          MANIFESTS
+          # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          harness="$ci/studio-current-mail-observation-relay-native-run-local.sh"
+          test "$(git hash-object "$harness")" = '9a2f68cd4384e9ab05f53310143e33804d7317f0'
+          printf '%s  %s\n' '1ff1b240d0df7eab1c35dfca93a7737091726ca716feb3381f1e0224c342b612' "$harness" | sha256sum -c -
+          cp "$harness" "$work/run-local.sh"
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-local.sh"
