@@ -1,0 +1,234 @@
+diff --git a/portal/app.js b/portal/app.js
+index cd7c979..f063e8c 100644
+--- a/portal/app.js
++++ b/portal/app.js
+@@ -1548,7 +1548,12 @@
+   const id=(task?button.previousElementSibling:button)?.dataset.member;
+   if(id){
+     const r=task&&button.getBoundingClientRect();
+-    return {section,id,task,taskVisible:!!r&&r.top>=0&&r.bottom<=innerHeight};
++    const taskVisible=!!r&&r.top>=0&&r.bottom<=innerHeight;
++    // The exact parked owner task is a keyboard stop, not the visible
++    // passage being read. Capture its current surviving People landmarks.
++    const parkedTask=task&&!taskVisible&&section.id==="people"&&owner()&&hasRail()&&button===document.activeElement?
++      {control:button,reading:directoryReadingMarker(button,true),scroll:scrollY,scope:directoryReaderScope()}:null;
++    return {section,id,task,taskVisible,parkedTask};
+   }
+ }
+ function memberControl(anchor){
+@@ -1593,8 +1598,16 @@
+     (rows.find(b=>b.dataset.group===anchor.group)||rows.find(b=>b.dataset.group===filter)||$("find")).focus({preventScroll:true});
+     return;
+   }
+-  const target=memberControl(anchor)||$("find");
++  const target=memberControl(anchor)||$("find"),parked=!fromChat&&anchor.parkedTask;
++  if(parked&&![parked.control,document.body,target].includes(document.activeElement))return;
+   target.focus({preventScroll:true});
++  if(parked&&document.activeElement===target&&target.dataset.taskKey===anchor.task&&owner()&&hasRail()&&
++     parked.scope===directoryReaderScope()){
++    if(!parked.reading.some(reading=>restoreDirectoryReading(target,reading,true))){
++      const top=Math.min(parked.scroll,Math.max(0,document.scrollingElement.scrollHeight-innerHeight));
++      if(scrollY!==top)scrollTo({top,behavior:"instant"});
++    }
++  }
+   // The viewport can shrink while a conversation is open. Reveal the
+   // returning member once. Passive roster updates only follow a visible task.
+   if((fromChat||anchor.task&&anchor.taskVisible)&&document.activeElement===target&&!elementPlacement(target)?.full)
+@@ -1621,30 +1634,38 @@
+ // A parked viewer reading a different card owns the visible card, not the
+ // numeric page offset. Keep its original top through native pixel rounding
+ // only while the same focus, scope, viewport and actual offset survive.
+-function directoryReadingMarker(focused){
+-  const scope=JSON.stringify([filter,$("find").value,onlyWorking,rosterMode,innerWidth,innerHeight]);
++function directoryReaderScope(){return JSON.stringify([filter,$("find").value,onlyWorking,rosterMode,innerWidth,innerHeight]);}
++function directoryReadingMarker(focused,all=false){
++  const scope=directoryReaderScope();
+   const prior=directoryReading.get(focused);
+   const rows=[...$("people").querySelectorAll("button.person[data-member]")];
+   const visible=row=>{
+     const r=row.getBoundingClientRect();
+     return directoryFocusVisible(row)&&row.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+   };
+   const retained=prior&&prior.scope===scope&&prior.scroll===scrollY&&rows.find(row=>row.dataset.member===prior.id&&row.textContent===prior.label&&visible(row));
++  if(all){
++    const candidates=rows.filter(row=>row!==focused&&visible(row)&&rows.filter(other=>other.dataset.member===row.dataset.member).length===1);
++    return [...(retained&&candidates.includes(retained)?[retained]:[]),...candidates.filter(row=>row!==retained)].map(marker=>({
++      id:marker.dataset.member,label:marker.textContent,scope,top:marker===retained?prior.top:marker.getBoundingClientRect().top}));
++  }
+   const marker=retained||rows.find(row=>row!==focused&&visible(row));
+   if(!marker||rows.filter(row=>row.dataset.member===marker.dataset.member).length!==1){directoryReading.delete(focused);return;}
+   return {id:marker.dataset.member,label:marker.textContent,scope,top:retained?prior.top:marker.getBoundingClientRect().top};
+ }
+-function restoreDirectoryReading(target,reading){
++function restoreDirectoryReading(target,reading,ownerTask=false){
+   directoryReading.delete(target);
+-  if(owner()||hasRail()||document.activeElement!==target||reading.scope!==JSON.stringify([filter,$("find").value,onlyWorking,rosterMode,innerWidth,innerHeight]))return;
++  if((ownerTask?!(owner()&&hasRail()&&target.matches("#people .task-jump[data-task-key]")):owner()||hasRail())||
++     document.activeElement!==target||reading.scope!==directoryReaderScope())return;
+   const matches=[...$("people").querySelectorAll("button.person[data-member]")].filter(row=>row.dataset.member===reading.id);
+   if(matches.length!==1||matches[0].textContent!==reading.label)return;
+   const marker=matches[0],ideal=scrollY+marker.getBoundingClientRect().top-reading.top;
+   const max=document.scrollingElement.scrollHeight-innerHeight;
+   if(ideal<0||ideal>max)return;
+   if(Math.abs(ideal-scrollY)>.5)scrollTo({top:Math.round(ideal),behavior:"instant"});
+-  if(Math.abs(marker.getBoundingClientRect().top-reading.top)<=1)
+-    directoryReading.set(target,{...reading,scroll:scrollY});
++  if(Math.abs(marker.getBoundingClientRect().top-reading.top)<=1){
++    directoryReading.set(target,{...reading,scroll:scrollY});return true;
++  }
+ }
+ function watchDirectoryReaders(){
+   const filters=$("filters");
+diff --git a/portal/apps-shell.css b/portal/apps-shell.css
+index a60e23e..a1cadd3 100644
+--- a/portal/apps-shell.css
++++ b/portal/apps-shell.css
+@@ -84,7 +84,7 @@
+ .apps-host:modal{width:min(880px,94vw);height:min(850px,92dvh)}
+ .apps-host.apps-expanded:modal{width:100vw;height:100dvh;border:0;border-radius:0;margin:0;inset:0}
+ .apps-host[open]:not(:modal){position:static;width:100%;height:100%;margin:0;
+- min-height:0;border:0;border-left:1px solid #293632;border-radius:0}
++ min-height:0;border:0;border-inline-start:1px solid #293632;border-radius:0}
+ #participant-home .ph-space>.apps-host[open]:not(:modal){flex:0 0 clamp(340px,33vw,480px)}
+ #detail[open]:not(.view-only):has(>.apps-host[open]:not(:modal)){
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,33vw,480px);
+diff --git a/tests/apps_shell.cjs b/tests/apps_shell.cjs
+index 8cb85ab..4f1c6be 100644
+--- a/tests/apps_shell.cjs
++++ b/tests/apps_shell.cjs
+@@ -7491,3 +7491,50 @@
+  console.log("PRIVATE_TABLE_OVERFLOW_HINT",JSON.stringify({role,dir,initial,enlarged,restored}));
+  assert.deepEqual(writes,[]);assert.ok(!requests.some(d=>["call","share","vote","respond","preferences"].includes(d.action)));
+ });
++
++for(const role of ["owner","participant"])for(const dir of ["ltr","rtl"])
++test("Apps dock · native logical chat seam and roundtrip "+role+" "+dir,async t=>{
++  const {p,dm,pick,writes,requests}=await mount(t,{role,width:1320,height:846,rasterScreenshot:true});
++  const owner=role==="owner";if(owner)await dm();
++  await p.evaluate(d=>document.documentElement.dir=d,dir);
++  const draft=p.locator(owner?"#draft":".ph-main textarea");
++  await draft.fill("Keep this exact draft");await draft.evaluate(e=>e.setSelectionRange(2,8));
++  await pick(owner?"#send":".ph-main");
++  const host=p.locator(".apps-host"),form=host.locator(".ap-form");
++  await p.waitForSelector(".apps-host[open]:not(:modal)");await form.waitFor();
++  const exact=await form.elementHandle(),beforeRequests=requests.length;
++  async function geometry(){
++    return host.evaluate((el,owner)=>{
++      const r=el.getBoundingClientRect(),other=document.querySelector(owner?"#chat-body":".ph-main").getBoundingClientRect(),s=getComputedStyle(el);
++      return {host:r.toJSON(),other:other.toJSON(),direction:s.direction,left:s.borderLeftWidth,right:s.borderRightWidth,
++        start:s.borderInlineStartWidth,end:s.borderInlineEndWidth,color:s.borderInlineStartColor,modal:el.matches(":modal")};
++    },owner);
++  }
++  async function paint(){
++    const bytes=await host.screenshot({animations:"disabled",scale:"css",caret:"hide"});
++    const raster=await browser.newPage();
++    try{return await raster.evaluate(async bytes=>{
++      const im=new Image();im.src="data:image/png;base64,"+btoa(bytes.map(b=>String.fromCharCode(b)).join(""));await im.decode();
++      const c=document.createElement("canvas");c.width=im.naturalWidth;c.height=im.naturalHeight;const ctx=c.getContext("2d");ctx.drawImage(im,0,0);
++      const y=Math.floor(c.height*.63),measure=x=>{const r=ctx.getImageData(x,y-10,1,21).data;return Array.from({length:21},(_,i)=>r[i*4]===41&&r[i*4+1]===54&&r[i*4+2]===50).filter(Boolean).length;};
++      return {width:c.width,left:measure(0),right:measure(c.width-1)};
++    },[...bytes]);}finally{await raster.close();}
++  }
++  async function check(){
++    const g=await geometry(),pixels=await paint();
++    console.log("APP_DOCK_LOGICAL_SEAM",JSON.stringify({role,dir,g,pixels}));
++    assert.equal(g.direction,dir);assert.equal(g.modal,false);
++    assert.ok(Math.abs(dir==="ltr"?g.host.left-g.other.right:g.host.right-g.other.left)<1,"actual chat and app adjacency");
++    assert.deepEqual([g.left,g.right],dir==="ltr"?["1px","0px"]:["0px","1px"]);
++    assert.equal(g.start,"1px");assert.equal(g.end,"0px");assert.equal(g.color,"rgb(41, 54, 50)");
++    assert.equal(dir==="ltr"?pixels.left:pixels.right,21);assert.ok((dir==="ltr"?pixels.right:pixels.left)<21);
++  }
++  await check();
++  await p.setViewportSize({width:980,height:700});await p.waitForSelector(".apps-host:modal");
++  const modal=await geometry();assert.equal(modal.modal,true);
++  assert.ok(await exact.evaluate(el=>el.isConnected));
++  await p.setViewportSize({width:1320,height:846});await p.waitForSelector(".apps-host[open]:not(:modal)");
++  assert.ok(await exact.evaluate(el=>el.isConnected));await check();
++  assert.equal(await draft.inputValue(),"Keep this exact draft");assert.deepEqual(await draft.evaluate(e=>[e.selectionStart,e.selectionEnd]),[2,8]);
++  assert.equal(requests.length,beforeRequests);assert.deepEqual(writes,[]);
++});
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+index 5fa8250..733b548 100644
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -31318,7 +31318,7 @@
+   assert.deepEqual(posts,[]);
+ });
+ 
+-for(const width of [320,1180])for(const mode of ["visible","clipped","offscreen"])test("Team task identity · same task after earlier members retire "+mode+" at "+width,async t=>{
++for(const width of [320,1180])for(const mode of ["visible","clipped","offscreen","no marker","newer focus","changed task","removed task"])test("Team task identity · same task after earlier members retire "+mode+" at "+width,async t=>{
+   const {p,open,handlers,reads,posts}=await chatDesk(t,width);
+   const roster=handlers.snapshot().members;
+   for(let i=0;i<8;i++)roster.push({id:"before-"+i,name:"Earlier member "+i,role:"Contributor",sector:"engineering",manager_id:"eng"});
+@@ -31333,21 +31333,66 @@
+     hit:el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))};};
+   const before=await task.evaluate(bounds);
+   assert.ok(before.active&&before.visible&&before.top>=0&&before.bottom<=340&&before.hit,JSON.stringify(before));
+-  let deliberate;
++  const markers=()=>p.evaluate(()=>[...document.querySelectorAll("#people button.person[data-member]")].flatMap(row=>{
++    const r=row.getBoundingClientRect(),hit=row.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2));
++    return r.width>0&&r.height>0&&r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth&&hit?
++      [{id:row.dataset.member,label:row.textContent,top:r.top}]:[];
++  }));
++  let deliberate,reading;
+   if(mode!=="visible"){
+     await task.evaluate((el,mode)=>scrollBy({top:el.getBoundingClientRect().bottom+(mode==="clipped"?-6:40),behavior:"instant"}),mode);
+     deliberate=await task.evaluate(bounds);
+     assert.ok(deliberate.active&&deliberate.visible&&deliberate.top<0&&(mode==="clipped"?deliberate.bottom>0:deliberate.bottom<=0),JSON.stringify(deliberate));
++    reading=await markers();assert.ok(reading.length>0);
+   }
+   const old=await task.elementHandle(),privateReads=reads.filter(op=>["worklog","messages","conversation"].includes(op)).length;
+   for(let i=0;i<6;i++)roster.splice(roster.findIndex(r=>r.id==="before-"+i),1);
+-  await p.clock.fastForward(5200);await p.waitForFunction(el=>!el.isConnected,old);
+-  const after=await task.evaluate(bounds);
++  if(mode==="no marker"){
++    const gone=new Set(reading.map(m=>m.id));assert.ok(!gone.has("target"));
++    for(let i=roster.length-1;i>=0;i--)if(gone.has(roster[i].id))roster.splice(i,1);
++  }
++  const member=roster.find(r=>r.id==="target");
++  if(mode==="changed task")member.assignment={...member.assignment,key:"peer:57",title:"Review a different release"};
++  if(mode==="removed task")delete member.assignment;
++  const snap=handlers.snapshot,started=Promise.withResolvers(),held=Promise.withResolvers();
++  t.after(()=>held.resolve());
++  if(mode==="newer focus")handlers.snapshot=async()=>{started.resolve();await held.promise;return snap();};
++  const timing=p.clock.fastForward(5200);let newer;
++  if(mode==="newer focus"){
++    await started.promise;await p.focus("#find");newer=await p.evaluate(()=>scrollY);held.resolve();
++  }
++  await timing;await p.waitForFunction(el=>!el.isConnected,old);
++  if(mode==="changed task")await task.filter({hasText:member.assignment.title}).waitFor();
+   assert.equal(reads.filter(op=>["worklog","messages","conversation"].includes(op)).length,privateReads);
+   assert.deepEqual(posts,[]);
++  if(mode==="newer focus"){
++    assert.ok(await p.locator("#find").evaluate(el=>el===document.activeElement));
++    assert.equal(await p.evaluate(()=>scrollY),newer);return;
++  }
++  if(mode==="changed task"||mode==="removed task"){
++    assert.ok(await person.evaluate(el=>el===document.activeElement));
++    if(mode==="removed task")assert.ok(await person.evaluate(el=>!el.closest(".directory-contact")?.querySelector(".task-jump")));
++    else assert.equal(await task.getAttribute("data-task-key"),"peer:57");
++    return;
++  }
++  const after=await task.evaluate(bounds);
+   assert.ok(after.active&&after.visible,JSON.stringify({before,deliberate,after}));
+-  if(deliberate)assert.ok(after.bottom<=0&&Math.abs(after.y-deliberate.y)<=1,JSON.stringify({deliberate,after}));
+-  else assert.ok(after.top>=0&&after.bottom<=340&&after.hit,JSON.stringify({before,after}));
++  assert.equal(await task.getAttribute("data-task-key"),"peer:31");
++  if(deliberate){
++    // A row removed above the reader changes document offsets. Keep the
++    // exact visible surviving record, or the clamped old offset when none
++    // survives, without exposing the deliberately parked task.
++    const current=await markers(),survivors=reading.flatMap(m=>current.filter(n=>n.id===m.id&&n.label===m.label).map(n=>({id:m.id,delta:n.top-m.top})));
++    const max=await p.evaluate(()=>Math.max(0,document.scrollingElement.scrollHeight-innerHeight));
++    console.log("TEAM_RETIREMENT_READER",JSON.stringify({width,mode,deliberate,after,reading,current,survivors,max}));
++    assert.ok(after.top<0&&!after.hit,JSON.stringify({deliberate,after}));
++    if(mode==="no marker"){
++      assert.equal(survivors.length,0);assert.equal(after.y,Math.min(deliberate.y,max));
++    }else{
++      assert.ok(survivors.length>0&&survivors.some(m=>Math.abs(m.delta)<=1),JSON.stringify({reading,current,survivors}));
++      assert.ok(mode==="clipped"?after.bottom>0&&after.bottom<=deliberate.bottom+1:after.bottom<=0,JSON.stringify({deliberate,after}));
++    }
++  }else assert.ok(after.top>=0&&after.bottom<=340&&after.hit,JSON.stringify({before,after}));
+ });
+ for(const width of [320,1180])for(const mode of ["auto","manual","moved"])test("Task filters · passive read failure and exact page recovery "+mode+" at "+width,async t=>{
+   const {p,handlers,reads,kept,posts}=await taskChat(t,width),original=handlers.worklog;
