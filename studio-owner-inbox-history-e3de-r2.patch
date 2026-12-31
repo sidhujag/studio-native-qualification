@@ -1,0 +1,174 @@
+diff --git a/portal/app.js b/portal/app.js
+--- a/portal/app.js
++++ b/portal/app.js
+@@ -462,7 +462,7 @@
+     const side=tools.reading();
+     if(side&&latest)return null;
+     const box=side||$("messages");
+-    if(!selected||!$("detail").open||$("chat-history").open||apps?.obscured()||document.hidden||!document.hasFocus()||
++    if(!selected||!$("detail").open||$("chat-history").open||$("chat-inbox").open||apps?.obscured()||document.hidden||!document.hasFocus()||
+        waitingRoster||!box.clientHeight)return null;
+     if(latest&&(messageCursor||box.scrollHeight-box.scrollTop-box.clientHeight>=40))return null;
+     return conversation();
+@@ -2649,7 +2649,7 @@
+     if(conversation()&&$("detail").classList.contains("rail-only")){
+       $("rail-close").click(); // existing resume-chat path restores the composer/scroll
+     }else{
+-      const target=$("detail").open?$("rail-history"):view==="activity"?$("work-history"):$("team-threads");
++      const target=$("detail").open?$(conversation()&&$("chat-rail").hidden?"rail-toggle":"rail-history"):view==="activity"?$("work-history"):$("team-threads");
+       target.focus({preventScroll:true});
+     }
+   }
+diff --git a/portal/inbox.js b/portal/inbox.js
+--- a/portal/inbox.js
++++ b/portal/inbox.js
+@@ -428,7 +428,7 @@
+     railReturn=$("rail-priority").contains(active)?active:null;
+     workReturn=active===$("open-inbox");
+     permissions();
+-    dialog.showModal();
++    dialog.showModal();release();
+   };
+   function closeInbox(){
+     const opener=railReturn;railReturn=null;workReturn=false;
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -60563,3 +60563,137 @@
+  }
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ });
++
++for(const width of [960,1180])for(const mode of ["visible","obscured","reopen"])test("Owner Inbox actual modal · "+mode+" latest DM at "+width,async t=>{
++ const {p,start,aster,handlers,posts}=await chatDesk(t,width);
++ let latest=78,through=78,projections=0;
++ const thread="dm:coordinator",other=Array.from({length:8},(_,i)=>({thread:"group:"+(100+i),id:200-i,title:"Other channel "+i,kind:"mention",sender:"eng",count:1}));
++ handlers.messages=member=>({member,items:[
++   {id:78,member_id:"coordinator",body:"Earlier visible message",created_at:now},
++   ...Array.from({length:latest-78},(_,i)=>({id:79+i,member_id:"coordinator",body:"New unread message "+(79+i),created_at:now+i+1}))
++ ]});
++ handlers.inbox=()=>{projections++;const rows=latest>through?[...other,{thread,id:latest,kind:"dm",sender:"coordinator",count:latest-through}]:other;
++   return {unread:rows.reduce((sum,r)=>sum+r.count,0),latest:rows};};
++ handlers.seen=body=>{if(body.thread===thread)through=Math.max(through,body.through);return {through:body.through};};
++ await start();await p.click(aster);await p.getByText("Earlier visible message",{exact:true}).waitFor();
++ const opener=p.locator("#rail-inbox"),dialog=p.locator("#chat-inbox"),feed=p.locator("#messages"),seen=()=>posts.filter(r=>r.op==="seen").map(r=>r.body);
++ const observations=[],expected=[];
++ for(const id of mode==="reopen"?[79,80]:[79]){
++   if(mode!=="visible"){
++     await opener.press("Enter");await dialog.waitFor();
++     assert.ok(await dialog.evaluate(el=>el.matches(":modal")&&el.contains(document.activeElement)));
++     assert.ok(await feed.evaluate(el=>el.clientHeight>0));
++   }
++   const before=projections;latest=id;
++   await p.clock.fastForward(16000);
++   const post=p.locator('#messages article[data-message="'+id+'"]');
++   await post.waitFor({state:"attached"});
++   for(let i=0;i<100&&projections===before;i++)await p.waitForTimeout(10);
++   assert.ok(projections>before);
++   await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
++   const place=()=>post.evaluate(el=>{
++     const body=el.querySelector(".bubble"),r=body.getBoundingClientRect(),port=el.parentElement.getBoundingClientRect(),
++       dialog=document.querySelector("#chat-inbox"),d=dialog.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,hit=document.elementFromPoint(x,y);
++     return {modal:dialog.matches(":modal"),focus:dialog.contains(document.activeElement),intersects:r.bottom>port.top&&r.top<port.bottom,
++       physical:x>=d.left&&x<=d.right&&y>=d.top&&y<=d.bottom,hit:el.contains(hit),scrollGap:el.parentElement.scrollHeight-el.parentElement.scrollTop-el.parentElement.clientHeight};
++   });
++   const during=await place();
++   if(mode!=="visible"){
++     assert.ok(during.modal&&during.focus&&during.intersects&&during.physical&&!during.hit&&during.scrollGap<40,JSON.stringify(during));
++     await p.keyboard.press("Tab");await p.clock.fastForward(16000);
++     assert.ok(await dialog.evaluate(el=>el.matches(":modal")&&el.contains(document.activeElement)));
++     observations.push({id,during,beforeClose:seen(),expected:[...expected],currentRows:await dialog.locator('[data-thread="'+thread+'"]').count()});
++     await p.locator("#inbox-close").press("Enter");await dialog.waitFor({state:"hidden"});
++     // Closing does not force a new request. The next normal read can
++     // acknowledge the now-visible latest message.
++     await p.clock.fastForward(16000);
++   }else assert.ok(!during.modal&&during.intersects&&during.hit&&during.scrollGap<40,JSON.stringify(during));
++   await p.waitForFunction(id=>{const post=document.querySelector('#messages [data-message="'+id+'"] .bubble');if(!post)return false;const r=post.getBoundingClientRect();return post.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));},id);
++   for(let i=0;i<100&&through!==id;i++)await p.waitForTimeout(10);
++   expected.push({thread,through:id});
++   assert.deepEqual(seen(),expected);
++   await p.waitForSelector('#open-inbox[aria-label="Inbox, 8 unread"]',{state:"attached"});
++   assert.equal(await p.getAttribute("#open-inbox","aria-label"),"Inbox, 8 unread");
++ }
++ console.log("OWNER_INBOX_OBSCURED_READ",JSON.stringify({width,mode,observations,seen:seen()}));
++ for(const observation of observations){
++   assert.deepEqual(observation.beforeClose,observation.expected);
++   assert.equal(observation.currentRows,1);
++ }
++ assert.deepEqual(posts,expected.map(body=>({op:"seen",body})));
++});
++
++for(const width of [960,1180])test("Owner Inbox presence lock · modal opens at "+width,async t=>{
++ // Both pages intercept every request before navigation. Native WebKit cannot
++ // fulfill synthetic HTTPS in offline mode; keep it online with the same routes.
++ const context=await browser.newContext({viewport:{width,height:760},offline:browser.browserType().name()!=="webkit",ignoreHTTPSErrors:true,serviceWorkers:"block"});
++ const {p,start,aster,handlers,posts,reads}=await chatDesk(t,width,{engine:{newPage:()=>context.newPage(),browserType:()=>browser.browserType()}});
++ t.after(()=>context.close());
++ await p.addInitScript(()=>{
++   window.Notification=class{static permission="granted";static async requestPermission(){return "granted";}close(){}};
++   localStorage.setItem("studio.chat.alerts","1");
++ });
++ handlers.inbox=()=>({unread:0,latest:[]});
++ const observer=await p.context().newPage();
++
++ await observer.route("**/*",route=>route.fulfill({contentType:"text/html",body:"<!doctype html><title>Offline lock observer</title>"}));
++ await observer.goto(origin+"/observer");
++ await p.bringToFront();
++ await start();await p.click(aster);await p.getByText("Hello from coordinator",{exact:true}).waitFor();
++ const name="studio-reading-dm:coordinator";
++ await p.waitForFunction(async key=>(await navigator.locks.query()).held.some(lock=>lock.name===key),name);
++ await pauseAfterSetup(p);
++ const held=()=>observer.evaluate(async key=>(await navigator.locks.query()).held.some(lock=>lock.name===key),name);
++ assert.ok(await held());
++ const opener=p.locator("#rail-inbox"),dialog=p.locator("#chat-inbox"),before=reads.length;
++ await opener.press("Enter");await dialog.waitFor();
++ assert.ok(await dialog.evaluate(el=>el.matches(":modal")&&el.contains(document.activeElement)&&document.hasFocus()));
++ let stale=await held();
++ for(let i=0;i<50&&stale;i++){await observer.waitForTimeout(10);stale=await held();}
++ assert.equal(reads.length,before);
++ await p.locator("#inbox-close").press("Enter");await dialog.waitFor({state:"hidden"});
++ await p.clock.fastForward(16000);
++ await p.waitForFunction(async key=>(await navigator.locks.query()).held.some(lock=>lock.name===key),name);
++ // Cross-context observation follows the browser lock-queue update, not an
++ // assumed same-microtask snapshot from the other page.
++ await observer.waitForFunction(async key=>(await navigator.locks.query()).held.some(lock=>lock.name===key),name,{polling:20,timeout:1000});
++ assert.ok(await held());
++ console.log("OWNER_INBOX_PRESENCE",JSON.stringify({width,stale,restored:await held()}));
++ assert.equal(stale,false);
++ assert.deepEqual(posts,[]);
++});
++
++
++for(const mode of ["shrink","landscape","desktop","compact","expand"])for(const method of ["Escape","button"])test("Chats History responsive return · "+mode+" "+method,async t=>{
++ const startWidth=["compact","expand"].includes(mode)?320:1180;
++ const {p,start,aster,channel,rail,posts}=await chatDesk(t,startWidth);
++ await start();await p.click(mode==="landscape"?channel:aster);
++ await p.waitForSelector("#messages article");await p.fill("#draft","Keep exact current chat draft");
++ await p.locator("#draft").evaluate(el=>el.setSelectionRange(2,8,"backward"));
++ await rail();
++ const origin=new URL(p.url()).hash,person=await p.textContent("#person");
++ await p.locator("#rail-history").press("Enter");
++ const dialog=p.locator("#chat-history");await dialog.locator("#conversations button").first().waitFor();
++ assert.ok(await dialog.evaluate(el=>el.open&&el.contains(document.activeElement)));
++ if(mode==="shrink"||mode==="landscape"){
++   await p.setViewportSize({width:mode==="shrink"?320:568,height:mode==="shrink"?760:340});
++   await p.waitForFunction(()=>document.getElementById("chat-rail").hidden);
++ }else if(mode==="expand"){
++   await p.setViewportSize({width:1180,height:760});
++   await p.waitForFunction(()=>!document.getElementById("chat-rail").hidden&&!document.getElementById("detail").classList.contains("rail-only"));
++ }
++ const before=await p.evaluate(()=>({railHidden:document.getElementById("chat-rail").hidden,railOnly:document.getElementById("detail").classList.contains("rail-only"),focus:document.activeElement.id}));
++ if(method==="Escape")await p.keyboard.press("Escape");else await p.locator("#history-close").click();
++ await dialog.waitFor({state:"hidden"});
++ const expected=["shrink","landscape","compact"].includes(mode)?"rail-toggle":"rail-history";
++ const after=await p.evaluate(id=>{
++   const e=document.getElementById(id),r=e.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
++   return {active:document.activeElement.id||document.activeElement.tagName,expected:id,focus:e===document.activeElement,hit:e.contains(h),rect:r.toJSON(),railHidden:document.getElementById("chat-rail").hidden,detail:document.getElementById("detail").open};
++ },expected);
++ console.log("HISTORY_RESPONSIVE_RETURN",JSON.stringify({mode,method,before,after}));
++ assert.equal(new URL(p.url()).hash,origin);assert.equal(await p.textContent("#person"),person);
++ assert.deepEqual(await p.locator("#draft").evaluate(el=>[el.value,el.selectionStart,el.selectionEnd,el.selectionDirection]),["Keep exact current chat draft",2,8,"backward"]);
++ assert.deepEqual(posts,[]);
++ assert.ok(after.detail&&after.focus&&after.hit,JSON.stringify(after));
++});
++
