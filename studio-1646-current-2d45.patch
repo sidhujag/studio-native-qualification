@@ -1,0 +1,96 @@
+diff --git a/portal/apps.js b/portal/apps.js
+index 99cdf5b..2b6c551 100644
+--- a/portal/apps.js
++++ b/portal/apps.js
+@@ -1885,26 +1885,20 @@
+           if(park.end){const limit=paneLimit();if(body.scrollTop!==limit)body.scrollTop=limit;}
+           else revealInPane(notice,body);
+         }
+-        park.pending=body.scrollTop;park.layout=paneLayout();park.limit=paneLimit();park.reader.reset();
++        park.pending=body.scrollTop;park.layout=paneLayout();park.reader.reset();
+       };
+       const rememberScroll=()=>{
+         if(!park)return;
+-        // A boundary gesture is not a reading move, but an actual trip
+-        // away and back still is. A responsive pane may also natively
+-        // clamp or retain its exact end without any reader input.
+-        let scroll=body.scrollTop;
+-        const layout=paneLayout(),limit=paneLimit(),moved=park.reader.snapshot()===notice;
+-        // Preserve the same owned boundary when the pane reflows. Native
+-        // focus relocation may otherwise leave the held notice above its end.
+-        if(layout!==park.layout&&scroll!==limit&&Math.abs(park.pending-park.limit)<=1&&park.reveal&&!park.moved&&!moved&&
+-           document.activeElement===notice){
+-          body.scrollTop=limit;scroll=body.scrollTop;park.reader.reset();
++        // Reflow can move the focused loading line even before the resize
++        // event. A reader who has not moved still owns that same line.
++        const scroll=body.scrollTop,layout=paneLayout(),moved=park.reader.snapshot()===notice;
++        if(layout!==park.layout&&park.reveal&&!park.moved&&!moved&&document.activeElement===notice){
++          placeProgress();
++          return;
+         }
+-        const boundary=layout!==park.layout&&Math.abs(scroll-limit)<=1&&
+-          (park.pending>limit&&scroll<park.pending||Math.abs(park.pending-park.limit)<=1);
+-        if(moved||scroll!==park.pending&&!boundary)park.reveal=false;
++        if(moved||scroll!==park.pending)park.reveal=false;
+         if(!park.reveal&&(moved||scroll!==park.pending))park.scroll=scroll;
+-        park.pending=scroll;park.layout=layout;park.limit=limit;
++        park.pending=scroll;park.layout=layout;
+       };
+       const restoreLoading=preservePending();
+       progressInStatus(notice,"Loading…","Still loading results…",update=>{
+@@ -1999,10 +1993,9 @@
+             target.focus({preventScroll:true});
+             if(park.reveal){
+               target.scrollIntoView({block:"nearest",behavior:"instant"});
+-              const r=target.getBoundingClientRect(),b=body.getBoundingClientRect(),top=b.top+body.clientTop;
+-              const bottom=top+body.clientHeight;
+-              const delta=r.top<top?Math.floor(r.top-top):r.bottom>bottom?Math.ceil(r.bottom-bottom):0;
+-              if(document.activeElement===target&&r.height<=body.clientHeight&&delta&&Math.abs(delta)<=1)body.scrollTop+=delta;
++              // Scroll padding may not fit beside a tall row. Leave the row
++              // itself readable in the pane, or show its start if oversized.
++              if(document.activeElement===target)revealInPane(target,body);
+             }else if(body.scrollTop!==park.scroll)body.scrollTop=park.scroll;
+           }
+         }
+diff --git a/tests/apps_native_panel.cjs b/tests/apps_native_panel.cjs
+index a19ac04..f6557a5 100644
+--- a/tests/apps_native_panel.cjs
++++ b/tests/apps_native_panel.cjs
+@@ -1619,9 +1619,12 @@
+ });
+ 
+ 
+-for(const [width,height,nextWidth,nextHeight,mode="stationary"] of [[1180,340,1180,500],
++for(const [width,height,nextWidth,nextHeight,mode="stationary",offset=0] of [[1180,340,1180,500],
++ [1180,340,1180,500,"stationary",32],[1152,352,1152,520,"stationary",44],
++ [1096,361,640,318,"stationary",29],
++ ...["raw before","wheel after","newer focus"].map(mode=>[1180,340,1180,500,mode,32]),
+  ...[320,1180].flatMap(width=>["stationary","resize return","wheel before","wheel after","boundary after","raw before","raw after","raw after return","wheel after return","newer focus"].map(mode=>[width,340,568,300,mode]))])
+-test("Pass28 Updates keyboard rotation "+mode+" at "+width+"x"+height+"→"+nextWidth+"x"+nextHeight,async t=>{
++test("Pass28 Updates keyboard rotation "+mode+(offset?" from above the end":"")+" at "+width+"x"+height+"→"+nextWidth+"x"+nextHeight,async t=>{
+  const p=await mount(t,width,height);await p.evaluate(()=>{
+    const card=(event,summary)=>({event,summary,name:"Planning",mode:"snapshot",author:"Finn",audience:"Studio"});
+    fx.phase="failure";
+@@ -1639,6 +1642,13 @@
+  const filter=p.getByLabel("Filter shared updates"),pane=p.locator(".ap-scroll");await filter.fill("release");await retry.focus();
+  await retry.evaluate(el=>el.scrollIntoView({block:"end",behavior:"instant"}));await pane.evaluate(el=>el.scrollTop=el.scrollHeight);
+  const geometry=()=>pane.evaluate(updateMotionGeometry);
++ if(offset){
++   const box=await pane.boundingBox();
++   await p.mouse.move(box.x+box.width/2,box.y+box.height/2);
++   await p.mouse.wheel(0,-offset);
++   await p.waitForFunction(()=>{const el=document.querySelector(".ap-scroll");return el.scrollTop<el.scrollHeight-el.clientHeight-5;});
++   await settledUpdateVisible(retry);
++ }
+  const before=await geometry();assert.ok(before.active.includes("ap-btn")&&before.hit&&before.top>=before.paneTop&&before.bottom<=before.paneBottom,JSON.stringify(before));
+  await p.evaluate(()=>fx.phase="pending");await p.keyboard.press("Enter");await p.waitForFunction(()=>typeof fx.finish==="function");
+  const pending=await geometry();assert.equal(pending.role,"status");
+@@ -1671,7 +1681,7 @@
+    assert.ok(await current.evaluate(el=>el===document.activeElement));
+    if(["stationary","resize return","boundary after"].includes(mode)){
+      assert.ok(after.visible,JSON.stringify(after));
+-     if(mode==="boundary after")await settledUpdateVisible(current);
++     if(offset||mode==="boundary after")await settledUpdateVisible(current);
+    }else{
+      assert.equal(after.y,Math.min(chosen.y,after.max),JSON.stringify({chosen,after}));assert.deepEqual(reveals,[]);
+    }
