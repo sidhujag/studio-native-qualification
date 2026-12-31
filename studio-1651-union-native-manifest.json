@@ -1,0 +1,202 @@
+{
+  "head": "8b3b80c14eb9dee67e4a7970b6dee635d1107474",
+  "tree": "1d36ec0b52cfc5b499c1654347a4ff02322621f3",
+  "lanes": {
+    "archives": [
+      [
+        "tests.test_org_fleet.Incidents",
+        10
+      ],
+      [
+        "tests.test_org_chat_cleanup.InboxNoise",
+        1
+      ],
+      [
+        "tests.test_empty_archives.EmptyArchives",
+        8
+      ],
+      [
+        "tests.test_empty_archives.SignedLinkedArchives",
+        1
+      ],
+      [
+        "tests.test_hosted_empty_archives.ArchiveHTTP",
+        2
+      ]
+    ],
+    "coordination": [
+      [
+        "tests.test_shared_work.SharedWork",
+        11
+      ],
+      [
+        "tests.test_cloud_view.CloudView",
+        3
+      ],
+      [
+        "tests.test_native_update_journal.Journal",
+        1
+      ],
+      [
+        "tests.test_org_updates.ChannelStateUpdates",
+        3
+      ],
+      [
+        "tests.test_org_updates.Updates",
+        21
+      ],
+      [
+        "tests.test_org_updates.CpuTerminalUpdates",
+        1
+      ],
+      [
+        "tests.test_org_updates.HostTerminalUpdates",
+        1
+      ],
+      [
+        "tests.test_org_updates.SignedServiceUpdates",
+        4
+      ],
+      [
+        "tests.test_org_updates.PermissionUpdates",
+        1
+      ],
+      [
+        "tests.test_org_updates.Postgres",
+        2
+      ],
+      [
+        "tests.test_org_updates.OversightUpdates",
+        1
+      ],
+      [
+        "tests.test_org_updates.PausedContactUpdates",
+        1
+      ],
+      [
+        "tests.test_cloud_portal_requests.PortalRequests",
+        7
+      ]
+    ],
+    "services": [
+      [
+        "tests.test_cloud_peer_cpu.Dispatch",
+        20
+      ],
+      [
+        "tests.test_peer_compute.Queue",
+        21
+      ],
+      [
+        "tests.test_peer_services.SignedServices",
+        37
+      ],
+      [
+        "tests.test_peer_services.CurrentServiceScope",
+        4
+      ],
+      [
+        "tests.test_peer_services.IndependentService",
+        1
+      ]
+    ],
+    "startup": [
+      [
+        "tests.test_native_pg_projects.ProjectSpine",
+        4
+      ],
+      [
+        "tests.test_pg_first_claim.FirstClaim",
+        8
+      ]
+    ],
+    "signed": [
+      [
+        "tests.test_peer_dialogue.CoordinatorRead",
+        6
+      ],
+      [
+        "tests.test_agent_chat.Channels",
+        79
+      ],
+      [
+        "tests.test_agent_worker_mail.IndependentMail",
+        27
+      ],
+      [
+        "tests.test_calendar_worker.CalendarWorker",
+        6
+      ]
+    ],
+    "worker": [
+      [
+        "tests.test_agent_notepad.Notepad",
+        5
+      ],
+      [
+        "tests.test_agent_autonomy_scenarios.AutonomyScenarios",
+        6
+      ],
+      [
+        "tests.test_agent_reminders.BuiltInWork",
+        1
+      ],
+      [
+        "tests.test_agent_reminders.Reminders",
+        14
+      ],
+      [
+        "tests.test_agent_online_spare.SpareWake",
+        4
+      ],
+      [
+        "tests.test_agent_online_spare.ManagedSpare",
+        1
+      ]
+    ]
+  },
+  "pins": {
+    "tests/test_org_fleet.py": "30b4cde08e26404e6eb1a4859cce8febe9446b39",
+    "tests/test_org_chat_cleanup.py": "6c67c045eed8f6548e8201fcd9cfcd0efeab2121",
+    "tests/test_empty_archives.py": "3a73a38c1feda2c388f084b10c6600f673c439a1",
+    "tests/test_hosted_empty_archives.py": "7fe3c4ea45eef8bd55e4ec0c0b5c7c2eb988c1dd",
+    "tests/test_shared_work.py": "7d57ea060b3da00ba0a997ab3f658242f694aa0c",
+    "tests/test_cloud_view.py": "fc9c61746ea22ba807cb968f32bcac78a59b4c07",
+    "tests/test_native_update_journal.py": "cebabf5a5ec2f49f6ad9df0fc28fb20820c83850",
+    "tests/test_org_updates.py": "67db0e196de306124ae6f08490d077bb75306473",
+    "tests/test_cloud_portal_requests.py": "781affa7200ba7fb8ba1794746a31650e99705be",
+    "tests/test_cloud_peer_cpu.py": "eb7c4e9a638b2023ed809914d33dcc8b11d42d98",
+    "tests/test_peer_compute.py": "b1b8c492c930ce5bb9e29861f35d9d584877cba0",
+    "tests/test_peer_services.py": "d666e728e844e36619af31631eb1bafe530c58d8",
+    "tests/test_native_pg_projects.py": "f6e1c6ad65786c7fff38d9ce5e8567e5cec5785f",
+    "tests/test_pg_first_claim.py": "7a2f59085bdadc83352f270c2dda811a70725885",
+    "tests/test_peer_dialogue.py": "813bf29d27bb6c5ce20adad2d8030562232f0009",
+    "tests/test_agent_chat.py": "94d886a75f656cb1f823d41e5883458745b15d2c",
+    "tests/test_agent_worker_mail.py": "2b8fd4e18eb799b9de00a8325d92508e201d4807",
+    "tests/test_calendar_worker.py": "c6e251af6069639bfd4b9dccefaeeea16bf9535c",
+    "tests/test_agent_notepad.py": "1ae02019361f8346715fbc96b4a624751e25302d",
+    "tests/test_agent_autonomy_scenarios.py": "b80b6cd7f3fe5953ad6045fcdaaecaa4e6283fa5",
+    "tests/test_agent_reminders.py": "38c7f995f3f5531f5019aedf7b662ac45b9f57f9",
+    "tests/test_agent_online_spare.py": "ae32edf020b2aa5fcb1e23e7c8ea8592e690b311",
+    "studio/cloud.py": "5475e6a47e666e84819dec2d5256f771eaf8e9c1",
+    "studio/cloud_assembly.py": "5d38f10f8f212a91603c9628b7c7f88ec8cbeb62",
+    "studio/cloud_view.py": "9eff57d08b5c90f47ea3aae336a55c419e76d3fc",
+    "studio/org_chat_cleanup.py": "2ad478a65325349e3f79799d0e54a0036b39ec57",
+    "studio/org_directory.py": "381be78914a83766dbe5d2cd4206bd502badcab4",
+    "studio/org_empty_archives.py": "e67573453ecf3c182448b3d0d77b6ee82e042775",
+    "studio/org_fleet.py": "bd5e289cab3df622170d9c33d3ddd610e8608aa1",
+    "studio/org_groups.py": "00876a0d5c539029c1ceea6b8c4cc7e2ae08efb4",
+    "studio/org_peer_cpu_alerts.py": "dceaa36666057ccfbb4b376d255dbfc0cc44757f",
+    "studio/org_peer_review.py": "acaacffbd130abfae022c69e5ede4f6e62419d6c",
+    "studio/org_store.py": "9e7d8d7dab59d56bf1e0468ebd01efaa6ba0bd75",
+    "studio/org_updates.py": "51cb66845b50cb07bb911deaa5c9a8bf29a30541",
+    "studio/pg_workspace.py": "96e0fe5783ac7f2b300fd1309b6567a8e3554069"
+  },
+  "browser": {
+    "archive": "16 original + 6 supplemental, selectors to confirm actual current registered names"
+  },
+  "absent": [
+    "studio/org_agenda.py",
+    "tests/test_org_agenda.py"
+  ]
+}
