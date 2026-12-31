@@ -1,0 +1,73 @@
+diff --git a/tests/test_archive_history_plans.py b/tests/test_archive_history_plans.py
+new file mode 100644
+index 00000000..17bcc8ba
+--- /dev/null
++++ b/tests/test_archive_history_plans.py
+@@ -0,0 +1,67 @@
++"""Native plan comparison for exact archive-history scope (synthetic only)."""
++import json
++from unittest import TestCase
++
++from studio import org_chat, org_empty_archives, org_groups, org_store
++from tests import test_hosted_empty_archives
++from tests.borrowed_fixture import setup_fixture
++from tests.native_pg_metrics import plan_blocks
++
++
++class ArchiveHistoryPlans(TestCase):
++    def test_exact_selected_scope_plans(self):
++        web=setup_fixture(self,test_hosted_empty_archives.ArchiveHTTP())
++        web.seed(147)
++        path=web.service.swarm.db_path
++        now=int(test_hosted_empty_archives.web.time.time())
++        with org_store.database(path) as db:
++            rooms=org_groups.groups(db,now)
++            rows=org_empty_archives.candidates(db,rooms)
++            self.assertEqual(len(rows),147)
++            selected=[r["group_id"] for r in rows]
++        with org_store.database(path,write=True) as db:
++            room=org_chat.change(db,now,dict(action="create_group",title="Unrelated owner archive history",
++                members=[web.engineering,web.marketing]))["group_id"]
++
++        variants={
++            "global":"SELECT room FROM org_chat_changes WHERE actor='owner'",
++            "exists":"""SELECT c.id FROM unnest(%s::bigint[]) c(id)
++                WHERE EXISTS (SELECT 1 FROM org_chat_changes a WHERE a.room=c.id AND a.actor='owner')""",
++            "any":"""SELECT DISTINCT room FROM org_chat_changes WHERE room=ANY(%s::bigint[]) AND actor='owner'""",
++            "lateral":"""SELECT c.id FROM unnest(%s::bigint[]) c(id) CROSS JOIN LATERAL
++                (SELECT 1 FROM org_chat_changes a WHERE a.room=c.id AND a.actor='owner' ORDER BY revision LIMIT 1) a""",
++        }
++
++        def describe(plan):
++            return dict(node=plan["Node Type"],index=plan.get("Index Name"),blocks=plan_blocks(plan),
++                rows=plan["Actual Rows"],loops=plan["Actual Loops"],
++                children=[describe(child) for child in plan.get("Plans",[])])
++
++        def measure(label):
++            with org_store.database(path) as db:
++                for size in (1,2,147):
++                    ids=selected[:size]
++                    previous=set(r[0] for r in db.execute(variants["global"])) & set(ids)
++                    for name,query in variants.items():
++                        args=() if name=="global" else (ids,)
++                        actual=set(r[0] for r in db.execute(query,args))
++                        if name=="global":
++                            actual &= set(ids)
++                        self.assertEqual(actual,previous)
++                        report=db.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+query,args).fetchone()[0][0]["Plan"]
++                        print("ARCHIVE_PLAN",label,size,name,json.dumps(describe(report),sort_keys=True),flush=True)
++
++        measure("small-history")
++        with org_store.database(path,write=True) as db:
++            for n in range(1200):
++                revision=db.execute("SELECT revision FROM org_chat_groups WHERE id=%s",(room,)).fetchone()[0]
++                org_chat.change(db,now,dict(action="remove_group" if n%2==0 else "add_group",
++                    group_id=room,revision=revision,members=[web.marketing]))
++            self.assertEqual(db.execute("SELECT count(*) FROM org_chat_changes WHERE room=%s AND actor='owner'",
++                                        (room,)).fetchone()[0],1201)
++        measure("dense-unanalysed")
++        with org_store.database(path,write=True) as db:
++            db.execute("ANALYZE org_chat_changes")
++        measure("dense-analysed")
++        with org_store.database(path) as db:
++            self.assertEqual(org_empty_archives.candidates(db,org_groups.groups(db,now)),rows)
