@@ -1,0 +1,136 @@
+{
+  "base": "7c2c04fd140e48b75cdfe764962662de7238150c",
+  "tree": "9a76a6fac00e5172adf9285173c66226223709d4",
+  "lanes": {
+    "focal": [
+      {
+        "module": "tests.test_exact_read_projection.ExactReadProjection",
+        "defined_ids": [
+          "tests.test_exact_read_projection.ExactReadProjection.test_owner_lookup_exact_read_parity_and_real_roster_work",
+          "tests.test_exact_read_projection.ExactReadProjection.test_group_image_preview_and_recheck_exact_native_roster_work"
+        ]
+      },
+      {
+        "module": "tests.test_exact_recall_scope",
+        "defined_ids": [
+          "tests.test_exact_recall_scope.ExactRecallScope.test_signed_owner_recall_scope_does_not_read_unrelated_current_roster",
+          "tests.test_exact_recall_scope.ExactRecallScope.test_source_only_owner_recall_leaves_current_card_offer_and_delivery_exact"
+        ]
+      }
+    ],
+    "context": [
+      {
+        "module": "tests.test_arrival_context.Context",
+        "defined_ids": [
+          "tests.test_arrival_context.Context.test_private_manager_worklog_can_select_existing_member_and_page_filters",
+          "tests.test_arrival_context.Context.test_worklog_delay_lost_delivery_and_restart_leave_one_private_answer",
+          "tests.test_arrival_context.Context.test_owner_wording_is_bound_to_the_current_dm_and_never_opens_a_source",
+          "tests.test_arrival_context.Context.test_deliberate_private_answer_is_not_a_keyword_permission_check",
+          "tests.test_arrival_context.Context.test_only_coordinator_can_review_unrelated_pairs_groups_or_the_index",
+          "tests.test_arrival_context.Context.test_task_access_and_message_access_must_both_be_current",
+          "tests.test_arrival_context.Context.test_handoff_group_mention_and_meet_are_never_private_lookups",
+          "tests.test_arrival_context.Context.test_check_cannot_move_between_identical_questions_or_queries",
+          "tests.test_arrival_context.Context.test_no_other_resource_actions_parameters_or_message_targets",
+          "tests.test_arrival_context.Context.test_stopped_or_reopened_sharing_does_not_restore_the_old_offer",
+          "tests.test_arrival_context.Context.test_withdrawn_output_and_changed_conversation_are_not_delivered",
+          "tests.test_arrival_context.Context.test_context_reply_rollback_preserves_original_question",
+          "tests.test_arrival_context.Context.test_superseded_owner_direction_invalidates_an_unchanged_page",
+          "tests.test_arrival_context.Context.test_large_multilingual_timeline_keeps_complete_entries",
+          "tests.test_arrival_context.Context.test_exact_retained_project_links"
+        ]
+      }
+    ],
+    "group": [
+      {
+        "module": "tests.test_agent_channel_media.Channel",
+        "defined_ids": [
+          "tests.test_agent_channel_media.Channel.test_tag_only_no_implicit_responder_or_history_or_private_owner_tools",
+          "tests.test_agent_channel_media.Channel.test_digest_changes_after_replacement_removal_and_opt_out",
+          "tests.test_agent_channel_media.Channel.test_each_of_two_tags_is_independent_and_voice_use_blocks_both",
+          "tests.test_agent_channel_media.Channel.test_simulated_ancestor_invalidates_earlier_read",
+          "tests.test_agent_channel_media.Channel.test_leave_rejoin_never_inherits_a_prior_tag_or_parent",
+          "tests.test_agent_channel_media.Channel.test_unavailable_for_blind_assignment_and_current_recheck"
+        ]
+      },
+      {
+        "module": "tests.test_agent_channel_media.Worker",
+        "defined_ids": [
+          "tests.test_agent_channel_media.Worker.test_one_answer_in_group_uses_private_mind_without_private_actions_or_original_upload",
+          "tests.test_agent_channel_media.Worker.test_untagged_question_is_not_an_automatic_turn",
+          "tests.test_agent_channel_media.Worker.test_plain_mail_remains_text_only_even_after_advertising",
+          "tests.test_agent_channel_media.Worker.test_text_grant_cannot_fetch_or_forward_the_file",
+          "tests.test_agent_channel_media.Worker.test_last_file_removed_before_dispatch",
+          "tests.test_agent_channel_media.Worker.test_removed_after_provider_connect_before_post_never_discloses_preview",
+          "tests.test_agent_channel_media.Worker.test_removal_after_dispatch_does_not_send_a_stale_answer",
+          "tests.test_agent_channel_media.Worker.test_private_question_arriving_during_fetch_does_not_enter_the_channel",
+          "tests.test_agent_channel_media.Worker.test_revoked_grant_while_fetching_prevents_model_and_delivery",
+          "tests.test_agent_channel_media.Worker.test_lost_delivery_receipt_never_repeats_the_turn",
+          "tests.test_agent_channel_media.Worker.test_unknown_model_receipt_does_not_reopen_a_file"
+        ]
+      }
+    ],
+    "media": [
+      {
+        "module": "tests.test_arrival_media.Mail",
+        "defined_ids": [
+          "tests.test_arrival_media.Mail.test_signed_owner_preview",
+          "tests.test_arrival_media.Mail.test_sparse_stills_have_distinct_slots_and_one_bounded_payload",
+          "tests.test_arrival_media.Mail.test_changed_or_removed_preview_invalidates_ordinary_recall_and_lookup_delivery",
+          "tests.test_arrival_media.Mail.test_history_rechecks_private_attachment_without_returning_bytes",
+          "tests.test_arrival_media.Mail.test_no_access_for_other_worker_share_pause_opt_out_or_another_message",
+          "tests.test_arrival_media.Mail.test_no_group_peer_or_meet_retrieval",
+          "tests.test_arrival_media.Mail.test_no_unavailable_or_oversized_preview",
+          "tests.test_arrival_media.Mail.test_preview_rechecks_blind_reading_placement_and_leave",
+          "tests.test_arrival_media.Mail.test_private_search_binds_preview_before_and_after_vector_step"
+        ]
+      },
+      {
+        "module": "tests.test_arrival_media.Portal",
+        "defined_ids": [
+          "tests.test_arrival_media.Portal.test_advertisement_portal_send_cold_read_remove_and_lost_receipt",
+          "tests.test_arrival_media.Portal.test_revoke_unsupported_actions_and_incomplete_upload_leave_no_owner_message",
+          "tests.test_arrival_media.Portal.test_actual_markers_hide_answer_and_ambient_caption_but_reopen_the_exact_private_stamp"
+        ]
+      },
+      {
+        "module": "tests.test_arrival_media.ReservationScale",
+        "defined_ids": [
+          "tests.test_arrival_media.ReservationScale.test_removed_history_does_not_expand_current_reservations"
+        ]
+      }
+    ],
+    "archive": [
+      {
+        "module": "tests.test_empty_archives.EmptyArchives",
+        "defined_ids": [
+          "tests.test_empty_archives.EmptyArchives.test_subset_lost_receipt_restore_and_later_followup",
+          "tests.test_empty_archives.EmptyArchives.test_all_pages_unchanged_or_nothing",
+          "tests.test_empty_archives.EmptyArchives.test_owner_work_and_pending_are_never_empty",
+          "tests.test_empty_archives.EmptyArchives.test_archive_only_has_no_effect_on_other_cleanup_or_wakes",
+          "tests.test_empty_archives.EmptyArchives.test_requires_stopped_exact_choices_and_an_unchanged_preview",
+          "tests.test_empty_archives.EmptyArchives.test_no_post_archive",
+          "tests.test_empty_archives.EmptyArchives.test_prior_restore_contract_keeps_the_original_post_and_archive_decision",
+          "tests.test_empty_archives.EmptyArchives.test_empty_archive_cleanup_never_claims_an_unrelated_poll_or_reminder"
+        ]
+      },
+      {
+        "module": "tests.test_empty_archives.SignedLinkedArchives",
+        "defined_ids": [
+          "tests.test_empty_archives.SignedLinkedArchives.test_signed_passive_archive_link_changes_preview_without_retiring_work"
+        ]
+      },
+      {
+        "module": "tests.test_task_threads.TaskThreads.test_trash_hides_both_directions_and_restore_rechecks_membership",
+        "defined_ids": [
+          "tests.test_task_threads.TaskThreads.test_trash_hides_both_directions_and_restore_rechecks_membership"
+        ]
+      },
+      {
+        "module": "tests.test_task_threads.TaskThreads.test_author_or_owner_can_unlink_but_other_participant_cannot",
+        "defined_ids": [
+          "tests.test_task_threads.TaskThreads.test_author_or_owner_can_unlink_but_other_participant_cannot"
+        ]
+      }
+    ]
+  }
+}
