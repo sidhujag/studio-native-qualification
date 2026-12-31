@@ -1,0 +1,80 @@
+{
+  "base": "23a0307853d3ceaf01e87812f80ce20b57844388",
+  "lanes": {
+    "local_status_work": [
+      {
+        "defined_ids": [
+          "tests.test_agent_own_status_context.OwnStatus.test_actual_active_work_switch_and_schedule_without_reporter_or_private_arguments",
+          "tests.test_agent_own_status_context.OwnStatus.test_fresh_idle_is_implicit_but_working_to_idle_is_a_real_update",
+          "tests.test_agent_own_status_context.OwnStatus.test_native_stream_only_updates_changed_private_status_without_a_response",
+          "tests.test_agent_own_status_context.OwnStatus.test_own_route_allowance_uses_actual_window_peer_reserve_and_no_private_payer_data",
+          "tests.test_agent_own_status_context.OwnStatus.test_paused_work_context_preserves_bounded_objectives_without_rewriting_own_words",
+          "tests.test_agent_own_status_context.OwnStatus.test_short_objective_remains_labelled_independent_of_own_words",
+          "tests.test_agent_own_status_context.OwnStatus.test_tight_private_context_keeps_objective_on_each_selectable_work_source",
+          "tests.test_agent_own_status_context.OwnStatus.test_work_objective_is_independent_of_response_and_private_text",
+          "tests.test_agent_own_status_context.OwnStatus.test_work_objective_survives_a_later_excerpt_of_authored_prose"
+        ],
+        "module": "tests.test_agent_own_status_context"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_reminders.Reminders.test_actual_local_effects_are_searchable_before_wake_without_rewriting_authored_text",
+          "tests.test_agent_reminders.Reminders.test_all_native_wire_parsers_preserve_prose_and_optional_timer",
+          "tests.test_agent_reminders.Reminders.test_explicit_cancel_only_pending_and_other_work_unchanged",
+          "tests.test_agent_reminders.Reminders.test_independent_timer_and_actual_work_continue_then_wake_after_restart",
+          "tests.test_agent_reminders.Reminders.test_live_and_meet_local_grant_effect_retries_only_observer_read",
+          "tests.test_agent_reminders.Reminders.test_live_own_effects_refuse_configured_keys_before_local_mutation",
+          "tests.test_agent_reminders.Reminders.test_many_actual_local_effects_share_one_session_without_truncating_or_rearming",
+          "tests.test_agent_reminders.Reminders.test_no_approval_and_replaced_standing_cannot_schedule_or_wake",
+          "tests.test_agent_reminders.Reminders.test_reference_fleet_polls_other_work_then_due_reminder",
+          "tests.test_agent_reminders.Reminders.test_same_operation_replay_never_rearms_or_moves_deadline",
+          "tests.test_agent_reminders.Reminders.test_timer_does_not_supply_unrelated_result_and_invalid_timer_keeps_prose"
+        ],
+        "module": "tests.test_agent_reminders"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_work_context.LocalWork.test_authored_answers_require_current_placement_and_the_original_run",
+          "tests.test_agent_work_context.LocalWork.test_automatic_selection_respects_ordinary_history_exclusions",
+          "tests.test_agent_work_context.LocalWork.test_bounded_tail_and_exact_reopen_ignore_unrelated_history_and_tools",
+          "tests.test_agent_work_context.LocalWork.test_iterative_reconsideration_exposes_only_verified_terminal_result",
+          "tests.test_agent_work_context.LocalWork.test_legacy_store_stays_read_only_until_next_ordinary_write",
+          "tests.test_agent_work_context.LocalWork.test_long_decision_uses_existing_excerpt_and_full_source_stamp",
+          "tests.test_agent_work_context.LocalWork.test_private_source_correction_and_withdrawal",
+          "tests.test_agent_work_context.LocalWork.test_scope_and_opt_out_are_rechecked_separately_from_explicit_history",
+          "tests.test_agent_work_context.LocalWork.test_terminal_answer_only_order_and_exact_pins_after_restart",
+          "tests.test_agent_work_context.ManagedWork.test_authored_answers_require_current_placement_and_the_original_run",
+          "tests.test_agent_work_context.ManagedWork.test_automatic_selection_respects_ordinary_history_exclusions",
+          "tests.test_agent_work_context.ManagedWork.test_iterative_reconsideration_exposes_only_verified_terminal_result",
+          "tests.test_agent_work_context.ManagedWork.test_long_decision_uses_existing_excerpt_and_full_source_stamp",
+          "tests.test_agent_work_context.ManagedWork.test_private_source_correction_and_withdrawal",
+          "tests.test_agent_work_context.ManagedWork.test_scope_and_opt_out_are_rechecked_separately_from_explicit_history",
+          "tests.test_agent_work_context.ManagedWork.test_terminal_answer_only_order_and_exact_pins_after_restart"
+        ],
+        "module": "tests.test_agent_work_context"
+      }
+    ],
+    "signed_meet_dm": [
+      {
+        "defined_ids": [
+          "tests.test_agent_active_call_context.ActiveCallContext.test_completed_phrase_and_interrupted_draft_reach_next_dm_group_and_private_work",
+          "tests.test_agent_active_call_context.ActiveCallContext.test_full_window_carries_a_private_cross_source_reflection_on_the_same_paid_turn",
+          "tests.test_agent_active_call_context.ActiveCallContext.test_paused_objective_crosses_private_meet_and_dm_without_external_disclosure"
+        ],
+        "module": "tests.test_agent_active_call_context"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_autonomy_scenarios.AutonomyScenarios.test_higher_priority_meeting_can_interrupt_then_leave_and_resume",
+          "tests.test_agent_autonomy_scenarios.AutonomyScenarios.test_independent_event_attention_sees_actual_other_running_goal_without_auto_join",
+          "tests.test_agent_autonomy_scenarios.AutonomyScenarios.test_nearly_finished_critical_work_can_defer_and_join_voluntarily_by_timer",
+          "tests.test_agent_autonomy_scenarios.AutonomyScenarios.test_optional_working_note_survives_meeting_interruption",
+          "tests.test_agent_autonomy_scenarios.AutonomyScenarios.test_signed_meet_actual_result_should_be_reopenable_as_local_tool_observation",
+          "tests.test_agent_autonomy_scenarios.AutonomyScenarios.test_surprise_replacement_cancels_old_timer_and_actor_stays_out"
+        ],
+        "module": "tests.test_agent_autonomy_scenarios"
+      }
+    ]
+  },
+  "tree": "0622e75c487ee795bee4db71af836cea0f9293da"
+}
