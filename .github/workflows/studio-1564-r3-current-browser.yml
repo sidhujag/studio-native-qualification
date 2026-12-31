@@ -61,7 +61,7 @@ jobs:
           git -C source diff --quiet
           test -z "$(git -C source ls-files --others --exclude-standard)"
 
-          test "$(git -C "$work/source" hash-object 'portal/app.js')" = '8bb28e355d117a9606827cffa9d7e292d5714320'
+          test "$(git -C "$work/source" hash-object 'portal/app.js')" = '209ccba2f6139980cf1923299ba178d97da845b6'
           test "$(git -C "$work/source" hash-object 'portal/apps-shell.js')" = '6ad5c1219880c9efd31c046a9f86dd2bf641c268'
           test "$(git -C "$work/source" hash-object 'portal/apps.js')" = '5468badf63aea2d50a202e19e47e7f54dbd03079'
           test "$(git -C "$work/source" hash-object 'tests/apps_manage.cjs')" = '0edd1956c3904d23302d5afc8b3fe56d61f9f794'
