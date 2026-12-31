@@ -1,0 +1,202 @@
+name: Studio exact neutral cancellation, RTL filter and static audit controls
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1390-1393-combined-after-e8b3-published-browser.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 9c0aac3ad91443698ee3dad3260df0952adad9b5
+  STUDIO_QUAL_TREE: e2d1ebfef26abc036f09801f4693146a97852d4e
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [cancel-static, cancel-mounted, filter-static, filter-mounted, settings, inventory]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-old-five.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. No product or fixture overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = 'e2d1ebfef26abc036f09801f4693146a97852d4e'
+          git -C source diff --quiet
+          test -z "$(git -C source ls-files --others --exclude-standard)"
+          test "$(git -C "$work/source" hash-object '.vercelignore')" = '47c382feba29378b9fa74fd5dc749078ce55c259'
+          test "$(git -C "$work/source" hash-object 'portal/apps.js')" = '7cc82c70ccceced53ecb3b49f762d95956e9233f'
+          test "$(git -C "$work/source" hash-object 'portal/app.js')" = 'f4d1ddab62f06c2407eb01d73d7a9f9e4f438eb7'
+          test "$(git -C "$work/source" hash-object 'tests/apps_cancel_status_static.cjs')" = 'a059eb345508f6a2924b84f6fe1f35e9a84d51e7'
+          test "$(git -C "$work/source" hash-object 'tests/filter_horizontal_reader_static.cjs')" = '28ce3ca82b25f1f6b4fb47ac6456f159262c0756'
+          test "$(git -C "$work/source" hash-object 'tests/settings_disclosure_touch_static.cjs')" = '88fc63d9e293f95404ef89cd80c0b7430d58a8de'
+          test "$(git -C "$work/source" hash-object 'portal/apps.css')" = '2fa0b55176ea32b06ec0250ae33370b1cd05db1a'
+          test "$(git -C "$work/source" hash-object 'portal/index.html')" = 'f336054e2167285b3297742cdb55509df429a038'
+          test "$(git -C "$work/source" hash-object 'portal/style.css')" = '8b4c36c9441bfd9a7d15718f36e76be28c27e131'
+          test "$(git -C "$work/source" hash-object 'portal/ui.js')" = 'ca9b9810ec544dfab892c13c556058cf70d10e40'
+          test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = '7ce3f6c56bff1506a524bba94fccca5035519835'
+          test "$(git -C "$work/source" hash-object 'tests/apps_panel.cjs')" = 'aa6b71c381fe4b02b1d28bfb8361961a00b9fb4f'
+          test "$(git -C "$work/source" hash-object 'tests/apps_pending_receipt_static.cjs')" = '2eaaf26a51029a791d8dd9b9890125eeb7073738'
+          test "$(git -C "$work/source" hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          # Fetch the exact prior inventory without executing a product build or deployment.
+          if [ "$LANE" = inventory ]; then
+            GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin e8b3ac4b13d24525d878840827de53d6527dd231
+            test "$(git -C source rev-parse 'FETCH_HEAD^{tree}')" = '732ffee6327fce675eb0c050a8e3add38d53d056'
+          fi
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = 'e2d1ebfef26abc036f09801f4693146a97852d4e'
+          git diff --quiet
+          test -z "$(git ls-files --others --exclude-standard)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          case "$LANE" in
+            cancel-static)
+              if [ "$ENGINE" = webkit ]; then unset NODE_OPTIONS; export STUDIO_STATIC_WEBKIT=1; fi
+              run_group cancel 6 '^Detached unconfirmed cancellation status ' tests/apps_cancel_status_static.cjs
+              if [ "$ENGINE" = webkit ]; then export NODE_OPTIONS="--require=$WORK/direct.cjs"; fi
+              run_group pending 16 '^Pending receipt recovery reader ' tests/apps_pending_receipt_static.cjs
+              ;;
+            cancel-mounted)
+              if [ "$ENGINE" = webkit ]; then export NODE_OPTIONS="--require=$WORK/direct.cjs"; fi
+              run_group failure 2 '^Short failed action keeps the receipt reachable by ' tests/apps_panel.cjs
+              run_group late 1 '^A late unconfirmed receipt does not move focus out of chat$' tests/apps_panel.cjs
+              ;;
+            filter-static)
+              if [ "$ENGINE" = webkit ]; then export NODE_OPTIONS="--require=$WORK/direct.cjs"; fi
+              run_group horizontal 8 '^Horizontal reader owns ' tests/filter_horizontal_reader_static.cjs
+              ;;
+            filter-mounted)
+              run_group rotation 6 '^Team filters · exact focus after short rotation ' tests/cloud_portal.cjs
+              run_group directory 1 '^Team filters · preserve department, focus and working scope across a resize and roster changes$' tests/cloud_portal.cjs
+              run_group removal 2 '^Team directory passive focus · removed department filter returns visible Everyone at ' tests/cloud_portal.cjs
+              ;;
+            settings)
+              if [ "$ENGINE" = webkit ]; then unset NODE_OPTIONS; export STUDIO_STATIC_WEBKIT=1; fi
+              run_group disclosure 14 '.*' tests/settings_disclosure_touch_static.cjs
+              ;;
+            inventory)
+              # No application build or deployment: compare exact Git ignore behavior
+              # against checkout inventory using isolated plain Git repositories.
+              before=e8b3ac4b13d24525d878840827de53d6527dd231
+              git ls-tree -r --name-only -z "$before" >"$WORK/prior-paths"
+              git ls-tree -r --name-only -z HEAD >"$WORK/current-paths"
+              git show "$before:.vercelignore" >"$WORK/prior-ignore"
+              mkdir "$WORK/ignore-prior" "$WORK/ignore-current"
+              git -C "$WORK/ignore-prior" init -q
+              git -C "$WORK/ignore-current" init -q
+              cp "$WORK/prior-ignore" "$WORK/ignore-prior/.gitignore"
+              cp .vercelignore "$WORK/ignore-current/.gitignore"
+              git -C "$WORK/ignore-prior" -c core.excludesFile=/dev/null check-ignore --no-index -z --stdin <"$WORK/prior-paths" >"$WORK/prior-ignored"
+              git -C "$WORK/ignore-current" -c core.excludesFile=/dev/null check-ignore --no-index -z --stdin <"$WORK/prior-paths" >"$WORK/current-ignored"
+              cmp "$WORK/prior-ignored" "$WORK/current-ignored"
+              python3 - "$WORK" <<'PY'
+          import sys
+          from pathlib import Path
+          w=Path(sys.argv[1])
+          paths=set((w/'prior-paths').read_bytes().split(b'\0'))-{b''}
+          ignored=set((w/'prior-ignored').read_bytes().split(b'\0'))-{b''}
+          assert len(paths)==1562 and len(ignored)==1174 and len(paths-ignored)==388,(len(paths),len(ignored),len(paths-ignored))
+          assert ignored<=paths
+          current=set((w/'current-paths').read_bytes().split(b'\0'))-{b''}
+          assert current-paths=={b'tests/apps_cancel_status_static.cjs',b'tests/filter_horizontal_reader_static.cjs'} and not paths-current
+          print('INVENTORY_PARITY 1562 original paths, 388 kept, 1174 ignored, only two new static fixtures')
+          PY
+              ;;
+            *) exit 2;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = 'e2d1ebfef26abc036f09801f4693146a97852d4e'
+          git diff --quiet
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
