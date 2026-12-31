@@ -237,17 +237,7 @@ jobs:
             grep -Fx '# cancelled 0' "$log"
             grep -Fx '# skipped 0' "$log"
             grep -Fx '# todo 0' "$log"
-            test "$(grep -Ec '^not ok [0-9]+ - Profile latest report · native selected title (320|1180) (identical|sibling message)
-          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 0e3aa29adaa5c7b4d2f2e44370757f6d6664ab07
-          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
-          git diff --quiet
-          test -z "$(git diff --cached HEAD --name-only)"
-          SH
-          sudo chown -R studio_webkit:studio_webkit "$work"
-          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
-
- "$log")" = 4
+            test "$(grep -Ec '^not ok [0-9]+ - Profile latest report · native selected title (320|1180) (identical|sibling message)$' "$log")" = 4
             test "$(grep -c 'PROFILE_REPORT_NATIVE_SELECTION' "$log")" = 12
             python3 - "$log" <<'PY'
           import json,sys
@@ -258,17 +248,7 @@ jobs:
           PY
           else
             run_group profile14 14 '^Profile latest report · native selected title ' tests/cloud_portal.cjs
-            run_group adjacent7 7 '^(Viewer profile keeps the unchanged public activity selection beside a refreshed caption at (320|1180)|Team profile · private report never becomes viewer activity at (320|1180)|Private profile · a short report name has a full touch target|Profile standing · native consecutive passive selection (320|1180) sibling forward)
-          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 0e3aa29adaa5c7b4d2f2e44370757f6d6664ab07
-          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
-          git diff --quiet
-          test -z "$(git diff --cached HEAD --name-only)"
-          SH
-          sudo chown -R studio_webkit:studio_webkit "$work"
-          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
-
- tests/cloud_portal.cjs
+            run_group adjacent7 7 '^(Viewer profile keeps the unchanged public activity selection beside a refreshed caption at (320|1180)|Team profile · private report never becomes viewer activity at (320|1180)|Private profile · a short report name has a full touch target|Profile standing · native consecutive passive selection (320|1180) sibling forward)$' tests/cloud_portal.cjs
             test "$failed" = 0
           fi
           git restore --staged --worktree portal/app.js tests/cloud_portal.cjs
@@ -280,4 +260,3 @@ jobs:
           SH
           sudo chown -R studio_webkit:studio_webkit "$work"
           sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
-
