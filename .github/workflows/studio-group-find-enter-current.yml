@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: 67e096d4b33c78ed9ee4f3e31bb69eab3a17a6c0
-  STUDIO_QUAL_TREE: 458ca969a691f5722a79ea65c64e794f5656d3b2
+  STUDIO_QUAL_HEAD: 5d1837322fa642dcbe9603c331e3d6256cdb40bf
+  STUDIO_QUAL_TREE: 540af0bcbb621b877c5db5d042fd081b04f6819d
 jobs:
   exact-native:
     strategy:
@@ -57,7 +57,7 @@ jobs:
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git -C source rev-parse 'HEAD^{tree}')" = 458ca969a691f5722a79ea65c64e794f5656d3b2
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 540af0bcbb621b877c5db5d042fd081b04f6819d
           test -z "$(git -C source status --porcelain)"
           test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
           test "$(git -C source hash-object 'portal/index.html')" = d8e3126c219370fe734e13e7188dc0a652f9435f
@@ -67,7 +67,7 @@ jobs:
           test "$(git -C source hash-object 'portal/chat.js')" = dd93a7fc05bfbcf10fd89147b29ccab8e01d421f
           test "$(git -C source hash-object 'portal/chat-nav.js')" = 781e6616320e6de370f64886774cc18f7cf2b617
           test "$(git -C source hash-object 'portal/style.css')" = 1897ec7805a0a38fd7879f7f42b128a265d63224
-          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = cc246678baf92296113dd2b957436fd1e3dc1818
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = ff669f0b6e6675858f0f9e9cb5f4850e52060c9d
           test "$(git -C source hash-object 'tests/group_mode_draft_native.cjs')" = 409108fd248c5f12ceee83e1c2442b39cd867176
           # Exact previously successful test-only adapter from the qualification repo.
           # It runs exclusively on this authorized disposable runner, below the same
@@ -92,7 +92,7 @@ jobs:
           set -euo pipefail
           cd "$WORK/source"
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 458ca969a691f5722a79ea65c64e794f5656d3b2
+          test "$(git rev-parse 'HEAD^{tree}')" = 540af0bcbb621b877c5db5d042fd081b04f6819d
           test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
           git diff --quiet
           test -z "$(git diff --cached HEAD --name-only)"
@@ -135,7 +135,7 @@ jobs:
           run_group detached_mode4 4 '^already pressed ' tests/group_mode_draft_native.cjs
           test "$failed" = 0
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 458ca969a691f5722a79ea65c64e794f5656d3b2
+          test "$(git rev-parse 'HEAD^{tree}')" = 540af0bcbb621b877c5db5d042fd081b04f6819d
           test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
           git diff --quiet
           test -z "$(git diff --cached HEAD --name-only)"
