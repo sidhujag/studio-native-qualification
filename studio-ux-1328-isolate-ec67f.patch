@@ -1,0 +1,165 @@
+diff --git a/portal/knowledge.css b/portal/knowledge.css
+index 7dffee916938ab89fb8dc5acec87a282dcb8c39e..86278fd9095361bedf4772bdb380c9bce7a79dd3 100644
+--- a/portal/knowledge.css
++++ b/portal/knowledge.css
+@@ -121,6 +121,7 @@
+ #knowledge .kb-actions{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+ #knowledge .kb-actions button{min-height:38px;padding:6px 10px;font-size:14px}
+ #knowledge .kb-feedback:not(:empty){display:block;margin:-4px 0 14px;color:var(--accent)}
++#knowledge .kb-copy-reference{display:block;margin-top:6px;font-size:max(16px,1em);overflow-wrap:anywhere}
+ #knowledge .kb-text{font-size:15px;line-height:1.6;white-space:pre-wrap;unicode-bidi:plaintext;overflow-wrap:anywhere;color:#e1ebe5}
+ #knowledge .kb-example{font:14px/1.5 var(--mono);background:#0b1612;border-radius:10px;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+ #knowledge .kb-source{display:flex;flex-wrap:wrap;gap:5px 12px;align-items:baseline;color:#cee0d7;margin-top:15px}
+diff --git a/portal/knowledge.js b/portal/knowledge.js
+index 2797263101b3a7afec6a6b97f05a84e47f8bcac1..9efc8a2da32ed5132cf635dc2583ba4bc325a7e8 100644
+--- a/portal/knowledge.js
++++ b/portal/knowledge.js
+@@ -367,10 +367,39 @@ export function knowledge({api,allowed,thread,dock,dismiss,task,showChat,addCita
+     draft.scrollTop=draft.scrollHeight;
+   }
+   async function copy(item,feedback){
++    const value=reference(item);
++    let manual=feedback.querySelector(".kb-copy-reference");
++    const same=manual?.value===value;
++    const receipt=document.createTextNode(same?feedback.firstChild.textContent:"");
++    if(same)feedback.firstChild.replaceWith(receipt);
++    else{manual=null;feedback.replaceChildren(receipt);}
++    // Inline actions reuse this status. A newer read or action owns its
++    // children, not an older clipboard result. Keep a newer manual selection.
++    const current=()=>valid()&&feedback.isConnected&&feedback.firstChild===receipt;
+     try{
+-      await navigator.clipboard.writeText(reference(item));
+-      feedback.textContent="Reference copied.";
+-    }catch{feedback.textContent="Select and copy this reference — "+reference(item);}
++      await navigator.clipboard.writeText(value);
++      if(!current())return;
++      receipt.data="Reference copied.";
++      if(manual&&document.activeElement!==manual)manual.remove();
++    }catch{
++      if(!current())return;
++      receipt.data="Copy unavailable. Select the reference below and copy it manually. Press Enter to select all.";
++      if(!manual){
++        manual=node("textarea","kb-copy-reference");manual.readOnly=true;manual.rows=2;
++        manual.ariaLabel="Reference text";manual.dir="auto";manual.value=value;
++        // Reveal only a fresh keyboard focus, not the asynchronous copy result.
++        manual.addEventListener("focus",()=>{
++          if(manual.matches(":focus-visible")&&!elementPlacement(manual)?.full)
++            manual.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
++        });
++        manual.addEventListener("keydown",event=>{
++          if(event.defaultPrevented||!event.isTrusted||event.isComposing||event.keyCode===229||event.altKey||
++            event.ctrlKey||event.metaKey||event.shiftKey||event.key!=="Enter")return;
++          event.preventDefault();event.currentTarget.select();
++        });
++        feedback.append(manual);
++      }
++    }
+   }
+   function draw(item,sourceVersion){
+     const previous=displayed;
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+index a3f14a0a15503bb334806360a18c31fa811abc56..802e64f85e0e8149b9cf4c480fcc419963537a8b 100644
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -60442,3 +60442,101 @@ test("Work project page · explicit keyboard reader "+width+" "+mode,async t=>{
+    assert.equal(reads.filter(op=>op==="briefing").length,count+1);assert.deepEqual(posts,[]);
+  }finally{held=false;gate.resolve(targetPage===2?older:currentPage);}
+ });
++
++async function knowledgeCopyDesk(t,width,where,compact=false){
++  const desk=await libraryDesk(t,width,false,{nativeClock:true}),{p,row,item,posts}=desk;
++  await p.evaluate(()=>{window.kbCopyCalls=[];window.kbCopySettlers=[];
++    Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:value=>{
++      kbCopyCalls.push(value);return new Promise((resolve,reject)=>kbCopySettlers.push(ok=>ok?resolve():reject(Error("Denied"))));
++    }}});});
++  if(where==="inline"){
++    await p.locator("#close").press("Enter");await p.locator("#workspace-work").press("Enter");
++    await p.waitForSelector("#briefing:visible");await p.locator("#open-knowledge").press("Enter");await row.waitFor();
++  }else{
++    await p.fill("#draft","Keep this draft while copying.");
++    await p.locator("#top-knowledge").press("Enter");await row.waitFor();await row.locator(".kb-card").press("Enter");
++    await p.locator("#knowledge-detail").getByRole("heading",{name:item.title,exact:true}).waitFor();
++  }
++  if(compact){
++    await resizeViewport(p,320,340);
++    await p.locator("#knowledge").evaluate(el=>{const nodes=[el,...el.querySelectorAll("*")],sizes=nodes.map(n=>parseFloat(getComputedStyle(n).fontSize));
++      nodes.forEach((n,i)=>n.style.setProperty("font-size",sizes[i]*2+"px","important"));});
++    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
++  }
++  const reader=where==="inline"?row:p.locator("#knowledge-detail");
++  const copy=reader.getByRole("button",{name:where==="inline"?"Copy":"Copy reference",exact:true});
++  const feedback=reader.locator(where==="inline"?".kb-inline":".kb-feedback");
++  async function settle(index,ok){
++    await p.waitForFunction(i=>kbCopyCalls.length===i+1,index);
++    await p.evaluate(([i,value])=>kbCopySettlers[i](value),[index,ok]);
++    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
++  }
++  return {...desk,reader,copy,feedback,settle};
++}
++
++for(const [width,where,compact] of [[320,"detail",false],[1180,"detail",false],[320,"inline",false],[1180,"inline",false],[320,"detail",true]])
++test(`Knowledge copy fallback keyboard ${width} ${where} ${compact}`,async t=>{
++  const {p,copy,feedback,settle,item,posts}=await knowledgeCopyDesk(t,width,where,compact);
++  await copy.press("Enter");await settle(0,false);
++  assert.match(await feedback.textContent(),/copy/i);
++  assert.ok(await copy.evaluate(e=>document.activeElement===e));
++  await p.keyboard.press("Tab");
++  const state=await p.evaluate(async()=>{const e=document.activeElement,{elementPlacement}=await import("/ui.js");
++    const place=()=>elementPlacement(e),initial=place();
++    // Native WebKit focus scrolling can settle after the Tab event. Wait
++    // only while this exact focused field remains current; never scroll it
++    // or set its selection from the fixture.
++    for(let frame=0;e.tagName==="TEXTAREA"&&document.activeElement===e&&!place()?.full&&frame<30;frame++)
++      await new Promise(resolve=>requestAnimationFrame(resolve));
++    const at=place();
++    return {tag:e.tagName,label:e.getAttribute("aria-label"),readOnly:e.readOnly,value:e.value,keyboard:e===document.activeElement&&e.matches(":focus-visible"),visible:at?.visible,full:at?.full,initial:initial?.full,rect:at?.rect?.toJSON(),clip:at?.clip};});
++  console.log("KNOWLEDGE_COPY_FALLBACK",JSON.stringify({width,where,compact,state,text:await feedback.textContent()}));
++  assert.equal(state.tag,"TEXTAREA");assert.equal(state.label,"Reference text");assert.equal(state.readOnly,true);
++  assert.equal(state.value,item.citation);assert.ok(state.keyboard&&state.full,JSON.stringify(state));
++  const range=()=>p.evaluate(()=>[document.activeElement.selectionStart,document.activeElement.selectionEnd]);
++  const before=await range();await p.keyboard.press("Control+Enter");assert.deepEqual(await range(),before);
++  await p.keyboard.press("Enter");
++  const selection=await range();
++  assert.deepEqual(selection,[0,item.citation.length]);
++  assert.deepEqual(await p.evaluate(()=>kbCopyCalls),[item.citation]);assert.deepEqual(posts,[]);
++  if(where==="detail")assert.equal(await p.inputValue("#draft"),"Keep this draft while copying.");
++});
++
++for(const width of [320,1180])for(const ok of [true,false])
++test(`Knowledge copy superseded inline receipt ${width} ${ok}`,async t=>{
++  const {p,row,copy,feedback,settle,item,posts,terms}=await knowledgeCopyDesk(t,width,"inline");
++  await copy.press("Enter");await p.waitForFunction(()=>kbCopyCalls.length===1);
++  const evidence=row.getByRole("button",{name:"Evidence",exact:true});await evidence.press("Enter");
++  await feedback.getByText("Android report",{exact:true}).waitFor();
++  const expected=await feedback.innerText();await settle(0,ok);
++  const actual=await feedback.innerText();console.log("KNOWLEDGE_COPY_SUPERSEDED",JSON.stringify({width,ok,expected,actual}));
++  assert.equal(actual,expected);assert.equal(await feedback.getByRole("textbox",{name:"Reference text"}).count(),0);
++  assert.ok(await evidence.evaluate(e=>document.activeElement===e));
++  assert.deepEqual(await p.evaluate(()=>kbCopyCalls),[item.citation]);assert.equal(terms.filter(q=>q.item).length,2);assert.deepEqual(posts,[]);
++});
++
++for(const width of [320,1180])
++test(`Knowledge copy retry preserves newer manual selection ${width}`,async t=>{
++  const {p,copy,feedback,settle,item,posts}=await knowledgeCopyDesk(t,width,"detail");
++  await copy.press("Enter");await settle(0,false);await p.keyboard.press("Tab");
++  const field=feedback.getByRole("textbox",{name:"Reference text"});await field.waitFor();
++  const original=await field.elementHandle();assert.ok(await field.evaluate(e=>document.activeElement===e));
++  await p.keyboard.press("Enter");await p.keyboard.press("Shift+Tab");assert.ok(await copy.evaluate(e=>document.activeElement===e));
++  await p.keyboard.press("Enter");await p.waitForFunction(()=>kbCopyCalls.length===2);await p.keyboard.press("Tab");
++  assert.ok(await original.evaluate(e=>e===document.activeElement));await p.keyboard.press("Enter");
++  await settle(1,true);
++  assert.ok(await original.evaluate(e=>e.isConnected&&e===document.activeElement));
++  assert.deepEqual(await field.evaluate(e=>[e.selectionStart,e.selectionEnd,e.value]),[0,item.citation.length,item.citation]);
++  assert.match(await feedback.textContent(),/Reference copied/);assert.deepEqual(posts,[]);
++});
++
++for(const width of [320,1180])
++test(`Knowledge copy normal receipt and newer focus ${width}`,async t=>{
++  const {p,copy,feedback,settle,item,posts}=await knowledgeCopyDesk(t,width,"detail");
++  await copy.press("Enter");await settle(0,true);assert.equal(await feedback.textContent(),"Reference copied.");
++  assert.equal(await feedback.getByRole("textbox").count(),0);assert.ok(await copy.evaluate(e=>document.activeElement===e));
++  await copy.press("Enter");await p.waitForFunction(()=>kbCopyCalls.length===2);
++  const close=p.locator("#knowledge-close");await close.focus();await settle(1,false);
++  assert.ok(await close.evaluate(e=>document.activeElement===e));assert.equal(await feedback.getByRole("textbox",{name:"Reference text"}).inputValue(),item.citation);
++  assert.deepEqual(await p.evaluate(()=>kbCopyCalls),[item.citation,item.citation]);assert.deepEqual(posts,[]);
++});
