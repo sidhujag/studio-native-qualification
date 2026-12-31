@@ -1,0 +1,166 @@
+name: Studio paired native Community receipt identity and read authority
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1562-r2-community-receipt-identity-paired.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 4fe27ccb0663bed943d976408beaac1154dc9c7d
+  STUDIO_QUAL_TREE: 175ca4016001ddedf1f789efb1ab19da32a20e89
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        variant: [baseline, corrected]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      VARIANT: ${{ matrix.variant }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-channel-resource-media.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact isolated exact published candidate only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 175ca4016001ddedf1f789efb1ab19da32a20e89
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/app.js')" = bd8980f99f5d780c2c085f153651aa0a60f0ce25
+          test "$(git -C source hash-object 'portal/community.js')" = 6c1ec853ae2e0603aa56968f1f385bae068368c7
+          test "$(git -C source hash-object 'portal/index.html')" = 6b30d96f771f3018d9f1b0143bf235f43e22263a
+          test "$(git -C source hash-object 'portal/style.css')" = d6f8a3f3a0e30a19a1fd9f8309837a357eecd625
+          test "$(git -C source hash-object 'portal/ui.js')" = af44975552e4a95f7a5a36efc1284ecdc450f990
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = 767daede61b439ee8416822df2868a44578cc80e
+          python3 - "$VARIANT" <<'PY'
+          from pathlib import Path
+          import sys
+          def replace_once(text,before,after):
+              if text.count(before)!=1: raise RuntimeError("unique exact source")
+              return text.replace(before,after,1)
+          js=Path("source/portal/community.js")
+          if sys.argv[1]=="corrected":
+              s=js.read_text()
+              s=replace_once(s,"    let hiddenOwned=null;\n    if(reader){","    let hiddenOwned=null,retiredRead=null;\n    if(reader){")
+              s=replace_once(s,"      reader?.beforeApply();\n      const fieldReading=!payload&&passive?parkedFieldReading(projectMotion.snapshot()):null;\n      const feedback=payload?info:readInfo;","      reader?.beforeApply();\n      if(!payload&&[401,403].includes(e?.status)){\n        // An authoritative reader refusal retires this private projection,\n        // unlike a connection failure or refusal of one attempted write.\n        const active=document.activeElement,launcher=refreshControl()||refreshButton();\n        if(panel.contains(active)&&active!==launcher&&active!==readInfo)\n          retiredRead={control:active,reveal:elementPlacement(active)?.full};\n        projectMotion.reset();last=\"\";unconfirmed.clear();info.replaceChildren();\n        readInfo.textContent=\"Community access is unavailable. Refresh to check your access.\";\n        root.hidden=false;\n        if(panel.childNodes.length!==2||panel.firstChild!==readInfo||panel.lastChild!==launcher){\n          if(active===launcher)retiredRead={control:active,reveal:elementPlacement(active)?.full};\n          panel.replaceChildren(readInfo,launcher);\n        }\n        return;\n      }\n      const fieldReading=!payload&&passive?parkedFieldReading(projectMotion.snapshot()):null;\n      const feedback=payload?info:readInfo;")
+              s=replace_once(s,"        }else reader?.handoff(replaying&&unconfirmed.get(signature)?.control||refreshControl());","        }else if(retiredRead&&[retiredRead.control,document.body].includes(active)){\n          restoreFocus(refreshControl(),active,retiredRead.reveal);\n        }else reader?.handoff(replaying&&unconfirmed.get(signature)?.control||refreshControl());")
+              s=replace_once(s,"      const description=unconfirmed.size>1?line(destination,brief):destination;","      const description=unconfirmed.size>1?line(destination,action,brief??entry.payload.body,entry.payload.source,entry.payload.credit):destination;")
+              s=replace_once(s,"      if(action===\"invite\"){\n        const original=node(\"small\",\"\",\"Original invitation · \");","      if(action===\"invite\"||unconfirmed.size>1){\n        const original=node(\"small\",\"\",action===\"invite\"?\"Original invitation · \":\"Original update · \");")
+              js.write_text(s)
+          tests=Path("source/tests/cloud_portal.cjs")
+          tests.write_text(replace_once(tests.read_text(),"for(const width of [320,1180])for(const mode of [\"new\",\"existing\"])test(\"Community invite email preserves oversize raw address \"+width+\" \"+mode,async t=>{","// Authoritative Community read denial is not a transient transport failure.\n// Keep an uncertain mutation pending until the actual reader loses authority.\nfor(const width of [320,1180])test(\"Community owner read denial retires private projection and original retry \"+width,async t=>{\n const {p,open,user,handlers,posts}=await portal(t,{role:\"owner\",width});user.community=true;\n const first={id:\"00000000000040008000000000000001\",label:\"Private original project\",brief:\"Private earlier observation\",kind:\"general\",\n   start:now-5,initial_end:now+600,end:now+1200,evidence:[],members:[]};\n const latest={...first,id:\"00000000000040008000000000000002\",label:\"Authorized replacement project\",brief:\"Current authorized observation\"};\n let projects=[first];const fresh=()=>({owner:true,can_invite:true,now,projects});handlers.community=fresh;\n await pauseBeforeOpen(p,2);await open(\"/#activity\");await p.click(\"#community > summary\");\n const panel=p.locator(\"#community-panel\"),refresh=panel.getByRole(\"button\",{name:\"Refresh projects\",exact:true}),readInfo=panel.locator(\"[data-community-read]\");\n const retry=panel.getByRole(\"button\",{name:\"Retry original update\",exact:true});\n await panel.locator('[data-project=\"'+first.id+'\"] > summary').press(\"Enter\");\n await panel.getByText(first.brief,{exact:true}).waitFor();\n await panel.locator('[data-key=\"new\"] > summary').press(\"Enter\");\n const form=panel.locator('[data-key=\"new\"] form'),label=form.locator('[name=\"label\"]');\n await label.fill(\"Private uncertain project\");await form.locator('[name=\"brief\"]').fill(\"Private unsent brief\");await form.locator('[name=\"email\"]').fill(\"reader@example.invalid\");\n handlers.contribute=()=>({status:503,error:\"Original response lost\"});\n p.once(\"dialog\",d=>d.accept());await form.getByRole(\"button\",{name:\"Invite in Studio\",exact:true}).press(\"Enter\");\n await retry.waitFor();assert.equal(posts.length,1);const original=posts[0].body;\n handlers.contribute=()=>({status:403,error:\"Mutation denied\"});\n await retry.press(\"Enter\");await panel.getByText(\"Check your invitation and the exact viewer address.\",{exact:true}).waitFor();\n assert.equal(posts.length,2);assert.deepEqual(posts[1].body,original);assert.ok(await retry.isVisible());\n assert.ok(await panel.getByText(first.brief,{exact:true}).isVisible());\n handlers.community=()=>({status:503,error:\"Temporary read failure\"});\n await refresh.press(\"Enter\");await readInfo.filter({hasText:\"Could not refresh projects\"}).waitFor();\n assert.ok(await retry.isVisible());assert.equal(await label.inputValue(),original.label);\n handlers.community=()=>({status:403,error:\"Read authority denied\"});\n const denial=p.waitForResponse(r=>new URL(r.url()).searchParams.get(\"op\")===\"community\"&&r.status()===403);\n await refresh.press(\"Enter\");await (await denial).finished();await readInfo.waitFor();\n await p.waitForFunction(()=>!document.querySelector(\"#community-panel\").inert);\n const denied=await panel.evaluate(el=>({text:el.textContent,projects:el.querySelectorAll(\"[data-project]\").length,\n   forms:el.querySelectorAll(\"form\").length,retry:!!el.querySelector(\"[data-community-retry]\"),\n   focused:document.activeElement===el.querySelector(\"[data-community-refresh]\")}));\n console.log(\"COMMUNITY_OWNER_DENIED_READ\",JSON.stringify({width,denied,posts:posts.length}));\n assert.equal(denied.projects,0);assert.equal(denied.forms,0);assert.equal(denied.retry,false);\n assert.doesNotMatch(denied.text,/Private original project|Private earlier observation|Private uncertain project|reader@example.invalid/);\n assert.match(denied.text,/Community access is unavailable/);assert.ok(denied.focused);assert.equal(posts.length,2);\n projects=[latest];handlers.community=fresh;await refresh.press(\"Enter\");\n await panel.locator('[data-project=\"'+latest.id+'\"]').waitFor();assert.equal(await retry.count(),0);\n assert.equal(await panel.locator('[data-key=\"new\"] [name=\"label\"]').inputValue(),\"\");assert.equal(posts.length,2);\n});\nfor(const width of [320,1180])for(const mode of [\"retired field\",\"newer focus\"])\ntest(\"Community viewer denied passive read retires previous private project \"+width+\" \"+mode,async t=>{\n const {p,open,user,handlers,posts}=await portal(t,{role:\"viewer\",width});user.community=true;\n const member={id:9,revision:1,state:\"active\",first_action:null,returned:null,posts:[]};\n const project={id:\"00000000000040008000000000000003\",label:\"Private reader project\",brief:\"Private reader observation\",kind:\"general\",\n   start:now-5,initial_end:now+600,end:now+1200,evidence:[],members:[member]};\n let projects=[project];const fresh=()=>({owner:false,can_invite:false,now,projects});handlers.community=fresh;\n await open(\"/#activity\");await p.click(\"#community > summary\");\n const panel=p.locator(\"#community-panel\"),refresh=panel.getByRole(\"button\",{name:\"Refresh projects\",exact:true}),note=panel.locator('[data-key=\"post-9\"] [name=\"body\"]');\n await note.fill(\"Private unsent question\");await note.focus();await pauseAfterSetup(p);\n const held=Promise.withResolvers(),started=Promise.withResolvers();\n t.after(()=>held.resolve(fresh()));handlers.community=()=>{started.resolve();return held.promise;};\n const pulse=passiveCommunityPulse(p);await started.promise;\n if(mode===\"newer focus\")await p.locator(\"#heading\").evaluate(e=>{e.tabIndex=-1;e.focus();});\n else {await note.focus();assert.ok(await note.evaluate(e=>e===document.activeElement));}\n held.resolve({status:403,error:\"Read authority denied\"});await pulse;\n await panel.locator(\"[data-community-read]\").waitFor();\n await p.waitForFunction(()=>!document.querySelector(\"#community-panel\").inert);\n const denied=await panel.evaluate(el=>({text:el.textContent,projects:el.querySelectorAll(\"[data-project]\").length,forms:el.querySelectorAll(\"form\").length,\n   focus:document.activeElement===el.querySelector(\"[data-community-refresh]\")?\"refresh\":document.activeElement.id}));\n console.log(\"COMMUNITY_VIEWER_DENIED_READ\",JSON.stringify({width,mode,denied,posts:posts.length}));\n assert.equal(denied.projects,0);assert.equal(denied.forms,0);assert.doesNotMatch(denied.text,/Private reader project|Private reader observation|Private unsent question/);\n assert.match(denied.text,/Community access is unavailable/);assert.equal(denied.focus,mode===\"newer focus\"?\"heading\":\"refresh\");assert.deepEqual(posts,[]);\n projects=[{...project,id:\"00000000000040008000000000000004\",label:\"Replacement authorized project\",brief:\"New authorized observation\",members:[{...member,id:10}]}];\n handlers.community=fresh;await refresh.press(\"Enter\");await panel.locator('[data-project=\"'+projects[0].id+'\"]').waitFor();\n assert.equal(await panel.locator('[data-key=\"post-10\"] [name=\"body\"]').inputValue(),\"\");assert.deepEqual(posts,[]);\n});\n\n// Multiple unresolved updates require distinct human-readable retry identities.\nfor(const width of [320,1180])test(\"Community distinct pending question retries identify exact authored update \"+width,async t=>{\n const {p,open,user,handlers,posts}=await portal(t,{role:\"viewer\",width});user.community=true;\n const person={id:9,revision:1,state:\"active\",posts:[]},project={id:\"00000000000040008000000000000009\",label:\"Two unfinished questions\",brief:\"Questions\",kind:\"general\",start:now-5,initial_end:now+600,end:now+1200,evidence:[],members:[person]};\n const fresh=()=>({owner:false,can_invite:false,now,projects:[project]});handlers.community=fresh;\n const receipts=new Map(),questions=[];\n handlers.contribute=body=>{\n  if(receipts.has(body.request_id)){assert.deepEqual(body,receipts.get(body.request_id));return fresh();}\n  receipts.set(body.request_id,structuredClone(body));return {status:503,error:\"Response lost\"};\n };\n p.on(\"dialog\",d=>{questions.push(d.message());return d.accept();});\n await open(\"/#activity\");await p.click(\"#community > summary\");\n const panel=p.locator(\"#community-panel\"),form=panel.locator('[data-key=\"post-9\"]'),note=form.locator('[name=\"body\"]');\n const retry=panel.getByRole(\"button\",{name:\"Retry original update\",exact:true});\n const send=async text=>{\n  await form.locator('[name=\"action\"]').selectOption(\"question\");await note.fill(text);\n  await form.getByRole(\"button\",{name:\"Share with the owner\"}).press(\"Enter\");\n  await p.waitForFunction(()=>!document.querySelector(\"#community-panel\").inert);\n };\n await send(\"First distinct question\");await retry.waitFor();await send(\"Second distinct question\");\n assert.equal(posts.length,2);assert.notEqual(posts[0].body.request_id,posts[1].body.request_id);\n assert.equal(await retry.count(),2);assert.match(questions.at(-1),/separate update/);\n const descriptions=await retry.evaluateAll(nodes=>nodes.map(n=>n.getAttribute(\"aria-description\")));\n console.log(\"COMMUNITY_PENDING_QUESTION_IDENTITIES\",JSON.stringify({width,descriptions}));\n assert.notEqual(descriptions[0],descriptions[1]);assert.match(descriptions[0],/First distinct question/);assert.match(descriptions[1],/Second distinct question/);\n assert.match(await panel.innerText(),/First distinct question/);assert.match(await panel.innerText(),/Second distinct question/);\n await retry.last().press(\"Enter\");await p.waitForFunction(()=>!document.querySelector(\"#community-panel\").inert);\n assert.deepEqual(posts[2].body,posts[1].body);assert.equal(await retry.count(),1);\n await retry.first().press(\"Enter\");await p.waitForFunction(()=>!document.querySelector(\"#community-panel\").inert);\n assert.deepEqual(posts[3].body,posts[0].body);assert.equal(await retry.count(),0);\n});\n\nfor(const width of [320,1180])for(const mode of [\"new\",\"existing\"])test(\"Community invite email preserves oversize raw address \"+width+\" \"+mode,async t=>{"))
+          PY
+          git -C source add -- portal/community.js tests/cloud_portal.cjs
+          if [ "$VARIANT" = corrected ]; then
+            expected=453de559aed85a5bd281cfe1ea932f9d6cc6ed8f
+            test "$(git -C source hash-object 'portal/community.js')" = 12f62b4dcb97f83d26a68a8440adf0701dd819ef
+          else
+            expected=db2947d2f21329d4afe8f01a48f6cc2390e1a118
+            test "$(git -C source hash-object 'portal/community.js')" = 6c1ec853ae2e0603aa56968f1f385bae068368c7
+          fi
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = c4bcbf7188f011cfc3bb567864ea0c48f34fa726
+          test "$(git -C source write-tree)" = "$expected"
+          git -C source diff --quiet
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 175ca4016001ddedf1f789efb1ab19da32a20e89
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          echo "COMMUNITY_PAIRED_VARIANT $VARIANT $(git rev-parse HEAD) $(git write-tree) $ENGINE"
+          # Baseline remains strict; a stale private projection is a failure.
+          run_group actual_owner_and_viewer_denied_read 6 '^(Community owner read denial retires private projection and original retry |Community viewer denied passive read retires previous private project )' tests/cloud_portal.cjs
+          run_group distinct_pending_question_identity 2 '^Community distinct pending question retries identify exact authored update ' tests/cloud_portal.cjs
+          if [ "$VARIANT" = corrected ]; then
+            run_group existing_and_independent_invitation_receipts 12 '^(Community uncertain new invitation |Community independent invitation receipts )' tests/cloud_portal.cjs
+            run_group adjacent_receipt_and_read_controls 14 '^(Community read recovery |Community owner singleton reply keeps |Community repeated question control identity |Community private reply consent exact destination |Community invite email preserves oversize raw address )' tests/cloud_portal.cjs
+          fi
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" VARIANT="$VARIANT" EXPECTED_TREE="$expected" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
