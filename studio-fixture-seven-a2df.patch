@@ -1,0 +1,176 @@
+diff --git a/tests/apps_query_unicode_static.cjs b/tests/apps_query_unicode_static.cjs
+index 00203d3..b1304c9 100644
+--- a/tests/apps_query_unicode_static.cjs
++++ b/tests/apps_query_unicode_static.cjs
+@@ -10,7 +10,7 @@ const browse=take(source,"  function browse(v,token)","    function item(hit)");
+ const find=take(browse,"    function find(query,filter,cursor)","    async function read(cursor)");
+ const browseRead=take(browse,"    async function read(cursor)","\n    }")+"\n    }";
+ const submit=source.match(/^    const submitKey=.*;$/m)?.[0],local=source.match(/^    const filterText=.*;$/m)?.[0];
+-const chooserBody=take(shell,"    async function find(){","    let serial=0;");
++const chooserBody=take(shell,"    async function find(){","    let serial=0");
+ const chooser=take(chooserBody,"      const raw=","      if(error)") + take(chooserBody,"      const query=trimUnicodeWhitespace(raw);","      const valid=");
+ assert.ok(submit&&local&&shell.includes("const page=await panel.catalog({query});"));
+ const project=Function("v",`${helper}\n${submit}\n${local}\nreturn {key:submitKey(),local:filterText()};`);
+diff --git a/tests/department_tab_focus_static.cjs b/tests/department_tab_focus_static.cjs
+index c9f436f..c657c61 100644
+--- a/tests/department_tab_focus_static.cjs
++++ b/tests/department_tab_focus_static.cjs
+@@ -5,7 +5,8 @@ const {before,after,test}=require("node:test"),{chromium}=require("playwright-co
+ const root=path.resolve(__dirname,".."),source=name=>fs.readFileSync(path.join(root,"portal",name),"utf8");
+ const index=source("index.html"),css=source("style.css"),app=source("app.js");
+ const toolbar=index.match(/<div class="row roster-toolbar">[\s\S]+?<\/div><\/div>/)[0];
+-const binding=app.match(/\/\/ A native Tab may stop on a sliver[\s\S]+?\n(?=narrowRoster.addEventListener)/)?.[0]||"";
++const binding=app.match(/\/\/ A native Tab may stop on a sliver[\s\S]+?\n\}\);/)[0];
++assert.ok(binding.includes('document.addEventListener("keydown"')&&!binding.includes("filterBreakpoint"));
+ const labels=["Everyone","Research","Learning","Design"];
+ const markup='<main class="shell"><section id="directory">'+toolbar+
+   '<div id="roster-query"><div id="filters" class="segments" role="group" aria-label="Departments">'+
+diff --git a/tests/history_open_focus_static.cjs b/tests/history_open_focus_static.cjs
+index 82340cd..00c1a34 100644
+--- a/tests/history_open_focus_static.cjs
++++ b/tests/history_open_focus_static.cjs
+@@ -5,7 +5,8 @@ const {chromium,webkit}=require("playwright-core");
+ const portal=path.join(__dirname,"../portal"),read=name=>fs.readFileSync(path.join(portal,name),"utf8");
+ const app=process.env.STUDIO_HISTORY_PARENT?fs.readFileSync(process.env.STUDIO_HISTORY_PARENT,"utf8"):read("app.js"),ui=read("ui.js"),css=read("style.css"),html=read("index.html");
+ const extract=(s,start,end)=>{const a=s.indexOf(start),b=s.indexOf(end,a);assert.ok(a>=0&&b>a);return s.slice(a,b).replace(/^export /,"");};
+-const opening=extract(app,"function openHistory(","// An intervening focus move"),loading=extract(app,"function historyLoading(","function captureHistoryFocus("),placement=extract(ui,"export function elementPlacement(","// Unrounded distance");
++const opening=extract(app,"function openHistory(","// An intervening focus move"),loading=extract(app,"function historyLoading(","function captureHistoryFocus("),placement=extract(ui,"export function elementPlacement(target){","\n}\n")+"\n}";
++assert.ok(placement.startsWith("function elementPlacement(target){")&&!placement.includes("\nexport "));
+ const dialog=html.match(/<dialog id="chat-history"[\s\S]*?<\/dialog>/)[0];
+ const W=process.env.STUDIO_STATIC_WEBKIT==="1";let browser;
+ before(async()=>{browser=await(W?webkit:chromium).launch(W?{}:{executablePath:process.env.CHROME_PATH});});
+diff --git a/tests/history_reader_row_static.cjs b/tests/history_reader_row_static.cjs
+index 030ddce..423fc75 100644
+--- a/tests/history_reader_row_static.cjs
++++ b/tests/history_reader_row_static.cjs
+@@ -16,10 +16,13 @@ test(`History row reading aperture · ${width}×${height} ${scale}× ${dir}`,asy
+   await p.evaluate(({construction,scale})=>{
+     const d=document.querySelector("#chat-history"),list=document.querySelector("#conversations");
+     const node=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
+-    const make=new Function("node","row","title","elapsed",construction+"return btn;");
++    const historyRowMarks=new WeakMap(),make=new Function("node","row","title","elapsed","historyRowMarks","identity",construction+"return btn;");
+     const rows=[["Release review","Example!"],["Release review","اختبار!"],["مراجعة النتيجة","Example!"],["مراجعة النتيجة","اختبار!"]];
+     for(const [index,[title,preview]] of rows.entries()){
+-      const row={thread:"group:"+(index+1),preview,created_at:1,archived:true};list.append(make(node,row,"# "+title,()=>"Just now"));
++      const row={thread:"group:"+(index+1),preview,created_at:1,archived:true},identity=undefined,caption="# "+title;
++      const btn=make(node,row,caption,()=>"Just now",historyRowMarks,identity);
++      if(historyRowMarks.get(btn)!==JSON.stringify([row,identity,caption]))throw Error("Missing exact History row projection mark");
++      list.append(btn);
+     }
+     d.showModal();
+     const all=[d,...d.querySelectorAll("*")].filter(el=>el instanceof HTMLElement),sizes=all.map(e=>parseFloat(getComputedStyle(e).fontSize));
+diff --git a/tests/knowledge_compact_field_static.cjs b/tests/knowledge_compact_field_static.cjs
+index db48803..e4d0c6a 100644
+--- a/tests/knowledge_compact_field_static.cjs
++++ b/tests/knowledge_compact_field_static.cjs
+@@ -10,7 +10,8 @@ const opening=extract(knowledge,"  function show({kind:","  for(const [value,lab
+   helper=extract(knowledge,"  function revealSearch()","  function toResults(",true),
+   tab=extract(knowledge,"  // A fresh native Tab","  // A newer reader gesture",true),
+   gestures=extract(knowledge,'  for(const type of ["wheel","touchstart","pointerdown"])','  search.onkeydown='),
+-  placement=extract(ui,"export function elementPlacement","// Unrounded distance").replace("export ","");
++  placement=(extract(ui,"export function elementPlacement(target){","\n}\n")+"\n}").replace("export ","");
++assert.ok(placement.startsWith("function elementPlacement(target){")&&!placement.includes("\nexport "));
+ const W=process.env.STUDIO_STATIC_WEBKIT==="1";let browser;
+ before(async()=>{browser=await(W?webkit:chromium).launch(W?{}:{executablePath:process.env.CHROME_PATH});});
+ after(async()=>browser?.close());
+diff --git a/tests/knowledge_search_bound_static.cjs b/tests/knowledge_search_bound_static.cjs
+index 67a3f2c..45059c6 100644
+--- a/tests/knowledge_search_bound_static.cjs
++++ b/tests/knowledge_search_bound_static.cjs
+@@ -14,7 +14,8 @@ function block(text,start,end){
+ const trim=block(ui,"export function trimUnicodeWhitespace", "\n// Enter acts immediately").replace("export ","");
+ const validation=block(source,"const searchText=()=>", "\n  const first=");
+ const edit=block(source,"function editSearch(event)", "\n  const firstResult=");
+-const placement=block(ui,"export function elementPlacement","// Unrounded distance").replace("export ","");
++const placement=(block(ui,"export function elementPlacement(target){","\n}\n")+"\n}").replace("export ","");
++assert.ok(placement.startsWith("function elementPlacement(target){")&&!placement.includes("\nexport "));
+ const reveal=block(source,"function revealSearch()","function toResults(");
+ const useW=process.env.STUDIO_STATIC_WEBKIT==="1";let browser;
+ before(async()=>browser=await (useW?webkit:chromium).launch(useW?{}:{executablePath:process.env.CHROME_PATH}));
+diff --git a/tests/member_query_prepared.cjs b/tests/member_query_prepared.cjs
+index 01b96bd..50166b3 100644
+--- a/tests/member_query_prepared.cjs
++++ b/tests/member_query_prepared.cjs
+@@ -63,7 +63,7 @@ test("Actual high-volume list callbacks prepare once per current term",()=>{
+   assert.match(read("app.js"),/const matches=memberMatcher\(term\),people=team.filter\(p=>\(.*?\)&&matches\(p\)\);/);
+   assert.match(read("groups.js"),/\.filter\(memberMatcher\(term\)\)/);
+   assert.match(read("chat-nav.js"),/const term=searchText\(\),problem=searchProblem\(term\),matches=memberMatcher\(term,\{unicodeWhitespace:true\}\);/);
+-  assert.match(read("participants.js"),/members=overview.members.filter\(memberMatcher\(term\)\)/);
++  assert.match(read("participants.js"),/members=overview.members.filter\(memberMatcher\(term,\{unicodeWhitespace:true\}\)\)/);
+   assert.match(source,/\(match\?\?=memberMatcher\(term\)\)\(person\)/);
+ });
+ 
+diff --git a/tests/participant_detail_handoff_static.cjs b/tests/participant_detail_handoff_static.cjs
+index d1f8b82..e0018b6 100644
+--- a/tests/participant_detail_handoff_static.cjs
++++ b/tests/participant_detail_handoff_static.cjs
+@@ -2,7 +2,8 @@
+ const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{test,before,after}=require('node:test'),{chromium,webkit}=require('playwright-core');
+ const portal=path.resolve(__dirname,'../portal'),read=f=>fs.readFileSync(path.join(portal,f),'utf8'),source=process.env.STUDIO_PARTICIPANT_HANDOFF_PARENT?fs.readFileSync(process.env.STUDIO_PARTICIPANT_HANDOFF_PARENT,'utf8'):read('participants.js'),css=read('style.css')+'\n'+read('participants.css');
+ const extract=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert.ok(i>=0&&j>i);return s.slice(i,j).replace(/^export /,'')};
+-const placement=extract(read('ui.js'),'export function elementPlacement(','// Unrounded distance');
++const placement=extract(read('ui.js'),'export function elementPlacement(target){','\n}\n')+'\n}';
++assert.ok(placement.startsWith('function elementPlacement(target){')&&!placement.includes('\nexport '));
+ const reader=extract(read('ui.js'),'export function watchReaderScroll(','// A current native text selection');
+ const navigation=extract(source,'function focusNavigation(','function showMenu(');
+ const layoutSource=extract(source,'function layout(event)','function memberButton(');
+diff --git a/tests/participant_directory_search_static.cjs b/tests/participant_directory_search_static.cjs
+index c2b4b48..45c7df7 100644
+--- a/tests/participant_directory_search_static.cjs
++++ b/tests/participant_directory_search_static.cjs
+@@ -5,12 +5,11 @@ const {test}=require("node:test");
+ const portal=path.resolve(__dirname,"../portal"),read=name=>fs.readFileSync(path.join(portal,name),"utf8");
+ const source=read("participants.js");
+ const body=source.match(/  function directory\(\)\{\n([\s\S]*?)    \/\/ A filtered-out namesake/)[1];
+-const local=source.match(/^function normalize\(text\)\{[^\n]+\}$/m)?.[0]||"";
+ const ui=import("data:text/javascript;base64,"+Buffer.from(read("ui.js")).toString("base64"));
+ async function filter(){
+- const {memberSearchText,memberMatcher,taskLabel}=await ui;
+- return Function("memberSearchText","memberMatcher","taskState","input","overview",
+-  local+"\n"+body+"\nreturn {q,channels,members,tasks};").bind(null,memberSearchText,memberMatcher,taskLabel);
++ const {trimUnicodeWhitespace,memberDiscoveryText,memberMatcher,taskLabel}=await ui;
++ return Function("trimUnicodeWhitespace","memberDiscoveryText","memberMatcher","taskState","input","overview",
++  body+"\nreturn {q,channels,members,tasks};").bind(null,trimUnicodeWhitespace,memberDiscoveryText,memberMatcher,taskLabel);
+ }
+ // The previous category-specific filter is the non-apostrophe parity oracle.
+ async function previous(){
+@@ -43,21 +42,26 @@ test("Workspace directory finds the same apostrophe spellings in channels, membe
+    result.forEach((row,i)=>assert.strictEqual(row,original[i]));
+  }
+ });
+-test("Non-apostrophe normalization and category-specific matching remain exact",async()=>{
++test("Non-apostrophe normalization stays exact except deliberate Unicode whitespace folding",async()=>{
+  const find=await filter(),old=await previous();
+  const channels=freeze([{title:"Café North Star"},{title:"Cafe\u0301 Star North"},{title:"Ｑｕａｌｉｔｙ #17"},{title:"mañana / review"},{title:"A_B-C.D"},{title:"Ελλάδα"},{title:null},{}]);
+  const members=freeze([member("fictional-exact","Star North"),member("latin","Café Reader"),member("greek","Ελλάδα"),member("other","mañana"),member("null",null,null,null)]);
+  const tasks=freeze([{title:"North Star",state:"ready"},{title:"Star North",state:"question"},{title:"Café quality #17",state:"working"},{title:"mañana / review",state:"ready"},{title:"A_B-C.D",state:"ready"},{title:null,state:"question"},{state:"changes"}]);
+  const overview=Object.freeze({channels,members,tasks});
+- for(const value of [""," ","   Café   ","ecole","CAFE","Cafe\u0301","North Star","North   Star","star north","quality","#17","mañana","MANANA","/ review","_B-C.","ΕΛΛΑΔΑ","fictional-exact","needs clarification","question","changes requested","unrelated","─","-"]){
++ for(const value of [""," ","   Café   ","ecole","CAFE","Cafe\u0301","North Star","star north","quality","#17","mañana","MANANA","/ review","_B-C.","ΕΛΛΑΔΑ","fictional-exact","needs clarification","question","changes requested","unrelated","─","-"]){
+   assert.deepEqual(find({value},overview),old({value},overview),JSON.stringify(value));
+  }
+  const contiguous=find({value:"North Star"},overview);
+  assert.deepEqual(contiguous.channels,[channels[0]]);
+  assert.deepEqual(contiguous.members,[members[0]]);
+  assert.deepEqual(contiguous.tasks,[tasks[0]]);
+- const spaced=find({value:"North   Star"},overview);
+- assert.deepEqual(spaced.channels,[]);assert.deepEqual(spaced.tasks,[]);assert.deepEqual(spaced.members,[members[0]]);
++ // The newer directory fold deliberately normalizes repeated Unicode
++ // whitespace for all three categories, preserving the earlier token order.
++ for(const value of ["North   Star","North\u0085Star","North\u00a0Star","  North\u2003Star  "]){
++  assert.deepEqual(find({value},overview),contiguous,JSON.stringify(value));
++ }
++ const oldSpaced=old({value:"North   Star"},overview);
++ assert.deepEqual(oldSpaced.channels,[]);assert.deepEqual(oldSpaced.tasks,[]);assert.deepEqual(oldSpaced.members,[members[0]]);
+  const exactID=find({value:"fictional-exact"},overview);
+  assert.deepEqual(exactID.members,[members[0]]);assert.deepEqual(exactID.channels,[]);assert.deepEqual(exactID.tasks,[]);
+  assert.deepEqual(find({value:"needs clarification"},overview).tasks,[tasks[1],tasks[5]]);
+diff --git a/tests/profile_label_selection_static.cjs b/tests/profile_label_selection_static.cjs
+index 61c6fa2..36b841d 100644
+--- a/tests/profile_label_selection_static.cjs
++++ b/tests/profile_label_selection_static.cjs
+@@ -15,12 +15,12 @@ async function freshPage(t){
+ async function setup(t){
+   const page=await freshPage(t);
+   await page.evaluate(async ({show,paint,ui,images})=>{
+-    const {node,avatarInitials}=await import(ui),{portraitImage,portraitStyle}=aw

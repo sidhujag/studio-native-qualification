@@ -1,0 +1,200 @@
+name: Studio seven test reliability repairs exact native fixtures
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-fixture-seven-a2df-overlay-browser.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: a2df7ffb01b1889e745c899657a63ae155b30e8b
+  STUDIO_QUAL_TREE: 56718b75876c948bcc2aa507468f0c778fc8cb2e
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            lane: pure
+          - engine: chromium
+            lane: static-knowledge
+          - engine: webkit
+            lane: static-knowledge
+          - engine: chromium
+            lane: static-profile
+          - engine: webkit
+            lane: static-profile
+          - engine: chromium
+            lane: static-history
+          - engine: webkit
+            lane: static-history
+          - engine: chromium
+            lane: static-participant
+          - engine: webkit
+            lane: static-participant
+          - engine: chromium
+            lane: static-department
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. No product or fixture overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 75580d09bd0e6fe0abf960326900fd4353e17f5c
+          test -z "$(git -C source status --porcelain)"
+          printf '%s  %s\n' '867746b867a34c32fb93b46b14d91649934e67e03789db404988eec19d93086e' "$ci/studio-fixture-seven-a2df.patch" | sha256sum -c -
+          git -C source apply --check "$ci/studio-fixture-seven-a2df.patch"
+          git -C source apply --index "$ci/studio-fixture-seven-a2df.patch"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C "$work/source" hash-object 'tests/participant_directory_search_static.cjs')" = '45c7df78fe6ac393580caf89cd33fa7ccf67366e'
+          test "$(git -C "$work/source" hash-object 'tests/knowledge_compact_field_static.cjs')" = 'e4d0c6a75b0395e6cc40e692eb7a850669572213'
+          test "$(git -C "$work/source" hash-object 'tests/department_tab_focus_static.cjs')" = 'c657c610a2fdd0e93a80167b90defc5e6d5f4f99'
+          test "$(git -C "$work/source" hash-object 'portal/participants.js')" = '04e8492862fe80d32fc3622c130dc05e8a8637e9'
+          test "$(git -C "$work/source" hash-object 'portal/ui.js')" = 'ca9b9810ec544dfab892c13c556058cf70d10e40'
+          test "$(git -C "$work/source" hash-object 'portal/app.js')" = '4b369e4f46c06b55523d55cd26d1eb8e54b665ca'
+          test "$(git -C "$work/source" hash-object 'portal/knowledge.js')" = 'aeec406754238f449e57ef95b2b7a422e7c54f19'
+          test "$(git -C "$work/source" hash-object 'tests/profile_label_selection_static.cjs')" = '36b841db1547008893bfbdc08f6c7cba7d350a30'
+          test "$(git -C "$work/source" hash-object 'tests/apps_query_unicode_static.cjs')" = 'b1304c9b2ab28a9e2b2e042a2c8e252feaf6909a'
+          test "$(git -C "$work/source" hash-object 'tests/member_query_prepared.cjs')" = '50166b3cfa36267487fd748269b94afd220d5528'
+          test "$(git -C "$work/source" hash-object 'tests/history_open_focus_static.cjs')" = '00c1a34ea72c053b95ada4a6dd92eecb8cc5e7dd'
+          test "$(git -C "$work/source" hash-object 'tests/knowledge_search_bound_static.cjs')" = '45059c696a244170101203cad362a93f61545b46'
+          test "$(git -C "$work/source" hash-object 'tests/participant_detail_handoff_static.cjs')" = 'e0018b6057e6d9e0b5584412d2c1d4273f8fb4da'
+          test "$(git -C "$work/source" hash-object 'tests/history_reader_row_static.cjs')" = '423fc75d5165859d11aa2813d8b836b97c2a9684'
+          test "$(git -C "$work/source" hash-object 'portal/portraits.js')" = 'e06a229372ef31c0fd8ea11bd190f0463e50e504'
+          test "$(git -C "$work/source" hash-object 'portal/apps.js')" = '06ddb3d60d8109e585a5af4fb50a984cad1e2147'
+          test "$(git -C "$work/source" hash-object 'portal/apps-shell.js')" = '54c2da903a937173059ba2ef04c35db55099103b'
+          test "$(git -C "$work/source" hash-object 'portal/groups.js')" = 'c9ed686864296d1667338de3d7d91452a31272e2'
+          test "$(git -C "$work/source" hash-object 'portal/chat-nav.js')" = '0ae557d0dcb0de7c81ca244dad080364000c014c'
+          test "$(git -C "$work/source" hash-object 'portal/participants.css')" = 'f4bb4dc8a758484650a5aefec3915b844093c917'
+          test "$(git -C "$work/source" hash-object 'portal/style.css')" = '8b4c36c9441bfd9a7d15718f36e76be28c27e131'
+          test "$(git -C "$work/source" hash-object 'portal/index.html')" = 'f336054e2167285b3297742cdb55509df429a038'
+          test "$(git -C "$work/source" hash-object 'portal/knowledge.css')" = '86278fd9095361bedf4772bdb380c9bce7a79dd3'
+          test "$(git -C "$work/source" hash-object 'portal/portrait-image.js')" = '49551ac571a4b17f1a852689f4492fb615eab9db'
+          test "$(git -C "$work/source" hash-object 'studio/app_discovery.py')" = 'c7c3e440a1d66b65abbf77f9359f9d9d4378e893'
+          test "$(git -C "$work/source" hash-object 'studio/client_terms.py')" = 'fc070d35bf3dc16aa5f477b368f479f7b462e039'
+          test "$(git -C "$work/source" hash-object 'studio/text_rules.py')" = 'c673c8a00b03cdbe327ace6a7b6d460242332b1d'
+          test "$(git -C "$work/source" hash-object 'studio/__init__.py')" = 'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391'
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 75580d09bd0e6fe0abf960326900fd4353e17f5c
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$ENGINE" = webkit ] && [[ "$LANE" == static-* ]]; then
+            export STUDIO_STATIC_WEBKIT=1
+            unset NODE_OPTIONS
+          fi
+          case "$LANE" in
+            pure)
+              run_group directory 2 '.*' tests/participant_directory_search_static.cjs
+              run_group apps_query 2 '.*' tests/apps_query_unicode_static.cjs
+              run_group prepared_member 6 '.*' tests/member_query_prepared.cjs
+              ;;
+            static-knowledge)
+              run_group compact 14 '.*' tests/knowledge_compact_field_static.cjs
+              run_group bound 2 '.*' tests/knowledge_search_bound_static.cjs
+              ;;
+            static-profile)
+              run_group profile 4 '.*' tests/profile_label_selection_static.cjs
+              ;;
+            static-history)
+              run_group history_focus 14 '.*' tests/history_open_focus_static.cjs
+              run_group history_rows 10 '.*' tests/history_reader_row_static.cjs
+              ;;
+            static-participant)
+              run_group participant 44 '.*' tests/participant_detail_handoff_static.cjs
+              ;;
+            static-department)
+              run_group department 18 '.*' tests/department_tab_focus_static.cjs
+              ;;
+            *) exit 1 ;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 75580d09bd0e6fe0abf960326900fd4353e17f5c
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
