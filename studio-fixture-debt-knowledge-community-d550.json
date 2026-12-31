@@ -1,0 +1,28 @@
+{
+  "base": "d550072be84b690304122ea6f2e4d5759b2f56ca",
+  "tree": "0e64f2969974a2c984c22b2f42fcdd11b34082a6",
+  "files": [
+    {
+      "path": "tests/knowledge_blank_guide_title.cjs",
+      "pre": "ef0869d1533fe47e2a4c78cb6d04b853823dc548",
+      "post": "904efed1cd8803efd761b1e128bcb9a14dde9436",
+      "edits": [
+        {
+          "old": "// Equivalence is not",
+          "new": "// Keep readable schema keys verbatim."
+        }
+      ]
+    },
+    {
+      "path": "tests/community_fixed_disclosure_touch_static.cjs",
+      "pre": "05fdb0e1732c627cda4e011d4baa39181898332c",
+      "post": "0222c44533314e207229ad745425b9e7da2df780",
+      "edits": [
+        {
+          "old": "'children.push(invitation(null,projects,now,projectNames))','box.append(invitation(p,projects,now,projectNames))'",
+          "new": "'const box=invitation(null,projects,now,projectNames),old=forms.get(box.dataset.key)','children.push(actionRow(box,same,null))','const invite=invitation(p,projects,now,projectNames),old=forms.get(invite.dataset.key)','box.append(invite)'"
+        }
+      ]
+    }
+  ]
+}
