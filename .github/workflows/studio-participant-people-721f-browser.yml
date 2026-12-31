@@ -1,0 +1,145 @@
+name: Studio exact participant People label
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-participant-people-721f-browser.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 721f0eb3f7889b4f798c6883985abb1679f560c3
+  STUDIO_QUAL_TREE: 34f81fcc2c0cb1a3624ec47cf05ae6abbd116c3e
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [baseline, focal, header]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-old-five.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. No product or fixture overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object portal/participants.js)" = da44915058c54d73276c990c589445a469a5e7a9
+          test "$(git -C source hash-object tests/participants.cjs)" = 9377bc367abe93b7f17dcd05537310a90c073ea3
+          packet="$ci/studio-participant-people-721f.json"
+          test "$(git hash-object "$packet")" = 395f8fbbe113b8706b74ac3ca65f08f39c7181d8
+          python3 - "$packet" "$LANE" <<'PY'
+          from pathlib import Path
+          import sys,json
+          p=json.load(open(sys.argv[1]))
+          f=Path("source/tests/participants.cjs"); b=f.read_bytes()
+          for e in p["updates"]:
+              old=e["old"].encode();new=e["new"].encode();assert b.count(old)==e["count"];b=b.replace(old,new)
+          f.write_bytes(b+p["suffix"].encode())
+          if sys.argv[2]!="baseline":
+              f=Path("source/portal/participants.js");b=f.read_bytes();e=p["source"]
+              old=e["old"].encode();new=e["new"].encode();assert b.count(old)==1;f.write_bytes(b.replace(old,new))
+          PY
+          git -C source add portal/participants.js tests/participants.cjs
+          expected=28ca1c49d2195bf6354b299476a185c8ba4f9d0d
+          if [ "$LANE" = baseline ]; then expected=5c4d20ef3885c02aa23c148909edb5fb858f4caa; fi
+          test "$(git -C source write-tree)" = "$expected"
+          git -C source diff --cached --check
+          test "$(git -C source hash-object tests/participants.cjs)" = ac3fcdaad23bbbeefa004e63fdfa21b809bc8fa8
+          while read -r path sha; do test "$(git -C source hash-object "$path")" = "$sha"; done <<'PINS'
+          portal/participants.css fa36267cd81c270784b32fa5e8f6cbcfba18e1f4
+          portal/style.css 195f9874b90a27efbf9581c0512d9b2bf00cf2be
+          portal/ui.js 744875837f724e58e44f3956552adcf9a7ed1235
+          portal/chat.js 008dfce843073108a206d337d0fcf09f8cf8282f
+          portal/portraits.js 568051c8cad529155a25622cfc8fa678c950da30
+          portal/portraits.css 2c9cc46c5f35b86853bc6002e81f6708a035a705
+          PINS
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          if [ "$ENGINE" = webkit ]; then export NODE_OPTIONS="--require=$WORK/direct.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const b=await (process.env.ENGINE==="webkit"?webkit:chromium).launch();try{if(process.env.ENGINE==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+process.env.ENGINE.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          log="$WORK/test.tap"
+          if [ "$LANE" = baseline ]; then
+            set +e
+            node --test --test-reporter=tap --test-name-pattern='^Participant People · visible label and exact current count ' tests/participants.cjs > "$log" 2>&1
+            rc=$?
+            set -e
+            cat "$log"
+            test "$rc" = 1
+            grep -Fx '# tests 2' "$log"; grep -Fx '# fail 2' "$log"
+            test "$(grep -Ec '^not ok [0-9]+ - Participant People · visible label and exact current count ' "$log")" = 2
+            python3 - "$log" <<'PY'
+          import re,sys
+          for b in re.split(r"(?m)^not ok \d+ - ",open(sys.argv[1]).read())[1:]:
+              assert 'actual:' in b and '4 channel members' in b and 'People · 4 channel members' in b,b
+          PY
+          elif [ "$LANE" = focal ]; then
+            node --test --test-reporter=tap --test-name-pattern='^(Participant People · visible label and exact current count |Mobile viewer navigation, channel people and explicit zero states$|Participant navigation · a member rename keeps People at (390|1180)$)' tests/participants.cjs | tee "$log"
+            grep -Fx '# tests 5' "$log"; grep -Fx '# pass 5' "$log"; grep -Fx '# fail 0' "$log"
+          else
+            node --test --test-reporter=tap --test-name-pattern='^Participant Channel header · ' tests/participants.cjs | tee "$log"
+            grep -Fx '# tests 15' "$log"; grep -Fx '# pass 15' "$log"; grep -Fx '# fail 0' "$log"
+          fi
+          grep -Fx '# cancelled 0' "$log"; grep -Fx '# skipped 0' "$log"; grep -Fx '# todo 0' "$log"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          test -z "$(git ls-files --others --exclude-standard)"
+          echo "QUAL_BROWSER_PASS $ENGINE $LANE"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" EXPECTED_TREE="$expected" bash "$work/run-browser.sh"
