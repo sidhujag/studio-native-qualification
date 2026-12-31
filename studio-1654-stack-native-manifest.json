@@ -1,0 +1,289 @@
+{
+  "head": "f70858fc46efe1daf18d826abcbb7f9a1b27eb97",
+  "tree": "dc5de8c28eb6c220ae71ce1ed9252bbca7ce6b6b",
+  "lanes": {
+    "archives": [
+      [
+        "tests.test_org_fleet.Incidents",
+        10
+      ],
+      [
+        "tests.test_org_chat_cleanup.InboxNoise",
+        1
+      ],
+      [
+        "tests.test_empty_archives.EmptyArchives",
+        8
+      ],
+      [
+        "tests.test_empty_archives.SignedLinkedArchives",
+        1
+      ],
+      [
+        "tests.test_hosted_empty_archives.ArchiveHTTP",
+        2
+      ]
+    ],
+    "coordination": [
+      [
+        "tests.test_shared_work.SharedWork",
+        11
+      ],
+      [
+        "tests.test_cloud_view.CloudView",
+        3
+      ],
+      [
+        "tests.test_native_update_journal.Journal",
+        1
+      ],
+      [
+        "tests.test_org_updates.ChannelStateUpdates",
+        3
+      ],
+      [
+        "tests.test_org_updates.Updates",
+        21
+      ],
+      [
+        "tests.test_org_updates.CpuTerminalUpdates",
+        1
+      ],
+      [
+        "tests.test_org_updates.HostTerminalUpdates",
+        1
+      ],
+      [
+        "tests.test_org_updates.SignedServiceUpdates",
+        4
+      ],
+      [
+        "tests.test_org_updates.PermissionUpdates",
+        1
+      ],
+      [
+        "tests.test_org_updates.Postgres",
+        2
+      ],
+      [
+        "tests.test_org_updates.OversightUpdates",
+        1
+      ],
+      [
+        "tests.test_org_updates.PausedContactUpdates",
+        1
+      ],
+      [
+        "tests.test_cloud_portal_requests.PortalRequests",
+        7
+      ]
+    ],
+    "services": [
+      [
+        "tests.test_cloud_peer_cpu.Dispatch",
+        20
+      ],
+      [
+        "tests.test_peer_compute.Queue",
+        21
+      ],
+      [
+        "tests.test_peer_services.SignedServices",
+        37
+      ],
+      [
+        "tests.test_peer_services.CurrentServiceScope",
+        4
+      ],
+      [
+        "tests.test_peer_services.IndependentService",
+        1
+      ]
+    ],
+    "startup": [
+      [
+        "tests.test_native_pg_projects.ProjectSpine",
+        4
+      ],
+      [
+        "tests.test_pg_first_claim.FirstClaim",
+        8
+      ]
+    ],
+    "signed": [
+      [
+        "tests.test_peer_dialogue.CoordinatorRead",
+        6
+      ],
+      [
+        "tests.test_agent_chat.Channels",
+        79
+      ],
+      [
+        "tests.test_agent_worker_mail.IndependentMail",
+        27
+      ],
+      [
+        "tests.test_calendar_worker.CalendarWorker",
+        6
+      ]
+    ],
+    "worker": [
+      [
+        "tests.test_agent_notepad.Notepad",
+        5
+      ],
+      [
+        "tests.test_agent_autonomy_scenarios.AutonomyScenarios",
+        6
+      ],
+      [
+        "tests.test_agent_reminders.BuiltInWork",
+        1
+      ],
+      [
+        "tests.test_agent_reminders.Reminders",
+        14
+      ],
+      [
+        "tests.test_agent_online_spare.SpareWake",
+        4
+      ],
+      [
+        "tests.test_agent_online_spare.ManagedSpare",
+        1
+      ]
+    ],
+    "roster": [
+      [
+        "tests.test_department_upgrade.Departments",
+        8
+      ],
+      [
+        "tests.test_org_formation.Formation",
+        15
+      ],
+      [
+        "tests.test_org_management.ManagementTests",
+        4
+      ],
+      [
+        "tests.test_org_retirement.Retirement",
+        1
+      ],
+      [
+        "tests.test_org_role_briefs.Assignments",
+        5
+      ],
+      [
+        "tests.test_org_role_briefs.Independent",
+        9
+      ],
+      [
+        "tests.test_voice_contact_projection_scale.ContactOrientation",
+        2
+      ]
+    ],
+    "cases": [
+      [
+        "tests.test_cloud_discussions.Discussion",
+        21
+      ],
+      [
+        "tests.test_member_schedule.MemberSchedule",
+        1
+      ],
+      [
+        "tests.test_native_pg_signoffs_cases.SignoffsCases",
+        3
+      ],
+      [
+        "tests.test_org_cases.DailyQueue",
+        9
+      ],
+      [
+        "tests.test_org_community.Community",
+        16
+      ],
+      [
+        "tests.test_org_community.PostgresCommunityReference",
+        1
+      ],
+      [
+        "tests.test_org_groups.Groups",
+        4
+      ],
+      [
+        "tests.test_org_inboxes.InboxTests",
+        1
+      ],
+      [
+        "tests.test_org_project_visibility.ProjectVisibility",
+        6
+      ]
+    ]
+  },
+  "pins": {
+    "tests/test_org_fleet.py": "7d40ddc5f3b52bfe09a608d707af3b4e1b970054",
+    "tests/test_org_chat_cleanup.py": "10a3cdc8fc16490141b60545a04bf729c8d59854",
+    "tests/test_empty_archives.py": "2a56a1c477520a4e3f09ab6a431a6971d9a9b89d",
+    "tests/test_hosted_empty_archives.py": "7fe3c4ea45eef8bd55e4ec0c0b5c7c2eb988c1dd",
+    "tests/test_shared_work.py": "ae8ff87a2d1e0c48351e55475c6a1752dcea4f3d",
+    "tests/test_cloud_view.py": "76013d2867bfd927e4c3671797e7337ea7032117",
+    "tests/test_native_update_journal.py": "4de80d0c626cb24d79e3e9359eb8e7957dc51c6e",
+    "tests/test_org_updates.py": "4a200a37205d9e8db36e59f92efdac1569da0972",
+    "tests/test_cloud_portal_requests.py": "781affa7200ba7fb8ba1794746a31650e99705be",
+    "tests/test_cloud_peer_cpu.py": "be2ecd8cfdc0a57d78c3b0a6f537fad0612b4f91",
+    "tests/test_peer_compute.py": "b1b8c492c930ce5bb9e29861f35d9d584877cba0",
+    "tests/test_peer_services.py": "d666e728e844e36619af31631eb1bafe530c58d8",
+    "tests/test_native_pg_projects.py": "ac53ab2a549e54926e426a2e2885220baeaf7afe",
+    "tests/test_pg_first_claim.py": "7a2f59085bdadc83352f270c2dda811a70725885",
+    "tests/test_peer_dialogue.py": "695d8d512ebc5a06e047cc31c087c294cda3aed9",
+    "tests/test_agent_chat.py": "94d886a75f656cb1f823d41e5883458745b15d2c",
+    "tests/test_agent_worker_mail.py": "2b8fd4e18eb799b9de00a8325d92508e201d4807",
+    "tests/test_calendar_worker.py": "c6e251af6069639bfd4b9dccefaeeea16bf9535c",
+    "tests/test_agent_notepad.py": "1ae02019361f8346715fbc96b4a624751e25302d",
+    "tests/test_agent_autonomy_scenarios.py": "b80b6cd7f3fe5953ad6045fcdaaecaa4e6283fa5",
+    "tests/test_agent_reminders.py": "38c7f995f3f5531f5019aedf7b662ac45b9f57f9",
+    "tests/test_agent_online_spare.py": "ae32edf020b2aa5fcb1e23e7c8ea8592e690b311",
+    "studio/cloud.py": "5475e6a47e666e84819dec2d5256f771eaf8e9c1",
+    "studio/cloud_assembly.py": "5d38f10f8f212a91603c9628b7c7f88ec8cbeb62",
+    "studio/cloud_view.py": "9eff57d08b5c90f47ea3aae336a55c419e76d3fc",
+    "studio/org_chat_cleanup.py": "2ad478a65325349e3f79799d0e54a0036b39ec57",
+    "studio/org_directory.py": "b029793be41aff513248967833fdaaf813d4ce63",
+    "studio/org_empty_archives.py": "e67573453ecf3c182448b3d0d77b6ee82e042775",
+    "studio/org_fleet.py": "bd5e289cab3df622170d9c33d3ddd610e8608aa1",
+    "studio/org_groups.py": "00876a0d5c539029c1ceea6b8c4cc7e2ae08efb4",
+    "studio/org_peer_cpu_alerts.py": "dceaa36666057ccfbb4b376d255dbfc0cc44757f",
+    "studio/org_peer_review.py": "acaacffbd130abfae022c69e5ede4f6e62419d6c",
+    "studio/org_store.py": "85f53335220f43a0c60558e9649a8006921d3940",
+    "studio/org_updates.py": "f2c4153f963021d16a0e9b8b3a38f5f286749c4f",
+    "studio/pg_workspace.py": "96e0fe5783ac7f2b300fd1309b6567a8e3554069",
+    "studio/org_arrival_mail.py": "2d509c31f83d1b44109df4276cc819421a13eb75",
+    "studio/org_brain.py": "c2dca024369c1a0d80ace9afdd445a3b7c634762",
+    "studio/org_cases.py": "6fcd48bc425d1eaa22da435a8613e8d1cebd2e12",
+    "studio/org_formation.py": "2020eeccc6bc23cee15b902ad998bd6bf4b454b9",
+    "studio/org_founder.py": "165643741ddc8b59ee4206ff11198c3be0c97366",
+    "tests/historical_brain_fixture.py": "5276f3f8e0f4decea717d34191d0abdc18686881",
+    "tests/test_agent_relay.py": "f736eabea6ffe5f44def5fdb737a5e6ba2c0394e",
+    "tests/test_cloud_discussions.py": "852652a2dffa64fb223186daee7a2d70ab1c9079",
+    "tests/test_department_upgrade.py": "53acf59646523c9e38f1b6e16dbeb05b31ddce75",
+    "tests/test_member_schedule.py": "94a8344e8d8421151224b1e18e601d0b751cefc9",
+    "tests/test_native_pg_signoffs_cases.py": "42ec7e51dc1bc9051b70eb400c548ca704bc553e",
+    "tests/test_native_pg_workspace.py": "8d7cca1da5b1b092d6b578e31d6c2c72427d280a",
+    "tests/test_org_cases.py": "17794b96a55a8ffc7f6ef89d4809bb39b2259f92",
+    "tests/test_org_community.py": "52a0e19298138be96fa8d3e0e65488c42bfc0f67",
+    "tests/test_org_formation.py": "b1cbb125849f6361477040b86732edf011cb6d07",
+    "tests/test_org_groups.py": "d9c2fc70d8bdd932aba91164287fc124a8176a04",
+    "tests/test_org_inboxes.py": "f955bb8b6f8a31ceaa88a46307ddbddd2dc0b599",
+    "tests/test_org_management.py": "1e3b3de2ed32bb1ee90b277cafac845fafa32c66",
+    "tests/test_org_project_visibility.py": "6ee351e7847d32abb53d5025fcbae248dc0893f9",
+    "tests/test_org_retirement.py": "0eaea5085f2507d7f7aeafb684a38d6d70975dd4",
+    "tests/test_org_role_briefs.py": "ee4eeb169c29a97cd103dd6d8eb39efe08a5bb2f",
+    "tests/test_voice_contact_projection_scale.py": "1fa845b4954462d0cab8116d40bd2097b4c006e6"
+  },
+  "absent": [
+    "studio/org_agenda.py",
+    "tests/test_org_agenda.py"
+  ]
+}

@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: 8b3b80c14eb9dee67e4a7970b6dee635d1107474
-  STUDIO_QUAL_TREE: 1d36ec0b52cfc5b499c1654347a4ff02322621f3
+  STUDIO_QUAL_HEAD: f70858fc46efe1daf18d826abcbb7f9a1b27eb97
+  STUDIO_QUAL_TREE: dc5de8c28eb6c220ae71ce1ed9252bbca7ce6b6b
 jobs:
   exact-native:
     strategy:
@@ -47,7 +47,7 @@ jobs:
           studio/org_agent_relay.py 5830b7fa7a06d70c75dd21403688551ed5f3dccc
           studio/agent_connector.py d0b2dcc637ebe83fac62435a47751d5bf5e8bfde
           studio/agent_relay.py 84c6175315ba2d7cf7d66964e2ae642ba7bdc4ef
-          tests/test_agent_relay.py 18bd3c936a8c717606daa11c5f9b199c6f777d60
+          tests/test_agent_relay.py f736eabea6ffe5f44def5fdb737a5e6ba2c0394e
           tests/test_agent_discovery.py 4754f87f3e1f24cec82bbc09b1af304fb672f0a2
           tests/test_agent_decisions.py 376a9b80942f88f36130fe90c979bf4df4000d19
           tests/test_agent_recall.py ba52a84a4ae62882854e75b9056aee85634d5d6d
@@ -55,10 +55,11 @@ jobs:
           docs/agent-discovery.md 79ff631de7426cdc2daa0d73b4d81fca8e5d6dca
           docs/agent-relay.md 14710eedff22e6711bbfd081e97f83aa5e49a74e
           studio/pg_workspace.py 96e0fe5783ac7f2b300fd1309b6567a8e3554069
-          tests/test_native_pg_workspace.py 617a1fdf9f50ce56d930fb2af5debf047ae87440
+          tests/test_native_pg_workspace.py 8d7cca1da5b1b092d6b578e31d6c2c72427d280a
           docs/native-postgres-port.md 9b40db340a230110b7b14aadef11d1894a37cd5c
-          studio/org_store.py 9e7d8d7dab59d56bf1e0468ebd01efaa6ba0bd75
-          studio/org_updates.py 51cb66845b50cb07bb911deaa5c9a8bf29a30541
+          studio/org_store.py 85f53335220f43a0c60558e9649a8006921d3940
+          studio/org_updates.py f2c4153f963021d16a0e9b8b3a38f5f286749c4f
+          studio/org_brain.py c2dca024369c1a0d80ace9afdd445a3b7c634762
           PINS
           # Review the complete remaining current SQL callers and fail on the retired ABI.
           git -C source grep -n -E 'org_portable_peers|org_portable_relay' -- studio scripts tests
