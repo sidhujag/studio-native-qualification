@@ -1,0 +1,16 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -1354,6 +1354,12 @@
+     else if(mode==="duplicate")assert.equal(await first.passage.count(),2);
+     else assert.equal(await panel.locator(":scope > [data-project]").last().getAttribute("data-project"),"reading-5");
+     if(mode==="reordered"){
++      console.log("COMMUNITY_REORDER_SELECTION",JSON.stringify(await first.original.evaluate(el=>{
++        const s=getSelection(),brief=el.firstChild,rect=el.getBoundingClientRect();
++        return {connected:el.isConnected,rect:rect.toJSON(),anchorSame:s.anchorNode===brief,focusSame:s.focusNode===brief,
++          anchorNode:s.anchorNode?.nodeName,focusNode:s.focusNode?.nodeName,anchorOffset:s.anchorOffset,focusOffset:s.focusOffset,
++          isCollapsed:s.isCollapsed,selection:s.toString(),brief:el.textContent,containsAnchor:el.contains(s.anchorNode),containsFocus:el.contains(s.focusNode)};
++      })));
+       assert.ok(await first.original.evaluate(el=>el.isConnected&&getSelection().anchorNode===el.firstChild));
+       assert.equal(await p.evaluate(()=>getSelection().toString()),first.selected);
+     }else{
