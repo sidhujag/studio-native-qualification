@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: ad5a6deddabec5f2e00a064af0a7d5e07e6e89d9
-  STUDIO_QUAL_TREE: 19ed12540c3eb5ecaf22631b61f21284a6ed7675
+  STUDIO_QUAL_HEAD: 59f4f3adac7341692abd11fe457017419c2cc4de
+  STUDIO_QUAL_TREE: 50be92808643f60154906fe9cd3ee8a9c787687f
 jobs:
   exact-native:
     strategy:
@@ -110,10 +110,10 @@ jobs:
           git add -u
           if [ "$LANE" = baseline ]; then
             test "$(git hash-object studio/agent_activity.py)" = 5091ed02778e9dc30c337e5e6249408e17c65b6f
-            test "$(git write-tree)" = a64b1ed3b8898321080e2c450a880c637658f160
+            test "$(git write-tree)" = 9b665f2e1aa0e48e2a557d7cc5ff9025fb1ed95f
           else
             test "$(git hash-object studio/agent_activity.py)" = 097f69ca6b3e85dc7f9bdb82b0bb3ef47de82846
-            test "$(git write-tree)" = aba3f5ce4bbe799f7b6bb080f04162ac14f63003
+            test "$(git write-tree)" = b1ea1075e3ecf0dd7aa6aca01c83d95dac1f42fd
           fi
           test "$(git hash-object tests/test_agent_active_call_context.py)" = 1153dac0fde4f367b048270ec44de6d07f9eec1a
           git diff --quiet

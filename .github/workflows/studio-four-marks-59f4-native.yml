@@ -1,0 +1,507 @@
+name: Studio exact four logical CSS marks current
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-four-marks-59f4-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 59f4f3adac7341692abd11fe457017419c2cc4de
+  STUDIO_QUAL_TREE: 50be92808643f60154906fe9cd3ee8a9c787687f
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [work1, work3, task, menu, mounted, oldwork, oldtask]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-channel-resource-media.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact isolated exact published candidate only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 50be92808643f60154906fe9cd3ee8a9c787687f
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/style.css')" = 195f9874b90a27efbf9581c0512d9b2bf00cf2be
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = 7ed398ebd924be8bdd5e5e490f2a35e06e3863ce
+          test ! -e "source/tests/message_menu_direction_static.cjs"
+          test ! -e "source/tests/task_target_direction_static.cjs"
+          test ! -e "source/tests/work_summary_marker_static.cjs"
+          cat > "$work/overlay.patch" <<'OVERLAY'
+          diff --git a/portal/style.css b/portal/style.css
+          index 195f9874b90a27efbf9581c0512d9b2bf00cf2be..d7f250a9f62d14c38d57ff368b16dc346b7d6aa7 100644
+          --- a/portal/style.css
+          +++ b/portal/style.css
+          @@ -642,7 +642,7 @@
+           .message-actions{position:fixed;inset:auto;width:min(222px,100vw - 16px);max-height:calc(100dvh - 16px);margin:0;overflow:auto;
+            background:#172822;color:var(--fg);border:1px solid #395249;border-radius:13px;box-shadow:0 8px 26px #0005;
+            padding:5px;overscroll-behavior:contain;scrollbar-width:thin}
+          -.message-actions button{display:flex;align-items:center;gap:12px;text-align:left;min-height:44px;width:100%;padding:8px 10px;
+          +.message-actions button{display:flex;align-items:center;gap:12px;text-align:start;min-height:44px;width:100%;padding:8px 10px;
+            color:inherit;border:0;background:transparent;overflow-wrap:anywhere;font-weight:500}
+           /* Leave room for touch rounding at the boundary between commands. */
+           .message-actions button+button{margin-block-start:4px}
+          @@ -1470,6 +1470,13 @@
+           #detail.maximized #messages .chat-file{width:min(780px,68vw);max-width:100%}
+           #detail .side-trigger svg{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+           #detail .side-trigger[aria-expanded=true],#detail #expand-chat[data-maximized=true]{color:var(--mint);background:#244236}
+          +@media(forced-colors:active){
+          +  /* Keep the opened reader's mark separate from the keyboard outline. */
+          +  #detail .side-trigger[aria-expanded=true]{position:relative}
+          +  #detail .side-trigger[aria-expanded=true]::before{
+          +    content:"";position:absolute;inset:5px;border:1px solid ButtonText;border-radius:inherit;pointer-events:none
+          +  }
+          +}
+           #detail #open-work{display:flex;gap:5px;align-items:center;justify-content:center;width:auto;
+            padding:0 11px 0 9px;border-radius:10px;font-size:14px}
+           #detail #open-work span{max-width:10em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+          @@ -1567,7 +1574,7 @@
+           .task-update{padding:11px 0;border-top:1px solid var(--hair)}
+           .task-update small{display:block;font-size:12px}
+           .task-update p{margin:6px 0 0}
+          -.task-target{background:#203d32;border-left:3px solid var(--mint);padding-inline:10px;border-radius:0 8px 8px 0}
+          +.task-target{background:#203d32;border-inline-start:3px solid var(--mint);padding-inline:10px;border-radius:0;border-start-end-radius:8px;border-end-end-radius:8px}
+           #directory-work .task-page:has(.task-title){max-width:750px;margin:12px auto}
+           #team-task[open]{display:flex;flex-direction:column;padding:0;width:min(94vw,760px);height:min(88dvh,860px);
+            overflow:hidden;background:var(--bg);--inset:clamp(16px,4vw,32px)}
+          @@ -3065,3 +3072,8 @@
+            #detail[data-side=profile] #copy-calendar-tag>span:first-child{display:none}
+            #detail[data-side=profile] #copy-calendar-tag .compact-calendar-copy{display:inline}
+           }
+          +
+          +/* Keep native disclosure markers inside narrow RTL Work readers. */
+          +@media(max-width:520px){
+          + #work-tools>details[data-work-tool]>summary:dir(rtl){list-style-position:outside;margin-inline-start:1.1em}
+          +}
+          diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+          index 7ed398ebd924be8bdd5e5e490f2a35e06e3863ce..955b737e36e95bcea0616379875203b1752f1b40 100644
+          --- a/tests/cloud_portal.cjs
+          +++ b/tests/cloud_portal.cjs
+          @@ -68934,3 +68934,52 @@
+            assert.deepEqual(after,parked);assert.equal(after.key,mode==="wheel"?"method:2":"method:3");
+            assert.equal(reads.filter(op=>op==="knowledge").length,1);assert.deepEqual(posts,[]);
+           });
+          +
+          +// System colors must not erase the current passive side-reader command.
+          +for(const [width,height,scale,dir,forced] of [[1180,420,1,"ltr","none"],[1180,420,1,"rtl","active"],[1180,240,2,"ltr","active"],[568,300,2,"rtl","active"]])
+          +test("Shared reader current command visible in system colors "+[width,height,scale,dir,forced].join(" "),async t=>{
+          + const {rasterChange}=require("./support/static_raster.cjs");
+          + const {p,start,aster,handlers,reads,posts}=await chatDesk(t,width,{rasterScreenshot:true});
+          + handlers.thread_files=(thread,_before,_job,q)=>({thread,category:q.get("category"),items:[],before:0});
+          + await start();await p.locator(aster).press("Enter");await p.waitForSelector("#messages article");
+          + await p.emulateMedia({forcedColors:forced,colorScheme:dir==="rtl"?"light":"dark"});
+          + await p.evaluate(({scale,dir})=>{
+          +   document.documentElement.dir=dir;const header=document.querySelector("#detail .chat-head"),nodes=[header,...header.querySelectorAll("*")].filter(e=>e instanceof HTMLElement),sizes=nodes.map(e=>parseFloat(getComputedStyle(e).fontSize));
+          +   nodes.forEach((e,i)=>e.style.setProperty("font-size",sizes[i]*scale+"px","important"));
+          + },{scale,dir});await p.setViewportSize({width,height});
+          + const trigger=p.locator("#open-shared"),tools=p.locator("#chat-tools"),exit=p.locator("#close");
+          + const ensure=async()=>{
+          +   if(!await trigger.isVisible())await tools.press("Enter");
+          +   await trigger.waitFor();await trigger.scrollIntoViewIfNeeded();
+          + };
+          + const snapshot=async()=>{
+          +   await ensure();
+          +   await (await tools.isVisible()?tools:exit).focus();
+          +   await p.mouse.move(0,0);await p.waitForTimeout(140);
+          +   const info=await trigger.evaluate(async e=>{
+          +     const {elementPlacement}=await import("/ui.js"),g=elementPlacement(e),s=getComputedStyle(e),b=getComputedStyle(e,"::before"),r=e.getBoundingClientRect();
+          +     return {expanded:e.getAttribute("aria-expanded"),focus:e===document.activeElement,full:g.full,hit:e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),rect:r.toJSON(),
+          +      visual:[s.backgroundColor,s.color,s.borderColor,s.borderStyle,s.borderWidth,s.boxShadow,s.textDecorationLine,b.content,b.borderStyle,b.borderWidth,b.borderColor]};
+          +   });
+          +   assert.ok(!info.focus&&info.full&&info.hit,JSON.stringify(info));
+          +   return {info,image:await trigger.screenshot({animations:"disabled"})};
+          + };
+          + const collapsed=await snapshot();assert.equal(collapsed.info.expanded,"false");
+          + await trigger.press("Enter");await p.waitForSelector("#side-shared:not([hidden])");await p.waitForSelector('.shelf-panel[aria-busy="false"]');
+          + const expanded=await snapshot();assert.equal(expanded.info.expanded,"true");
+          + const region={left:6,right:Math.floor(collapsed.info.rect.width)-6,top:3,bottom:8};
+          + const change=await rasterChange(p,collapsed.image,expanded.image,region);
+          + console.log("PASS145_SIDE_MARKER",JSON.stringify({width,height,scale,dir,forced,collapsed:collapsed.info,expanded:expanded.info,change}));
+          + assert.ok(change.sameSize&&change.insideChanged>=8&&change.insideMaxRGB>=20,JSON.stringify({collapsed:collapsed.info,expanded:expanded.info,change}));
+          + if(forced==="active"){
+          +   assert.equal(collapsed.info.visual[7],"none");
+          +   assert.notEqual(expanded.info.visual[7],"none");
+          +   assert.equal(expanded.info.visual[8],"solid");assert.equal(expanded.info.visual[9],"1px");
+          + }
+          + await trigger.focus();const focus=await trigger.evaluate(async e=>{
+          +   const g=(await import("/ui.js")).elementPlacement(e),s=getComputedStyle(e);return {focus:e===document.activeElement,keyboard:e.matches(":focus-visible"),full:g.full,outline:[s.outlineStyle,parseFloat(s.outlineWidth),parseFloat(s.outlineOffset)]};
+          + });
+          + assert.ok(focus.focus&&focus.keyboard&&focus.full&&focus.outline[0]!=="none"&&focus.outline[1]>=2,JSON.stringify(focus));
+          + await trigger.press("Enter");await p.waitForSelector("#side-shared",{state:"hidden"});
+          + assert.equal(await trigger.getAttribute("aria-expanded"),"false");assert.deepEqual(posts,[]);
+          +});
+          diff --git a/tests/message_menu_direction_static.cjs b/tests/message_menu_direction_static.cjs
+          new file mode 100644
+          index 0000000000000000000000000000000000000000..4ed30e608e50263d8b9bd719619e22eb04fb7ea9
+          --- /dev/null
+          +++ b/tests/message_menu_direction_static.cjs
+          @@ -0,0 +1,63 @@
+          +// Detached ordinary menu-item typography. Literal fictional labels and icon
+          +// geometry only; no app initialization, conversation, actions or requests.
+          +const {before,after,test}=require("node:test"),assert=require("node:assert/strict");
+          +const fs=require("node:fs"),path=require("node:path"),{chromium,webkit}=require("playwright-core");
+          +const css=fs.readFileSync(path.join(__dirname,"../portal/style.css"),"utf8");
+          +const W=process.env.STUDIO_STATIC_WEBKIT==="1";let browser;
+          +before(async()=>browser=await(W?webkit:chromium).launch(W?{}:{executablePath:process.env.CHROME_PATH}));
+          +after(()=>browser?.close());
+          +for(const [width,height,scale,compact] of [[320,340,2,false],[568,320,2.5,true],[1180,640,1,false]])
+          +for(const dir of ["ltr","rtl"])test("Menu label logical start "+[width,height,scale,compact,dir].join(" "),async t=>{
+          +  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,offline:true,serviceWorkers:"block",reducedMotion:"reduce",hasTouch:true});
+          +  t.after(()=>page.close());const requests=[];await page.route("**/*",r=>{requests.push(r.request().url());return r.abort()});
+          +  const text=dir==="rtl"?"مثال عادي لعنوان طويل":"Fictional example label";
+          +  const short=dir==="rtl"?"مثال قصير":"Example";
+          +  const item=label=>'<button type="button" role="menuitem" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 18 18"><path d="M4 9h10M9 4v10"/></svg>'+label+'</button>';
+          +  await page.setContent('<!doctype html><html dir="'+dir+'"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style><div role="menu" class="message-actions'+(compact?' message-actions-compact':'')+'" style="inset:8px auto auto 8px">'+item(text)+item(short)+'</div></html>');
+          +  await page.evaluate(scale=>{
+          +    const menu=document.querySelector(".message-actions"),nodes=[menu,...menu.querySelectorAll("*")],sizes=nodes.map(e=>parseFloat(getComputedStyle(e).fontSize));
+          +    nodes.forEach((e,i)=>e.style.setProperty("font-size",sizes[i]*scale+"px","important"));
+          +  },scale);
+          +  const controls=page.getByRole("menuitem");
+          +  const measure=control=>control.evaluate(e=>{
+          +    const b=e.getBoundingClientRect(),t=[...e.childNodes].find(n=>n.nodeType===3),range=new Range(),lines=new Map();
+          +    let total=0,reachable=0;
+          +    for(const word of t.data.matchAll(/\S+/gu))for(let i=word.index;i<word.index+word[0].length;i++){
+          +      range.setStart(t,i);range.setEnd(t,i+1);const q=[...range.getClientRects()].find(q=>q.width>.01&&q.height>.01);
+          +      total++;if(!q)continue;
+          +      const y=Math.round(q.top-b.top),line=lines.get(y)||{left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
+          +      line.left=Math.min(line.left,q.left-b.left);line.right=Math.max(line.right,q.right-b.left);
+          +      line.top=Math.min(line.top,q.top-b.top);line.bottom=Math.max(line.bottom,q.bottom-b.top);lines.set(y,line);
+          +      if(q.left>=b.left-.75&&q.right<=b.right+.75&&q.left>=-.75&&q.right<=innerWidth+.75&&q.top>=-.5&&q.bottom<=innerHeight+.5&&e.contains(document.elementFromPoint(q.x+q.width/2,q.y+q.height/2)))reachable++;
+          +    }
+          +    const s=getComputedStyle(e),icon=e.querySelector("svg"),g=icon.getBoundingClientRect(),menu=e.parentElement;
+          +    const gutter=(s.direction==="rtl"?parseFloat(s.paddingRight):parseFloat(s.paddingLeft))+(getComputedStyle(icon).display==="none"?0:g.width+parseFloat(s.columnGap));
+          +    return {total,reachable,box:b.toJSON(),lines:[...lines.values()],gutter,hit:e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)),focus:e===document.activeElement,spill:menu.scrollWidth-menu.clientWidth,root:document.documentElement.scrollWidth};
+          +  });
+          +  for(const control of await controls.all()){
+          +    await control.focus();await control.scrollIntoViewIfNeeded();
+          +    const layout=await measure(control);
+          +    assert.ok(layout.total>0&&layout.reachable===layout.total&&layout.hit&&layout.focus&&layout.spill<=1&&layout.root<=width,JSON.stringify(layout));
+          +    await control.evaluate(e=>e.blur());
+          +  }
+          +  const target=controls.first();await target.scrollIntoViewIfNeeded();const layout=await measure(target);
+          +  const on=await target.screenshot({scale:"css",animations:"disabled"});
+          +  const prior=await target.evaluate(e=>{const value=e.style.cssText;e.style.setProperty("-webkit-text-fill-color","transparent","important");return value});
+          +  let off;try{off=await target.screenshot({scale:"css",animations:"disabled"});assert.deepEqual(await measure(target),layout)}finally{await target.evaluate((e,value)=>e.style.cssText=value,prior)}
+          +  const ink=await page.evaluate(async({on,off,layout})=>{
+          +    const decode=async bytes=>{const im=new Image();im.src="data:image/png;base64,"+btoa(bytes.map(b=>String.fromCharCode(b)).join(""));await im.decode();
+          +      const canvas=document.createElement("canvas");canvas.width=im.naturalWidth;canvas.height=im.naturalHeight;
+          +      const ctx=canvas.getContext("2d");ctx.drawImage(im,0,0);return {w:canvas.width,h:canvas.height,a:ctx.getImageData(0,0,canvas.width,canvas.height).data}};
+          +    const [a,b]=await Promise.all([on,off].map(decode));if(a.w!==b.w||a.h!==b.h)return [];
+          +    return layout.lines.map(line=>{let n=0;
+          +      for(let y=Math.max(0,Math.floor(line.top));y<Math.min(a.h,Math.ceil(line.bottom));y++)
+          +      for(let x=Math.max(0,Math.floor(line.left));x<Math.min(a.w,Math.ceil(line.right));x++){
+          +        const i=(y*a.w+x)*4;if(Math.max(...[0,1,2].map(j=>Math.abs(a.a[i+j]-b.a[i+j])))>20)n++;
+          +      }return n});
+          +  },{on:[...on],off:[...off],layout});
+          +  if(scale>1)assert.ok(layout.lines.length>1,JSON.stringify(layout));
+          +  assert.ok(ink.length===layout.lines.length&&ink.every(n=>n>20),JSON.stringify({layout,ink}));
+          +  const start=line=>dir==="rtl"?layout.box.width-line.right:line.left;
+          +  assert.ok(layout.lines.every(line=>Math.abs(start(line)-layout.gutter)<1),JSON.stringify({layout,ink}));
+          +  assert.deepEqual(requests,[]);
+          +});
+          diff --git a/tests/task_target_direction_static.cjs b/tests/task_target_direction_static.cjs
+          new file mode 100644
+          index 0000000000000000000000000000000000000000..513d1dcd31cb61a28e97a06a768335dc95ff36c8
+          --- /dev/null
+          +++ b/tests/task_target_direction_static.cjs
+          @@ -0,0 +1,61 @@
+          +// Detached fictional highlighted task context and ordinary adjacent article.
+          +// No application, actual task/post records, navigation, actions or requests.
+          +const {before,after,test}=require('node:test'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+          +const {chromium,webkit}=require('playwright-core');
+          +const portal=path.resolve(__dirname,'../portal'),read=name=>fs.readFileSync(path.join(portal,name),'utf8');
+          +const css=read('style.css'),source=read('worklog.js'),W=process.env.STUDIO_STATIC_WEBKIT==='1';let browser;
+          +assert.ok(source.includes('node("article","task-update")')&&source.includes('post.classList.toggle("task-target",'),'literal passive task context producer');
+          +before(async()=>browser=await(W?webkit:chromium).launch(W?{}:{executablePath:process.env.CHROME_PATH}));
+          +after(()=>browser?.close());
+          +const article=(selected)=>'<article class="task-update'+(selected?' task-target':'')+'"><small>12:00</small><p class="task-copy">'+(selected?'Fictional context note.':'Another fictional note.')+'</p></article>';
+          +for(const [width,height,scale] of [[320,240,1],[1180,760,1],[320,320,2],[568,240,2]])for(const team of [false,true])for(const dir of ['ltr','rtl'])
+          +test('Task context logical highlight '+[width,height,scale,team?'team':'ordinary',dir].join(' '),async t=>{
+          + const p=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,offline:true,serviceWorkers:'block',reducedMotion:'reduce'});
+          + t.after(()=>p.close());const requests=[];await p.route('**/*',r=>{requests.push(r.request().url());return r.abort()});
+          + const shell=team?'<dialog id="team-task"><div id="team-task-work"><section class="task-page">'+article(true)+'<div class="task-context">'+article(false)+'</div></section></div></dialog>':'<main class="shell"><div id="directory-work"><section class="task-page"><div class="task-context">'+article(true)+article(false)+'</div></section></div></main>';
+          + await p.setContent('<!doctype html><html dir="'+dir+'"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style>'+shell+'</html>');
+          + await p.evaluate(({team,scale})=>{
+          +   if(team){document.querySelector('#team-task').showModal();document.activeElement?.blur();}
+          +   const nodes=[...document.querySelectorAll('.task-update,.task-update *')],sizes=nodes.map(e=>parseFloat(getComputedStyle(e).fontSize));nodes.forEach((e,i)=>e.style.fontSize=sizes[i]*scale+'px');
+          + },{team,scale});
+          + const g=await p.evaluate(dir=>{
+          +   const rect=e=>e.getBoundingClientRect().toJSON(),nodes=[...document.querySelectorAll('.task-update')],rows=nodes.map(e=>{
+          +     const s=getComputedStyle(e),r=rect(e),children=[...e.children].map(c=>{
+          +       const n=c.firstChild,b=rect(c),letters=[],lines=new Map();
+          +       for(let i=0;i<n.length;i++){const q=new Range();q.setStart(n,i);q.setEnd(n,i+1);const x=q.getBoundingClientRect().toJSON(),y=Math.round(x.top*4)/4;lines.set(y,(lines.get(y)||'')+n.data[i]);if(!/\s/.test(n.data[i]))letters.push(x);}
+          +       return {text:c.textContent,rect:b,letters,lines:[...lines.values()].map(x=>x.trim()).filter(Boolean),inside:letters.every(x=>x.width>0&&x.height>0&&x.left>=b.left-.6&&x.right<=b.right+.6)};
+          +     });
+          +     const inset=Math.min(...children.map(c=>dir==='ltr'?c.rect.left-r.left:r.right-c.rect.right));
+          +     return {target:e.classList.contains('task-target'),rect:r,left:s.borderLeftWidth,right:s.borderRightWidth,radii:[s.borderTopLeftRadius,s.borderTopRightRadius,s.borderBottomRightRadius,s.borderBottomLeftRadius],padding:[s.paddingLeft,s.paddingRight],background:s.backgroundColor,children,inset};
+          +   });
+          +   return {rows,doc:document.documentElement.scrollWidth,viewport:innerWidth,height:innerHeight,mint:getComputedStyle(document.documentElement).getPropertyValue('--mint').trim()};
+          + },dir);
+          + const shot=await p.screenshot({animations:'disabled',scale:'css'});
+          + const ink=await p.evaluate(async({bytes,g,dir})=>{
+          +   const im=new Image();im.src='data:image/png;base64,'+btoa(bytes.map(b=>String.fromCharCode(b)).join(''));await im.decode();
+          +   const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const ctx=c.getContext('2d');ctx.drawImage(im,0,0);
+          +   const b=g.rows[0].rect,start=dir==='ltr'?b.left:b.right,end=dir==='ltr'?b.right:b.left,y=Math.floor(b.top+b.height/2);
+          +   const color=(x,y)=>Array.from(ctx.getImageData(x,y,1,1).data.slice(0,3));
+          +   const mint=x=>x[0]===165&&x[1]===237&&x[2]===199;
+          +   const sample=edge=>Array.from({length:13},(_,i)=>Math.floor(edge)-6+i).filter(x=>x>=0&&x<c.width).map(x=>({x,line:Array.from({length:21},(_,i)=>mint(color(x,y-10+i))).filter(Boolean).length}));
+          +   const inward=(edge,sign)=>Math.floor(edge+sign*1.5);
+          +   const sx=inward(start,dir==='ltr'?1:-1),ex=inward(end,dir==='ltr'?-1:1),top=Math.floor(b.top+2),bottom=Math.ceil(b.bottom-2)-1;
+          +   return {start,end,y,startPixels:sample(start),endPixels:sample(end),corners:{sx,ex,top,bottom,startTop:color(sx,top),startBottom:color(sx,bottom),endTop:color(ex,top),endBottom:color(ex,bottom)}};
+          + },{bytes:[...shot],g,dir});
+          + console.log('TASK_TARGET',JSON.stringify({width,height,scale,team,dir,g,ink}));
+          + const [selected,other]=g.rows;
+          + assert.deepEqual(requests,[]);assert.ok(g.doc<=g.viewport+1);
+          + assert.deepEqual(selected.children.map(x=>x.text),['12:00','Fictional context note.']);
+          + assert.deepEqual(other.children.map(x=>x.text),['12:00','Another fictional note.']);
+          + assert.ok(g.rows.every(x=>x.children.every(c=>c.inside&&c.letters.length>0)),JSON.stringify(g));
+          + assert.ok(selected.rect.left>=-.5&&selected.rect.right<=width+.5&&selected.rect.top>=0&&selected.rect.bottom<=height,JSON.stringify(selected.rect));
+          + assert.equal(selected.background,'rgb(32, 61, 50)');assert.equal(g.mint,'#a5edc7');
+          + assert.deepEqual(other.radii,['0px','0px','0px','0px']);assert.deepEqual([other.left,other.right],['0px','0px']);
+          + const line=(a,x)=>a.filter(q=>q.line===21&&Math.abs(q.x-x)<=3.5);
+          + assert.ok(line(ink.startPixels,ink.start).length===3&&!line(ink.endPixels,ink.end).length,'painted 3px highlight stripe at logical start '+JSON.stringify(ink));
+          + assert.deepEqual([selected.left,selected.right],dir==='ltr'?['3px','0px']:['0px','3px']);
+          + assert.deepEqual(selected.radii,dir==='ltr'?['0px','8px','8px','0px']:['8px','0px','0px','8px']);
+          + const pad=team?16:10;assert.deepEqual(selected.padding,[pad+'px',pad+'px']);assert.ok(Math.abs(selected.inset-pad-3)<.6,'text inset inside stripe '+JSON.stringify(selected));
+          + assert.deepEqual(ink.corners.startTop,[165,237,199]);assert.deepEqual(ink.corners.startBottom,[165,237,199]);
+          + for(const corner of [ink.corners.endTop,ink.corners.endBottom]){assert.notDeepEqual(corner,[32,61,50]);assert.notDeepEqual(corner,[165,237,199]);}
+          +});
+          diff --git a/tests/work_summary_marker_static.cjs b/tests/work_summary_marker_static.cjs
+          new file mode 100644
+          index 0000000000000000000000000000000000000000..674fd71210acf138f5697d8703fa4d52dc0aa152
+          --- /dev/null
+          +++ b/tests/work_summary_marker_static.cjs
+          @@ -0,0 +1,68 @@
+          +// Detached native work-summary marker; literal headings, no app or records.
+          +const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
+          +const {before,after,test}=require("node:test"),{chromium,webkit}=require("playwright-core");
+          +const {rasterChange,restoredRaster}=require("./support/static_raster.cjs");
+          +const portal=path.resolve(__dirname,"../portal"),css=fs.readFileSync(path.join(portal,"style.css"),"utf8"),index=fs.readFileSync(path.join(portal,"index.html"),"utf8");
+          +assert.match(index,/<details class="learn learn-item" id="task-directory" data-work-tool hidden>\s*<summary>Tasks<\/summary>/);
+          +assert.match(index,/<details class="learn learn-item" id="experiments" data-work-tool hidden>\s*<summary>Experiments &amp; results<\/summary>/);
+          +const W=process.env.STUDIO_STATIC_WEBKIT==="1";let browser;
+          +before(async()=>browser=await(W?webkit:chromium).launch(W?{}:{executablePath:process.env.CHROME_PATH}));
+          +after(()=>browser?.close());
+          +for(const width of [240,280,320,390,520])for(const scale of [1,3])for(const dir of ["ltr","rtl"])for(const open of [false,true])
+          +test("Native work summary marker "+[width,scale,dir,open?"open":"closed"].join(" "),async t=>{
+          + const p=await browser.newPage({viewport:{width,height:760},offline:true,serviceWorkers:"block",reducedMotion:"reduce"});
+          + const requests=[],errors=[];p.on("pageerror",e=>errors.push(e.message));await p.route("**/*",r=>{requests.push(r.request().url());return r.abort()});
+          + t.after(async()=>{await p.close();assert.deepEqual(requests,[]);assert.deepEqual(errors,[])});
+          + async function read(id,text){
+          +  await p.setContent('<!doctype html><html dir="'+dir+'"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+' summary[data-suppress]::marker{color:transparent!important}</style><main class="shell"><div id="workspace"><section id="activity"><section class="panel" id="work-tools"><details class="learn learn-item" id="'+id+'" data-work-tool '+(open?'open':'')+'><summary>'+text+'</summary><p>Fictional reading.</p></details></section></section></div></main></html>');
+          +  await p.evaluate(scale=>{const e=document.querySelector("summary");e.style.fontSize=parseFloat(getComputedStyle(e).fontSize)*scale+"px"},scale);
+          +  const q=p.locator("summary"),geometry=()=>q.evaluate(e=>{
+          +   const r=e.getBoundingClientRect().toJSON(),n=e.firstChild,range=new Range(),glyphs=[];
+          +   for(let i=0;i<n.length;i++){if(/\s/.test(n.data[i]))continue;range.setStart(n,i);range.setEnd(n,i+1);const g=range.getBoundingClientRect();
+          +    const inView=g.top>=0&&g.bottom<=innerHeight;
+          +    glyphs.push({rect:g.toJSON(),inside:g.width>0&&g.height>0&&g.left>=Math.max(0,r.left)-.75&&g.right<=Math.min(innerWidth,r.right)+.75,
+          +      hit:!inView||e.contains(document.elementFromPoint(g.x+g.width/2,g.y+g.height/2))});
+          +   }
+          +   return {rect:r,glyphs,line:parseFloat(getComputedStyle(e).lineHeight),doc:document.documentElement.scrollWidth,viewport:innerWidth};
+          +  });
+          +  const before=await geometry(),ax=await p.locator("details").ariaSnapshot();
+          +  assert.ok(before.glyphs.length&&before.glyphs.every(g=>g.inside&&g.hit)&&before.doc<=before.viewport+1,JSON.stringify(before));
+          +  assert.equal(ax.includes("Fictional reading"),open);
+          +  const clip={x:0,y:Math.max(0,Math.floor(before.rect.top)-2),width,height:Math.ceil(before.line+10)};
+          +  const shot=()=>p.screenshot({clip,scale:"css",animations:"disabled",caret:"hide"});
+          +  const on=await shot();await q.evaluate(e=>e.setAttribute("data-suppress",""));
+          +  let off;try{off=await shot();assert.deepEqual(await geometry(),before);}
+          +  finally{await q.evaluate(e=>e.removeAttribute("data-suppress"));}
+          +  const ink=await p.evaluate(async({on,off})=>{
+          +   async function decode(bytes){
+          +    const im=new Image();im.src="data:image/png;base64,"+btoa(bytes.map(x=>String.fromCharCode(x)).join(""));await im.decode();const c=document.createElement("canvas");c.width=im.naturalWidth;c.height=im.naturalHeight;const x=c.getContext("2d");x.drawImage(im,0,0);return {w:c.width,h:c.height,data:x.getImageData(0,0,c.width,c.height).data};
+          +   }
+          +   const [a,b]=await Promise.all([decode(on),decode(off)]);if(a.w!==b.w||a.h!==b.h)throw Error("Marker suppression changed raster size");
+          +   let n=0,left=Infinity,right=-1,top=Infinity,bottom=-1;
+          +   for(let i=0;i<a.data.length;i+=4)if(Math.max(...[0,1,2].map(k=>Math.abs(a.data[i+k]-b.data[i+k])))>20){
+          +    const x=i/4%a.w,y=Math.floor(i/4/a.w);n++;left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+          +   }
+          +   return {n,left,right,top,bottom,width:right-left+1,height:bottom-top+1};
+          +  },{on:[...on],off:[...off]});
+          +  restoredRaster(await rasterChange(p,on,await shot()));
+          +  const markerHit=ink.n>0&&await p.evaluate(({x,y})=>document.querySelector("summary").contains(document.elementFromPoint(x,y)),{x:(ink.left+ink.right)/2,y:clip.y+(ink.top+ink.bottom)/2});
+          +  // Focus without activating the disclosure. The marker and keyboard outline
+          +  // are separate native cues; the reading state must stay unchanged.
+          +  await p.keyboard.press("Tab");
+          +  const focus=await q.evaluate(e=>({focused:e===document.activeElement,visible:e.matches(":focus-visible"),outline:getComputedStyle(e).outlineStyle,width:parseFloat(getComputedStyle(e).outlineWidth),open:e.parentElement.open}));
+          +  assert.ok(focus.focused&&focus.visible&&focus.outline!=="none"&&focus.width>=2&&focus.open===open,JSON.stringify(focus));
+          +  if(width===320&&scale===3&&dir==="rtl"){
+          +    const focused=await shot();const change=await rasterChange(p,on,focused);
+          +    assert.ok(change.sameSize&&change.changed>20&&change.maxRGB>32,"keyboard focus paints separately from marker "+JSON.stringify(change));
+          +  }
+          +  return {ink,markerHit,first:before.glyphs[0].rect.top-before.rect.top,line:before.line};
+          + }
+          + const short=await read("task-directory","Tasks"),long=await read("experiments","Experiments &amp; results");
+          + console.log("WORK_SUMMARY_MARKER",JSON.stringify({width,scale,dir,open,short,long}));
+          + for(const x of [short,long])assert.ok(x.markerHit&&x.ink.n>=12&&x.ink.left>=1&&x.ink.right<width-1,"Native marker is painted and reachable away from the viewport edge "+JSON.stringify(x));
+          + // Native hint metrics are allowed small subpixel differences, not a clipped
+          + // line. Compare each long title against an independently painted short one
+          + // in the same actual source layout, font size, direction and expansion state.
+          + assert.ok(long.ink.n>=short.ink.n*.9&&long.ink.width>=short.ink.width-2&&long.ink.height>=short.ink.height-2,JSON.stringify({short,long}));
+          + if(dir==="rtl")assert.ok(long.first<long.line-1,"RTL marker must not occupy an otherwise empty first line "+JSON.stringify(long));
+          +});
+          OVERLAY
+          test "$(git hash-object "$work/overlay.patch")" = f89ea513c0c5434f4fd3cb7c72240e67849155d3
+          git -C source apply --check --index "$work/overlay.patch"
+          git -C source apply --index "$work/overlay.patch"
+          EXPECTED_TREE="$(git -C source write-tree)"
+          echo "CANDIDATE_TREE $EXPECTED_TREE"
+          test "$(git -C source hash-object 'portal/style.css')" = d7f250a9f62d14c38d57ff368b16dc346b7d6aa7
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = 955b737e36e95bcea0616379875203b1752f1b40
+          test "$(git -C source hash-object 'tests/message_menu_direction_static.cjs')" = 4ed30e608e50263d8b9bd719619e22eb04fb7ea9
+          test "$(git -C source hash-object 'tests/task_target_direction_static.cjs')" = 513d1dcd31cb61a28e97a06a768335dc95ff36c8
+          test "$(git -C source hash-object 'tests/work_summary_marker_static.cjs')" = 674fd71210acf138f5697d8703fa4d52dc0aa152
+          test "$(git -C source hash-object 'portal/app.js')" = 0fa09b4127f283c18711b20735f7186a8a59b848
+          test "$(git -C source hash-object 'portal/ui.js')" = 744875837f724e58e44f3956552adcf9a7ed1235
+          test "$(git -C source hash-object 'portal/index.html')" = 81110925f21a1c230b366da00ca728d741becfa5
+          test "$(git -C source hash-object 'portal/chat.js')" = 008dfce843073108a206d337d0fcf09f8cf8282f
+          test "$(git -C source hash-object 'portal/chat-nav.js')" = 39185a9702ec57ede7f03544ee76017ad2cdc034
+          test "$(git -C source hash-object 'portal/worklog.js')" = 33bea4be79d93f3fc357e6637373465a88b93292
+          test "$(git -C source hash-object 'portal/learning.js')" = c635b6a3ee5b4224e0e671c5b4388b2be1f320a7
+          test "$(git -C source hash-object 'portal/thread-files.js')" = 192478b5d381906f223f6dfb77549ca33c8bdf73
+          test "$(git -C source hash-object 'portal/work.js')" = e14b084833948d233a0dfed3313e464d7fef4ab1
+          test "$(git -C source hash-object 'portal/knowledge.js')" = c5d7e4914912c878f0dec442c48f05499cea4d57
+          test "$(git -C source hash-object 'portal/knowledge.css')" = 7504317999b9c60113231b6bac9c284598d94ea7
+          test "$(git -C source hash-object 'portal/inbox.js')" = 7be7c3b436860d15620882dd0cdf3ac779910f62
+          test "$(git -C source hash-object 'tests/support/static_raster.cjs')" = a07468869c71cda4425e61fbccf3bc2a9f9b6eb7
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 50be92808643f60154906fe9cd3ee8a9c787687f
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          test "$(git diff --cached --name-only | sort | paste -sd ' ')" = 'portal/style.css tests/cloud_portal.cjs tests/message_menu_direction_static.cjs tests/task_target_direction_static.cjs tests/work_summary_marker_static.cjs'
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          node --check tests/work_summary_marker_static.cjs
+          node --check tests/cloud_portal.cjs
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$LANE" != mounted ] && [ "$ENGINE" = webkit ]; then
+            unset NODE_OPTIONS
+            export STUDIO_STATIC_WEBKIT=1
+          fi
+          case "$LANE" in
+            work1) run_group work1 20 '^Native work summary marker [0-9]+ 1 ' tests/work_summary_marker_static.cjs ;;
+            work3) run_group work3 20 '^Native work summary marker [0-9]+ 3 ' tests/work_summary_marker_static.cjs ;;
+            task) run_group task16 16 '^Task context logical highlight ' tests/task_target_direction_static.cjs ;;
+            menu) run_group menu6 6 '^Menu label logical start ' tests/message_menu_direction_static.cjs ;;
+            mounted)
+              run_group work4 4 '^Work intent · (worklog|learning) waits only for the roster at ' tests/cloud_portal.cjs
+              if [ "$ENGINE" = chromium ]; then run_group shared4 4 '^Shared reader current command visible in system colors ' tests/cloud_portal.cjs; fi ;;
+            oldwork|oldtask)
+              cp portal/style.css "$WORK/style-candidate"
+              git show HEAD:portal/style.css > portal/style.css
+              test "$(git hash-object portal/style.css)" = 195f9874b90a27efbf9581c0512d9b2bf00cf2be
+              if [ "$LANE" = oldwork ]; then
+                pattern='^Native work summary marker [0-9]+ 3 '; file=tests/work_summary_marker_static.cjs; count=20; pass=12; fail=8
+                expected='^not ok [0-9]+ - Native work summary marker (240|280|320|390) 3 rtl (open|closed)$'
+              else
+                pattern='^Task context logical highlight '; file=tests/task_target_direction_static.cjs; count=16; pass=8; fail=8
+                expected='^not ok [0-9]+ - Task context logical highlight .* rtl$'
+              fi
+              log="$WORK/$LANE.tap"
+              set +e
+              node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log"
+              rc=${PIPESTATUS[0]}
+              set -e
+              test "$rc" = 1
+              grep -Fx "# tests $count" "$log"
+              grep -Fx "# pass $pass" "$log"
+              grep -Fx "# fail $fail" "$log"
+              grep -Fx "# cancelled 0" "$log"
+              grep -Fx "# skipped 0" "$log"
+              grep -Fx "# todo 0" "$log"
+              test "$(grep -Ec "$expected" "$log")" = "$fail"
+              cp "$WORK/style-candidate" portal/style.css
+              echo "EXPECTED_BASELINE $ENGINE $LANE $pass $fail" ;;
+            *) exit 1 ;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 50be92808643f60154906fe9cd3ee8a9c787687f
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          test "$(git diff --cached --name-only | sort | paste -sd ' ')" = 'portal/style.css tests/cloud_portal.cjs tests/message_menu_direction_static.cjs tests/task_target_direction_static.cjs tests/work_summary_marker_static.cjs'
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-browser.sh"
+

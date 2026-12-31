@@ -1,0 +1,351 @@
+name: Studio Profile contact and report exact reader continuity
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1705-R2-author-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 24c3fd56299f54e5c59d799917490a8a9f47ea17
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [contact, direction, adjacent, pressure, baseline-direction, baseline-pressure]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-channel-resource-media.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact isolated exact published candidate only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = a62a001c2e40f4486fe7b9ad019f1b8ccbfa01cc
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object portal/app.js)" = a1a141e61c6d6c13036bea016cd6d319c1b2048f
+          test "$(git -C source hash-object tests/cloud_portal.cjs)" = d02ab0c67621e0cf02953e9c2f556e3efd593257
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin e6cade71cc7c55f820c1b6f30ec53a66afef26f7
+          test "$(git -C source rev-parse FETCH_HEAD)" = e6cade71cc7c55f820c1b6f30ec53a66afef26f7
+          git -C source show FETCH_HEAD:portal/app.js > "$work/original-app.js"
+          test "$(git hash-object "$work/original-app.js")" = 0fa09b4127f283c18711b20735f7186a8a59b848
+          cat > "$work/overlay.patch" <<'OVERLAY'
+          diff --git a/portal/app.js b/portal/app.js
+          index a1a141e61c6d6c13036bea016cd6d319c1b2048f..f11148e3daaef5c550a461f8edd14193c1bda20f 100644
+          --- a/portal/app.js
+          +++ b/portal/app.js
+          @@ -3912,27 +3912,27 @@
+          -  const last=list.reports?.[0],recent=$("recent"),title=recent.lastElementChild;
+          -  // The latest report is independent of the current message page. Keep its
+          -  // exact current title attached while unrelated reads update the history.
+          -  const reportKey=owner()&&!thread&&last?.id!=null?
+          -    JSON.stringify([session.email,selected,last.id,last.title,last.kind,last.created_at,list.email||""]):null;
+          -  if(reportKey&&recentReportKeys.get(title)===reportKey)
+          -    statusText(title.previousElementSibling,"Latest report · "+elapsed(last.created_at));
+          -  else{
+          -    // A selected contact address is independent of the latest report.
+          -    // Keep the exact current address attached even without a report or
+          -    // when that unrelated reader changes. Retire changed addresses normally.
+          -    const emailKey=owner()&&!thread&&list.email?JSON.stringify([session.email,selected,list.email]):null;
+          -    const email=recent.querySelector(":scope > .member-email");
+          -    const retained=emailKey&&recentEmailKeys.get(email)===emailKey?email:null;
+          -    for(const child of [...recent.children])if(child!==retained)child.remove();
+          -    if(!retained&&!thread&&list.email){
+          +  const last=list.reports?.[0],recent=$("recent"),title=recent.querySelector(":scope > p:not(.member-email)");
+          +  // Contact and report are independent current readers. Preserve each exact
+          +  // paragraph through unrelated updates, but retire its changed identity.
+          +  const emailKey=owner()&&!thread&&list.email?JSON.stringify([session.email,selected,list.email]):null;
+          +  const email=recent.querySelector(":scope > .member-email");
+          +  if(!emailKey||recentEmailKeys.get(email)!==emailKey){
+          +    email?.remove();
+          +    if(!thread&&list.email){
+                 const address=node("p","member-email",list.email);
+                 if(emailKey)recentEmailKeys.set(address,emailKey);
+                 recent.prepend(address);
+               }
+          +  }
+          +  const reportKey=owner()&&!thread&&last?.id!=null?
+          +    JSON.stringify([session.email,selected,last.id,last.title,last.kind,last.created_at]):null;
+          +  if(reportKey&&recentReportKeys.get(title)===reportKey)
+          +    statusText(title.previousElementSibling,"Latest report · "+elapsed(last.created_at));
+          +  else{
+          +    recent.querySelector(":scope > h3")?.remove();
+          +    title?.remove();
+               if(last){
+                 const heading=node("h3","","Latest report · "+elapsed(last.created_at)),body=node("p","",last.title);
+                 body.dir="auto";
+                 if(reportKey)recentReportKeys.set(body,reportKey);
+                 recent.append(heading,body);
+               }
+             }
+          diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+          index d02ab0c67621e0cf02953e9c2f556e3efd593257..a0c306f57577dbb5d759c645fd35bf19d6047f14 100644
+          --- a/tests/cloud_portal.cjs
+          +++ b/tests/cloud_portal.cjs
+          @@ -68762,40 +68762,95 @@
+           test("Profile latest report · authored direction and retained selection "+width+" "+dir,async t=>{
+            const {p,start,handlers,reads,posts}=await chatDesk(t,width);
+            const title=dir==="ltr"?"مرحبا!":"Ready!",authored=dir==="ltr"?"rtl":"ltr";
+            const reports=[{id:70,title,kind:"progress",created_at:now-90}],rows=[{id:78,member_id:"eng",body:"Fictional private note.",created_at:now-10}];
+            handlers.messages=member=>({member,items:rows,reports});
+            await start();await p.evaluate(dir=>document.documentElement.dir=dir,dir);
+            await p.click('#rail-dms [data-thread="dm:eng"]');await p.waitForSelector('#messages [data-message="78"]');
+            await p.click("#profile-toggle");await pauseAfterSetup(p);
+            const report=p.locator("#recent > p:not(.member-email)");await report.waitFor();await report.scrollIntoViewIfNeeded();
+          - async function measure(){
+          -   return report.evaluate(e=>{
+          + async function measure(explicit=null){
+          +   return report.evaluate((e,explicit)=>{
+          +     const original=e.getAttribute("dir");
+          +     if(explicit!==null)e.dir=explicit;
+          +     try{
+                const n=e.firstChild,word=document.createRange(),punct=document.createRange();
+                word.setStart(n,0);word.setEnd(n,n.length-1);punct.setStart(n,n.length-1);punct.setEnd(n,n.length);
+                const a=word.getBoundingClientRect(),b=punct.getBoundingClientRect(),s=getComputedStyle(e);
+                const target=document.createRange();target.setStart(n,1);target.setEnd(n,2);
+                const r=target.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                const fits=e.contains(document.elementFromPoint(x,y))&&e.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
+                return {dir:s.direction,markup:e.dir,word:{left:a.left,right:a.right,top:a.top},punct:{left:b.left,right:b.right,top:b.top},
+                  x,y,fits,text:e.textContent};
+          -   });
+          +     }finally{
+          +       if(explicit!==null){if(original===null)e.removeAttribute("dir");else e.setAttribute("dir",original);}
+          +     }
+          +   },explicit);
+            }
+          - const before=await measure();assert.ok(before.fits&&before.word.top===before.punct.top,JSON.stringify(before));
+          + const before=await measure(),reference=await measure(authored),opposite=await measure(dir);
+          + assert.ok(before.fits&&before.word.top===before.punct.top,JSON.stringify(before));
+          + assert.equal(await report.getAttribute("dir"),before.markup||null);
+          + // Native ranges include font overhang, so adjacent glyph bounds can
+          + // overlap without clipping. Compare the actual same-element native
+          + // authored direction to an explicit same-font reference, and distinguish
+          + // it from the opposite direction before starting the native selection.
+          + const geometry=({markup,...metric})=>metric;
+          + const left=metric=>metric.punct.left+metric.punct.right<metric.word.left+metric.word.right;
+          + assert.ok(reference.dir===authored&&opposite.dir===dir&&reference.fits&&opposite.fits);
+          + assert.equal(left(reference),authored==="rtl");
+          + assert.equal(left(opposite),dir==="rtl");
+            await p.mouse.dblclick(before.x,before.y);
+            const selected=await report.evaluate(e=>{const s=getSelection();window.profileReportSelection={el:e,anchor:s.anchorNode,focus:s.focusNode,a:s.anchorOffset,f:s.focusOffset,text:s.toString()};return {owned:e.contains(s.anchorNode)&&e.contains(s.focusNode),value:s.toString(),collapsed:s.isCollapsed};});
+            assert.ok(selected.owned&&!selected.collapsed&&selected.value.trim(),JSON.stringify(selected));
+            rows.push({id:79,member_id:"eng",body:"Another fictional private note.",created_at:now});
+            const stamp=await p.textContent("#sync"),prior=reads.filter(op=>op==="messages").length;
+            const accepted=p.waitForResponse(r=>{const q=new URL(r.url()).searchParams;return q.get("op")==="messages"&&q.get("member")==="eng"&&!q.has("before");});
+            await p.clock.fastForward(4100);await (await accepted).finished();
+            await p.waitForFunction(prior=>document.getElementById("sync").textContent!==prior,stamp);
+            await p.waitForSelector('#messages [data-message="79"]');
+            const after=await measure();
+            const retained=await report.evaluate(e=>{const s=getSelection(),old=profileReportSelection;return old.el===e&&old.anchor===s.anchorNode&&old.focus===s.focusNode&&old.a===s.anchorOffset&&old.f===s.focusOffset&&old.text===s.toString();});
+          - console.log("PROFILE_REPORT_AUTHORED_DIRECTION",JSON.stringify({width,dir,authored,before,after,retained}));
+          + console.log("PROFILE_REPORT_AUTHORED_DIRECTION",JSON.stringify({width,dir,authored,before,after,reference,opposite,retained}));
+            assert.equal(await report.textContent(),title);assert.ok(retained);
+            assert.equal(reads.filter(op=>op==="messages").length,prior+1);
+            assert.deepEqual(posts,[]);
+          - const direction=metric=>metric.dir===authored&&(authored==="rtl"?metric.punct.right<=metric.word.left+.5:metric.punct.left>=metric.word.right-.5);
+          - assert.ok(direction(before)&&direction(after),JSON.stringify({before,after}));
+          + assert.equal(before.markup,"auto");assert.equal(after.markup,"auto");
+          + assert.deepEqual(geometry(before),geometry(reference));
+          + assert.deepEqual(geometry(after),geometry(reference));
+           });
+          +
+          +// Same exact report remains readable when its independently displayed contact changes.
+          +for(const width of [320,1180])for(const mode of ["changed email","removed email"])
+          +test("Profile independent report · contact changed "+width+" "+mode,async t=>{
+          + const {p,start,handlers,reads,posts}=await chatDesk(t,width);
+          + let email="reader@example.invalid";
+          + const reports=[{id:70,title:"Release evidence remains available for review.",kind:"progress",created_at:now-90}];
+          + const rows=[{id:78,member_id:"eng",body:"A fictional private note.",created_at:now-10}];
+          + handlers.messages=member=>({member,email,items:rows,reports});
+          + await start();await p.click('#rail-dms [data-thread="dm:eng"]');await p.waitForSelector('#messages [data-message="78"]');
+          + await p.click("#profile-toggle");await pauseAfterSetup(p);
+          + const report=p.locator("#recent > p:not(.member-email)"),address=p.locator("#recent .member-email");
+          + await report.waitFor();assert.equal(await report.textContent(),reports[0].title);assert.equal(await address.textContent(),email);
+          + await report.scrollIntoViewIfNeeded();
+          + const point=await report.evaluate(e=>{const r=new Range();r.setStart(e.firstChild,3);r.setEnd(e.firstChild,4);
+          +   const b=r.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;
+          +   return {x,y,hit:e.contains(document.elementFromPoint(x,y)),width:b.width,height:b.height};});
+          + assert.ok(point.hit&&point.width>0&&point.height>0,JSON.stringify(point));
+          + await p.mouse.dblclick(point.x,point.y);
+          + const before=await report.evaluate(e=>{const s=getSelection();window.exactReportContact={el:e,anchor:s.anchorNode,focus:s.focusNode,a:s.anchorOffset,f:s.focusOffset,text:s.toString()};
+          +   return {owned:e.contains(s.anchorNode)&&e.contains(s.focusNode),text:s.toString(),collapsed:s.isCollapsed};});
+          + assert.ok(before.owned&&!before.collapsed&&before.text.trim()==="Release",JSON.stringify(before));
+          + email=mode==="changed email"?"other@example.invalid":undefined;
+          + rows.push({id:79,member_id:"eng",body:"Another fictional private note.",created_at:now});
+          + const stamp=await p.textContent("#sync"),prior=reads.filter(op=>op==="messages").length;
+          + const accepted=p.waitForResponse(r=>{const q=new URL(r.url()).searchParams;return q.get("op")==="messages"&&q.get("member")==="eng"&&!q.has("before");});
+          + await p.clock.fastForward(4100);await (await accepted).finished();await p.waitForFunction(prior=>document.getElementById("sync").textContent!==prior,stamp);
+          + await p.waitForSelector('#messages [data-message="79"]');
+          + assert.equal(await report.textContent(),reports[0].title);
+          + if(email)assert.equal(await address.textContent(),email);else assert.equal(await address.count(),0);
+          + const after=await p.evaluate(()=>{const s=getSelection(),old=exactReportContact;return {selected:s.toString(),
+          +   connected:old.el.isConnected,same:old.el===document.querySelector("#recent > p:not(.member-email)"),
+          +   owned:old.el.contains(s.anchorNode)&&old.el.contains(s.focusNode),endpoints:old.anchor===s.anchorNode&&old.focus===s.focusNode&&old.a===s.anchorOffset&&old.f===s.focusOffset};});
+          + console.log("PROFILE_INDEPENDENT_REPORT_EMAIL",JSON.stringify({width,mode,before,after}));
+          + assert.equal(reads.filter(op=>op==="messages").length,prior+1);assert.deepEqual(posts,[]);
+          + assert.ok(after.connected&&after.same&&after.owned&&after.endpoints&&after.selected===before.text,JSON.stringify(after));
+          +});
+          OVERLAY
+          test "$(git hash-object "$work/overlay.patch")" = 7a4c09f55ffbfa71014b90f03eae24fdc42ce6b6
+          git -C source apply --check --index "$work/overlay.patch"
+          git -C source apply --index "$work/overlay.patch"
+          STUDIO_QUAL_TREE="$(git -C source write-tree)"
+          echo "CANDIDATE_TREE $STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object portal/app.js)" = f11148e3daaef5c550a461f8edd14193c1bda20f
+          test "$(git -C source hash-object tests/cloud_portal.cjs)" = a0c306f57577dbb5d759c645fd35bf19d6047f14
+          test "$(git -C source hash-object 'portal/ui.js')" = "744875837f724e58e44f3956552adcf9a7ed1235"
+          test "$(git -C source hash-object 'portal/style.css')" = "195f9874b90a27efbf9581c0512d9b2bf00cf2be"
+          test "$(git -C source hash-object 'portal/index.html')" = "81110925f21a1c230b366da00ca728d741becfa5"
+          test "$(git -C source hash-object 'portal/chat.js')" = "008dfce843073108a206d337d0fcf09f8cf8282f"
+          test "$(git -C source hash-object 'portal/chat-nav.js')" = "2cb3dfcd3e1798dc425d221b909e5f2030729382"
+          test "$(git -C source hash-object 'portal/knowledge.js')" = "e84664e14782a9152d793c8da0cdb59b279f264a"
+          test "$(git -C source hash-object 'portal/knowledge.css')" = "7504317999b9c60113231b6bac9c284598d94ea7"
+          test "$(git -C source hash-object 'tests/support/draft_reader.cjs')" = "9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0"
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = "c09cd8f4803cfc937df2dee38041bc63ac7f8a26"
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = a62a001c2e40f4486fe7b9ad019f1b8ccbfa01cc
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test "$(git diff --cached --name-only | sort | paste -sd ' ')" = 'portal/app.js tests/cloud_portal.cjs'
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          node --check portal/app.js
+          node --check tests/cloud_portal.cjs
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [[ "$LANE" == baseline-* ]]; then
+            cp portal/app.js "$WORK/candidate-app.js"
+            if [ "$LANE" = baseline-direction ]; then
+              cp "$WORK/original-app.js" portal/app.js
+              test "$(git hash-object portal/app.js)" = 0fa09b4127f283c18711b20735f7186a8a59b848
+            else
+              git show HEAD:portal/app.js > portal/app.js
+              test "$(git hash-object portal/app.js)" = a1a141e61c6d6c13036bea016cd6d319c1b2048f
+            fi
+          fi
+          run_observed() {
+            local pattern="$1" count="$2" pass="$3" log="$WORK/observed.tap"
+            set +e
+            node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" tests/cloud_portal.cjs | tee "$log"
+            result=${PIPESTATUS[0]}
+            set -e
+            grep -Fx "# tests $count" "$log"
+            grep -Fx "# pass $pass" "$log"
+            grep -Fx "# fail $((count-pass))" "$log"
+            grep -Fx '# cancelled 0' "$log"
+            grep -Fx '# skipped 0' "$log"
+            grep -Fx '# todo 0' "$log"
+            test "$result" = 1
+          }
+          case "$LANE" in
+            contact) run_group contact 10 '^Profile contact address · native exact selected text ' tests/cloud_portal.cjs ;;
+            direction) run_group direction 4 '^Profile latest report · authored direction and retained selection ' tests/cloud_portal.cjs ;;
+            adjacent) run_group adjacent 14 '^Profile latest report · native selected title ' tests/cloud_portal.cjs ;;
+            pressure) run_group pressure4 4 '^Profile independent report · contact changed ' tests/cloud_portal.cjs ;;
+            baseline-direction) run_observed '^Profile latest report · authored direction and retained selection ' 4 0 ;;
+            baseline-pressure) 
+              run_observed '^Profile independent report · contact changed ' 4 0
+              python3 - "$WORK/observed.tap" <<'PY'
+          import json,sys
+          rows=[]
+          for line in open(sys.argv[1]):
+              if line.startswith('# PROFILE_INDEPENDENT_REPORT_EMAIL '):
+                  rows.append(json.loads(line.split('PROFILE_INDEPENDENT_REPORT_EMAIL ',1)[1]))
+          assert len(rows)==4,rows
+          for row in rows:
+              before,after=row['before'],row['after']
+              assert before['owned'] and not before['collapsed'] and before['text']
+              assert not after['connected'] and not after['same'] and not after['owned'] and not after['endpoints'],row
+          print('PRESSURE_ACTUAL_EXACT_REPORT_RETIRED',len(rows))
+          PY
+              ;;
+            *) exit 1 ;;
+          esac
+          if [[ "$LANE" == baseline-* ]]; then cp "$WORK/candidate-app.js" portal/app.js; fi
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = a62a001c2e40f4486fe7b9ad019f1b8ccbfa01cc
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test "$(git diff --cached --name-only | sort | paste -sd ' ')" = 'portal/app.js tests/cloud_portal.cjs'
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+

@@ -1,0 +1,81 @@
+name: Studio #1719 exact pure identity and roster labels
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1719-current-pure.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 59f4f3adac7341692abd11fe457017419c2cc4de
+  STUDIO_QUAL_TREE: 50be92808643f60154906fe9cd3ee8a9c787687f
+  EXPECTED_TREE: 601081e8719c81baad673c37ee1cf2bd58494ad3
+  CANDIDATE_HEAD: a24094b0f5431248ea86e1df7a9a38f6d86abdef
+jobs:
+  pure-node:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify and execute pure exact label fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          work=$(mktemp -d /tmp/studio-label-pure.XXXXXX)
+          cd "$work"
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object portal/ui.js)" = 744875837f724e58e44f3956552adcf9a7ed1235
+          test "$(git -C source hash-object tests/identity_singleton_sets.cjs)" = 9ac8f141f26692cf1e4934673b4278406e1602a2
+          test "$(git -C source hash-object tests/roster_label_projection.cjs)" = ed92dfb444aef2d912313c486079982468e5962b
+          test "$(git -C source hash-object portal/app.js)" = 0fa09b4127f283c18711b20735f7186a8a59b848
+          test "$(git -C source hash-object tests/identity_suffixes.cjs)" = 4e54b5366114feb7bc4f8fa7c9ab68154e319901
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$CANDIDATE_HEAD"
+          test "$(git -C source rev-parse FETCH_HEAD)" = "$CANDIDATE_HEAD"
+          test "$(git -C source rev-parse 'FETCH_HEAD^{tree}')" = e5497c26d567d5f5e2a65dc919d8eecb508f5d08
+          git -C source checkout FETCH_HEAD -- portal/ui.js tests/identity_singleton_sets.cjs tests/roster_label_projection.cjs
+          test "$(git -C source hash-object portal/ui.js)" = 0a9f06faf1c8b4c94b8a51999d3410977bfb5e93
+          test "$(git -C source hash-object tests/identity_singleton_sets.cjs)" = 479f159ea77dc30513220de77c846746406230a4
+          test "$(git -C source hash-object tests/roster_label_projection.cjs)" = ac2a20cb6b26e007c3b03327b1418a372245bed0
+          test "$(git -C source diff --cached --name-only | paste -sd,)" = portal/ui.js,tests/identity_singleton_sets.cjs,tests/roster_label_projection.cjs
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          git -C source diff --quiet
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_labels
+          sudo chmod 0700 /home/studio_labels
+          uid=$(id -u studio_labels)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -j REJECT
+          sudo chown -R studio_labels:studio_labels "$work"
+          cd source
+          sudo -u studio_labels env -i HOME=/home/studio_labels USER=studio_labels LOGNAME=studio_labels LANG=C.UTF-8 LC_ALL=C.UTF-8 PATH="$work/node-v$version-linux-x64/bin:/usr/bin:/bin" node --check portal/ui.js
+          sudo -u studio_labels env -i HOME=/home/studio_labels USER=studio_labels LOGNAME=studio_labels LANG=C.UTF-8 LC_ALL=C.UTF-8 PATH="$work/node-v$version-linux-x64/bin:/usr/bin:/bin" node --test --test-reporter=tap tests/identity_suffixes.cjs tests/identity_singleton_sets.cjs tests/roster_label_projection.cjs | tee "$work/pure.tap"
+          grep -Fx '# tests 8' "$work/pure.tap"
+          grep -Fx '# pass 8' "$work/pure.tap"
+          grep -Fx '# fail 0' "$work/pure.tap"
+          grep -Fx '# cancelled 0' "$work/pure.tap"
+          grep -Fx '# skipped 0' "$work/pure.tap"
+          grep -Fx '# todo 0' "$work/pure.tap"
+          test "$(sudo -u studio_labels git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(sudo -u studio_labels git write-tree)" = "$EXPECTED_TREE"
+          sudo -u studio_labels git diff --exit-code
+          test -z "$(sudo -u studio_labels git ls-files --others --exclude-standard)"
