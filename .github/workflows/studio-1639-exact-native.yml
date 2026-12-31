@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: 1ceefa31ff8fc7993c89c9d86f6ca490a6e12b36
-  STUDIO_QUAL_TREE: fedf6098b636ddb1ec93e6be4d137ce73db9428b
+  STUDIO_QUAL_HEAD: 81f07cbb701aee653ff66aaea95ba4f7081faf05
+  STUDIO_QUAL_TREE: 96c52b8233f20cd52bda1c43dad66b12eb71a7e6
 jobs:
   exact-native:
     strategy:
@@ -46,7 +46,10 @@ jobs:
           done <<'PINS'
           studio/agent_context.py 45ca0b48fe979b8aa588af5894e9f1b0084f49d2
           studio/agent_activity.py 5091ed02778e9dc30c337e5e6249408e17c65b6f
-          studio/agent_live.py e60476e5f62369878ff6a8ea0440c1e6e774fd82
+          studio/agent_live.py ef28b7670898d664fef2ddd74e334f3b638a79e4
+          studio/agent_memory.py 6e1cba61b30e86a1e0a549897ca7a74c09ed492a
+          tests/test_agent_live.py 31c717d194fbad5a0ddf0de52a6dcc4796efb1dc
+          tests/test_meet_local_recall.py 2d1b11f737bb0320a8c72281827d4d918d9a52ae
           studio/agent_iterative.py 3eee95dc0b1802529f5c7f2b8bbb3e05fc387894
           studio/agent_studio_turn.py 3827c2e4cb64fbf6f88fed5dd500877928950d70
           studio/org_attendance.py abaa444f8b37d065f3e6155b5be1e0860a4672b4
@@ -136,7 +139,7 @@ jobs:
               assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
               print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
           cases={
-              'autonomy':[('tests.test_agent_own_status_context',11),('tests.test_agent_meet_natural_turn',1),('tests.test_agent_autonomy_scenarios',6),('tests.test_voluntary_meet',4),('tests.test_agent_unified_experience',50),('tests.test_exported_autonomy_continuity',1)],
+              'autonomy':[('tests.test_agent_own_status_context',11),('tests.test_agent_meet_natural_turn',1),('tests.test_agent_autonomy_scenarios',6),('tests.test_voluntary_meet',4),('tests.test_agent_unified_experience',50),('tests.test_exported_autonomy_continuity',45)],
               'delivery':[('tests.test_agent_activity',15),('tests.test_agent_stream',21),('tests.test_agent_push',16),('tests.test_agent_mail_memory_accounting',22),('tests.test_agent_signed_source_dispatch',14)],
               'voice-and-cost':[('tests.test_independent_voice_mail',34),('tests.test_org_expenses',16),('tests.test_voice_receipts',9),('tests.test_expense_reconciliation',3)],
               'shared-native':[('tests.test_native_pg_workspace',15),('tests.test_coordination_only',3),('tests.test_peer_tasks',43)],

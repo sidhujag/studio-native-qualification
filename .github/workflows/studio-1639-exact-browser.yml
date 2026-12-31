@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: 1ceefa31ff8fc7993c89c9d86f6ca490a6e12b36
-  STUDIO_QUAL_TREE: fedf6098b636ddb1ec93e6be4d137ce73db9428b
+  STUDIO_QUAL_HEAD: 81f07cbb701aee653ff66aaea95ba4f7081faf05
+  STUDIO_QUAL_TREE: 96c52b8233f20cd52bda1c43dad66b12eb71a7e6
 jobs:
   exact-native:
     strategy:
@@ -60,14 +60,16 @@ jobs:
           test "$(git -C "$work/source" hash-object 'portal/app.js')" = 'cd7c9796a7504ef38a9a9c62e527688cf1af1153'
           test "$(git -C "$work/source" hash-object 'portal/chat.js')" = 'dd93a7fc05bfbcf10fd89147b29ccab8e01d421f'
           test "$(git -C "$work/source" hash-object 'portal/ui.js')" = '744875837f724e58e44f3956552adcf9a7ed1235'
-          test "$(git -C "$work/source" hash-object 'portal/style.css')" = '1984664b7b9dc12d2875f222adffe93486fee96b'
+          test "$(git -C "$work/source" hash-object 'portal/style.css')" = '1897ec7805a0a38fd7879f7f42b128a265d63224'
           test "$(git -C "$work/source" hash-object 'portal/index.html')" = 'd8e3126c219370fe734e13e7188dc0a652f9435f'
           test "$(git -C "$work/source" hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
           test "$(git -C "$work/source" hash-object 'vercel.json')" = '973aae0c07c81889adc4e1235eed28a25384c69c'
           test "$(git -C "$work/source" hash-object 'portal/learning.js')" = 'c635b6a3ee5b4224e0e671c5b4388b2be1f320a7'
-          test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = '8bd19bfb5995acdaf30d8ed9a68d57dd9e3f1eaf'
+          test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = 'c0fc2fa83e5db49faa122d76c7e34c40c386d47a'
           test "$(git -C "$work/source" hash-object 'portal/apps.js')" = '99cdf5b397b62d4254dbe02395439c7c0ff0eef2'
           test "$(git -C "$work/source" hash-object 'portal/participants.js')" = '5782ddd3830d9977f4e2f5073b6d2acf2d821eed'
+          test "$(git -C "$work/source" hash-object 'portal/team-board.css')" = '742da47f78fe6bfaf9c16567e1ffd6723fd5f118'
+          test "$(git -C "$work/source" hash-object 'portal/team-board.js')" = '14b9832bbb7b29d08b684f9c175edac6234438ec'
           # Exact previously successful test-only adapter from the qualification repo.
           # It runs exclusively on this authorized disposable runner, below the same
           # egress isolation. It does not alter the candidate or test assertions.
