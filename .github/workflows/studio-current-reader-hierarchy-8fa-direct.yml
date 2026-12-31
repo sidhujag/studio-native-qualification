@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: 3c8293cb7d09bfb5a11342acde7ef30ea6be45bb
+  STUDIO_QUAL_HEAD: ba4dfbbe32621e869b2819938441670ac0174308
 jobs:
   exact-native:
     strategy:
@@ -56,15 +56,15 @@ jobs:
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git -C source rev-parse 'HEAD^{tree}')" = d64ce6934a4a2dd3d2b8f5f379f216afbe03c813
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 684089089661e794a135f961deebbfec93b3efe8
           test -z "$(git -C source status --porcelain)"
           test "$(git -C source hash-object portal/app.js)" = 419e4f02de1d124e5021808d859cabb0a3377437
           test "$(git -C source hash-object portal/chat-nav.js)" = e46b39b4d985421f30589f72730fb5a6d451f8d4
           test "$(git -C source hash-object portal/inbox.js)" = 8fa13455dafa20d98d474d993739b847801748a0
           test "$(git -C source hash-object portal/knowledge.js)" = 788f0d9627454d882a7c49d63d6715536153b8be
           test "$(git -C source hash-object portal/team-board.js)" = 7d8d371326c265b2dbed194f24295a86a3c0329d
-          test "$(git -C source hash-object portal/ui.js)" = 1ca254be4d7772565b05c14dd50bc87fad52ff34
-          test "$(git -C source hash-object tests/fresh_tab_landing_static.cjs)" = d2338412db0ce18c47891b0fea0b36c3263446a4
+          test "$(git -C source hash-object portal/ui.js)" = d569b2397c1309279138f4bdf4473077711b7f5a
+          test "$(git -C source hash-object tests/fresh_tab_landing_static.cjs)" = c7205a7d18e13ffd3ed4c6b34f7bed2ec4f8c77e
           test "$(git -C source hash-object tests/history_open_focus_static.cjs)" = f4b93adf8b4eaa45744ed22c1c5b9a1cd97216ce
           test "$(git -C source hash-object tests/inbox_second_focus_static.cjs)" = 18655a7766d5cd95ec2085a7afebd52a11fa0a82
           test "$(git -C source hash-object tests/knowledge_search_focus_static.cjs)" = 44eedee784a5f856ae777a11a7529f967694fcbf
@@ -96,7 +96,7 @@ jobs:
           test "$(git -C source hash-object 'tests/support/draft_reader.cjs')" = 9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0
           test "$(git -C source hash-object 'portal/participants.css')" = 4287fce40d5c09a24dd54c6e6307f8e4ca10ace8
           test "$(git -C source hash-object 'portal/thread-files.js')" = c8c39d3138a6438a9f6164436d2914fdc7795f8a
-          STUDIO_QUAL_TREE=d64ce6934a4a2dd3d2b8f5f379f216afbe03c813
+          STUDIO_QUAL_TREE=684089089661e794a135f961deebbfec93b3efe8
           EXPECTED_TREE="$STUDIO_QUAL_TREE"
           direct="$ci/webkit-native-direct-engine.cjs"
           test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
