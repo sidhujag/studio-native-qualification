@@ -1,0 +1,150 @@
+name: Studio exact CPU reader position
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1693-cpu-cd36-browser.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 0b18dc5f244f7d977abb65409edcb2140f0e1e5e
+  STUDIO_QUAL_TREE: 2927eccb711c60c48f8553ba0f8075b05b5306c7
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [baseline, narrow, wide]
+        exclude:
+          - engine: chromium
+            lane: baseline
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-old-five.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. No product or fixture overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          expected="$STUDIO_QUAL_TREE"
+          if [ "$LANE" = baseline ]; then
+            git -C source fetch --depth=1 origin cd36c3792d13fa6381fc46090842bd11c68b797d
+            test "$(git -C source rev-parse 'FETCH_HEAD^{tree}')" = 7b3846cddd970d096c1183e03abc323bb9e4fb7e
+            git -C source checkout FETCH_HEAD -- portal/peer-compute.js
+            expected=65221ec1aaccd73d4b826cf3d2e389b456b72326
+            test "$(git -C source hash-object portal/peer-compute.js)" = cb2cd80b2d65ac01decf59f6bfa4049ca8f299af
+          else
+            test "$(git -C source hash-object portal/peer-compute.js)" = 6c60acfe88af7b9e85668926f94fb476bd9d673e
+          fi
+          test "$(git -C source write-tree)" = "$expected"
+          git -C source diff --quiet
+          test "$(git -C source hash-object tests/cloud_portal.cjs)" = b633b8a947634e2600c73318f8070357e9d5a9f1
+          while read -r path sha; do test "$(git -C source hash-object "$path")" = "$sha"; done <<'PINS'
+          portal/app.js f063e8c04ac34c49116bb7eb923100012e739d0e
+          portal/hosting.js f42ce66755a18f880d2514b278d29197c678dd1b
+          portal/index.html d8e3126c219370fe734e13e7188dc0a652f9435f
+          portal/style.css 32cf4c954c71365eeecdc7c0dc59e1ba618c9fc5
+          portal/ui.js 744875837f724e58e44f3956552adcf9a7ed1235
+          tests/support/draft_reader.cjs 9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0
+          PINS
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/direct.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const b=await (process.env.ENGINE==="webkit"?webkit:chromium).launch();try{if(process.env.ENGINE==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+process.env.ENGINE.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          log="$WORK/test.tap"
+          prefix='^Independent CPU · held inspection reader context '
+          if [ "$LANE" = baseline ]; then
+            set +e
+            node --test --test-reporter=tap --test-name-pattern="${prefix}320 (wheel return rotate|raw return rotate)$" tests/cloud_portal.cjs > "$log" 2>&1
+            rc=$?
+            set -e
+            cat "$log"
+            test "$rc" = 1
+            grep -Fx '# tests 2' "$log"
+            grep -Fx '# fail 2' "$log"
+            test "$(grep -Ec '^not ok [0-9]+ - Independent CPU · held inspection reader context 320 (wheel return rotate|raw return rotate)$' "$log")" = 2
+            python3 - "$log" <<'PY'
+          import re,sys
+          b=re.split(r"(?m)^not ok \d+ - ",open(sys.argv[1]).read())[1:]
+          assert len(b)==2
+          for x in b:
+              assert '"reading"' in x and '"current"' in x and '"hit":false' in x,x
+          PY
+          else
+            width=320; if [ "$LANE" = wide ]; then width=1180; fi
+            if [ "$ENGINE" = webkit ]; then
+              pattern="${prefix}$width (?!touch away$).*"
+              count=15
+            else
+              pattern="${prefix}$width "
+              count=16
+            fi
+            node --test --test-reporter=tap --test-name-pattern="$pattern" tests/cloud_portal.cjs | tee "$log"
+            grep -Fx "# tests $count" "$log"; grep -Fx "# pass $count" "$log"; grep -Fx '# fail 0' "$log"
+          fi
+          grep -Fx '# cancelled 0' "$log"; grep -Fx '# skipped 0' "$log"; grep -Fx '# todo 0' "$log"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          test -z "$(git ls-files --others --exclude-standard)"
+          echo "QUAL_BROWSER_PASS $ENGINE $LANE"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" EXPECTED_TREE="$expected" bash "$work/run-browser.sh"
