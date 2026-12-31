@@ -1,0 +1,692 @@
+diff --git a/portal/style.css b/portal/style.css
+--- a/portal/style.css
++++ b/portal/style.css
+@@ -2908,6 +2908,15 @@
+ #chat-history>.chats{border:0;margin:0}
+ #chat-history .chat-heading{align-items:center}
+ #chat-history .chat-heading h2{max-width:100%}
++/* Conversation age is secondary; give the current title and preview room
++   when the History list is narrow relative to the reader's text size. */
++#chat-history #conversations{container:history-rows / inline-size}
++#chat-history .lineitem .copy{min-width:0;text-align:start}
++#chat-history .lineitem .copy>small{unicode-bidi:plaintext;text-align:start}
++@container history-rows (max-width:14em){
++  #chat-history .lineitem{display:grid;grid-template-columns:minmax(0,1fr);gap:4px 13px;align-items:start}
++  #chat-history .lineitem>small{justify-self:start}
++}
+ @media(any-pointer:coarse){#chat-history #history-close,#chat-history #new-group,#chat-history #chat-filter button,#chat-history #chat-back,#chat-history #chat-more{min-width:44px;min-height:44px}}
+ #briefing{grid-template-columns:1fr}
+ 
+diff --git a/portal/knowledge.js b/portal/knowledge.js
+--- a/portal/knowledge.js
++++ b/portal/knowledge.js
+@@ -896,6 +896,9 @@
+     if(!filterFocus||current?.layout===filterFocus.layout)filterFocus=current;
+   },{passive:true});
+   function editSearch(event){
++    // A resize can clip an already focused field. Follow an actual edit,
++    // leaving a parked reader alone during resize or a delayed response.
++    if(event?.isTrusted)revealSearch();
+     reset();
+     if(composing||event?.isComposing)return;
+     const problem=searchProblem();
+diff --git a/portal/resources.js b/portal/resources.js
+--- a/portal/resources.js
++++ b/portal/resources.js
+@@ -12,7 +12,7 @@
+ export function resourcePanel({api,visible,expires}){
+   const fresh=()=>expires()>Date.now();
+   // Each resource has an independent revision. Never retry a pairing or reveal in the background.
+-  let inventory=null, resourceEpoch=0, requesting=false, concealTimer, resourceTimer, readingSelector, readingRefresh;
++  let inventory=null, resourceEpoch=0, requesting=false, concealTimer, resourceTimer, readingControl, readingRefresh;
+   const refresh=$("resource-refresh"),status=$("resource-status"),help=$("report-help").querySelector(":scope > summary"),serverControl=$("server");
+   const tokenFile=()=>$("inbox-token").files[0];
+   const keyEditing=()=>!!$("compute-key").value||!!tokenFile();
+@@ -350,24 +350,31 @@
+     $("pairing").hidden=$("compute-secret").hidden=$("compute-hide").hidden=true;
+     text("enrollment","");text("compute-secret","");
+   }
+-  function clearSelectorFocus(){
+-    if(!readingSelector)return;
+-    const {label,tabIndex,reader}=readingSelector;
++  function clearControlFocus(){
++    if(!readingControl)return;
++    const {label,tabIndex,reader}=readingControl;
+     reader.close();
+     if(tabIndex===null)label.removeAttribute("tabindex");else label.setAttribute("tabindex",tabIndex);
+-    readingSelector=null;
+-  }
+-  function captureSelectorFocus(poll,epoch){
++    readingControl=null;
++  }
++  function captureControlFocus(poll,epoch){
+     const control=document.activeElement;
+     if(!poll||control.disabled||!control.getClientRects().length)return;
+-    const label=removal(control)?control.parentElement:[serverControl,$("provider")].includes(control)&&control.labels[0];
++    const selector=control===serverControl||control===$("provider");
++    const serverAction=["ssh-open","ssh-remove","pair","revoke","prepare-cpu"].includes(control.id);
++    const providerAction=["compute-check","compute-show","compute-key","inbox-token"].includes(control.id);
++    const label=removal(control)?control.parentElement:selector?control.labels[0]:control===refresh?$("resources").querySelector(":scope > p"):
++      serverAction?$("server-state"):providerAction?(control.id==="compute-key"?control.labels[0]:$("provider-state")):null;
+     if(!label)return;
+-    // A report disables the controls. Park beside the current selection.
+-    // Retired rows have a distinct button per revision, but Remove key is reused.
+-    const identity=control===removeKey?providerIdentity:()=>control.value;
++    // A report disables the controls. Park beside the exact current reader.
++    // Reused action buttons must not retarget a replacement server or key.
++    const identity=control===removeKey||providerAction?providerIdentity:serverAction?()=>{
++      const slot=serverControl.value,item=inventory?.servers[slot];
++      return JSON.stringify([slot,item?.revision,item?.mode]);
++    }:()=>control.value;
+     const value=identity(),reader=ownedReader(control,{current:()=>resourceVisible()&&epoch===resourceEpoch});
+-    if(reader)readingSelector={control,label,same:()=>identity()===value,tabIndex:label.getAttribute("tabindex"),reader};
+-    return readingSelector;
++    if(reader)readingControl={control,label,same:()=>identity()===value,tabIndex:label.getAttribute("tabindex"),reader};
++    return readingControl;
+   }
+   function clearRefreshFocus(){
+     readingRefresh?.close();readingRefresh=null;
+@@ -404,9 +411,9 @@
+   }
+   function resetResources(){
+     // Reconfirmation can close an owned request while Settings stays open.
+-    const pending=readingRefresh||readingSelector?.reader;
++    const pending=readingRefresh||readingControl?.reader;
+     pending?.beforeApply();pending?.handoff(summary);
+-    clearSelectorFocus();clearRefreshFocus();helpScroll.reset();
++    clearControlFocus();clearRefreshFocus();helpScroll.reset();
+     resourceEpoch++;requesting=false;inventory=null;
+     placeStatus();
+     clearTimeout(resourceTimer);hideResources();closeLogin();
+@@ -511,20 +518,20 @@
+     const epoch=++resourceEpoch;
+     const readFocus=origin?ownedReader(origin,{current:()=>resourceVisible()&&epoch===resourceEpoch}):null;
+     clearTimeout(resourceTimer);hideResources();
+-    const parked=captureSelectorFocus(poll,epoch);
++    const parked=captureControlFocus(poll,epoch);
+     const busy=()=>{requesting=true;resourceControls();};
+     if(!poll){placeStatus(action==="check"?$("compute").querySelector(".buttons"):refresh);text("resource-status",action?"Checking…":"Refreshing…");}
+     if(readFocus){
+       readingRefresh=readFocus;readFocus.park(status,busy);
+     }else if(parked)parked.reader.park(parked.label,busy);
+     else busy();
+-    let helpFocus,selectorFocused,revealCheck=false,reportRefused=false,reportMessage;
++    let helpFocus,parkedFocused,revealCheck=false,reportRefused=false,reportMessage;
+     // Sample the reader's actual viewport before the response changes the
+     // status or collapses/restores the resource body.
+     const captureViewport=()=>{
+       if(!reportRefused&&readFocus?.beforeApply()&&action==="check")revealCheck=true;
+       parked?.reader.beforeApply();
+-      selectorFocused??=parked&&document.activeElement===parked.label;
++      parkedFocused??=parked&&document.activeElement===parked.label;
+       if(poll)helpFocus??=captureHelpFocus();
+     };
+     try{
+@@ -606,7 +613,7 @@
+           if(readFocus){readFocus.relocate(apply);readFocus.beforeApply();}
+           else apply();
+         }else drawResources();
+-        if(parked&&readingSelector===parked){
++        if(parked&&readingControl===parked){
+           const same=parked.control.isConnected&&!parked.control.disabled&&parked.same()&&parked.control.getClientRects().length;
+           // A removed server or failed read must never move focus to an
+           // unrelated selected value. Use the visible, read-only retry.
+@@ -614,10 +621,10 @@
+           parked.reader.handoff(next);
+           // A deliberate later focus on this temporary label does not revive
+           // its old reveal ownership, but removing tabindex must not lose it.
+-          if(selectorFocused&&resourceVisible()&&[parked.label,document.body].includes(document.activeElement)&&
++          if(parkedFocused&&resourceVisible()&&[parked.label,document.body].includes(document.activeElement)&&
+              (document.activeElement===parked.label||!parked.label.getClientRects().length)&&
+              !next.disabled&&next.getClientRects().length)next.focus({preventScroll:true});
+-          clearSelectorFocus();
++          clearControlFocus();
+         }
+         if(readingRefresh===readFocus){
+           const same=action==="check"&&inventory&&current()===slot&&selectedProvider().revision===prev.revision&&
+diff --git a/portal/apps.js b/portal/apps.js
+--- a/portal/apps.js
++++ b/portal/apps.js
+@@ -2600,7 +2600,8 @@
+         return host.api({action:"tools",...identity(a),query:v.query||"",cursor});
+       },
+       item:tool=>{
+-        const entry=row(tool.title||label(tool.name),tool.description,()=>push({kind:"tool",title:a.name,app:a,tool}));
++        const entry=row(tool.title||label(tool.name),tool.description,()=>push({kind:"tool",title:a.name,app:a,tool,
++          operationIdentity:!!entry.querySelector(".ap-operation-key")}));
+         if(a.native)entry.querySelector(".ap-copy").prepend(node("span","ap-effect",line(
+           tool.effect==="change"?"Change":tool.effect==="read"?"Private view":"Check access",
+           tool.fresh?"Recent sign-in":"")));
+@@ -2734,6 +2735,12 @@
+     const draft=draftFor(app,key,choice,invite),formId=draft.id;
+     const note=status(),{form,run,actions}=review?changeReview(app,item,review,submit,back,retry,choice):
+       draftForm(app,item,draft,submit,choice);
++    // Preserve the exact operation key that distinguished this chooser row
++    // in the current form or its review, using the validated description.
++    if(view.operationIdentity){
++      const mark=node("bdi","ap-kind ap-operation-key",item.name);
++      mark.dir="ltr";form.querySelector(".ap-title")?.after(mark);
++    }
+     const action=run?.textContent;
+     if(!review)current().hasInputs=!!form.querySelector("input,select,textarea");
+     async function submit(args,run){
+@@ -2751,13 +2758,13 @@
+         if(!live(token)||calls.has(key))return;
+       }
+       if(change&&!review){
+-        push({kind:"tool",title:"Review change",app,tool,review:args,choice});return;
++        push({kind:"tool",title:"Review change",app,tool,review:args,choice,operationIdentity:view.operationIdentity});return;
+       }
+       const body=retry?.again.body||{action:"call",...identity(app),tool:item.name,version:item.version,
+         ...formRef(invite),arguments:args,request_id:id()};
+       const {request_id}=body,record={request_id,pending:true,formId},check=accessRead;
+       if(change)view.submission=record;
+-      if(app.native)record.again={body,tool,choice};
++      if(app.native)record.again={body,tool,choice,operationIdentity:view.operationIdentity===true};
+       calls.set(key,record);
+       if(!retry)draft.edited=false;
+       for(const entry of form.elements)entry.disabled=true;
+@@ -2914,9 +2921,9 @@
+       if(key!==callKey(app,{name,version}))return;
+       const ready=()=>live(token)&&calls.get(key)===job&&!job.pending&&app.enabled&&app.permissions.invoke;
+       if(job.again){
+-        const {body,tool}=job.again;
++        const {body,tool,operationIdentity}=job.again;
+         bar.append(div("actions",button("Review again",()=>{
+-          if(ready()&&job.again)push({kind:"tool",title:"Review request",app,tool,review:body.arguments,retry:job},true);
++          if(ready()&&job.again)push({kind:"tool",title:"Review request",app,tool,review:body.arguments,retry:job,operationIdentity},true);
+         },"ap-primary"),check));
+       }else main.append(hint("Your inputs were cleared. Cancel this request to use the form again."));
+       main.append(hint("Cancelling won’t undo a request Studio already received."),button("Cancel pending request",cancel));
+diff --git a/portal/app.js b/portal/app.js
+--- a/portal/app.js
++++ b/portal/app.js
+@@ -1793,7 +1793,10 @@
+ 
+ let thread=null, audience=null, briefing=null, maxWork=6, maxChats=6, chatKind="";
+ let chatPage=1,filterRemote=false,revealChats=false;
+-let projectPage=1,revealProjects=false;
++let projectPage=1,revealProjects=false,projectRevealFocus;
++function clearProjectRevealFocus(){
++  projectRevealFocus?.abort();projectRevealFocus=null;
++}
+ $("team-threads").onclick=openHistory;
+ // Display-only consumers can use the readable label directly. Contact and
+ // mention bindings still compare the original member name.
+@@ -1858,7 +1861,7 @@
+ function clearBriefing(){
+   resetThread();briefing=null;returningWork=undefined;
+   maxWork=maxChats=6;chatPage=1;filterRemote=revealChats=false;
+-  projectPage=1;revealProjects=false;
++  projectPage=1;revealProjects=false;clearProjectRevealFocus();
+   decisionWait(null);
+   $("initiatives").replaceChildren();$("conversations").replaceChildren();
+   $("description").textContent=$("person").textContent="";
+@@ -2847,7 +2850,10 @@
+     pagerHandoff?.();
+     if(revealProjects){
+       revealProjects=false;
+-      $("initiatives-title").scrollIntoView({block:"start"});
++      const title=$("initiatives-title"),owner=projectRevealFocus;
++      const reveal=!owner||!owner.signal.aborted&&document.activeElement===title&&!owner.reader?.snapshot();
++      clearProjectRevealFocus();
++      if(reveal)title.scrollIntoView({block:"start"});
+     }
+   }
+   if(!historyOpen())return;
+@@ -2969,23 +2975,38 @@
+   }
+   const next=briefing;briefing=null;drawBriefing(next);
+ };
+-function changeProjectPage(next,passive=false){
+-  const pagerHandoff=passive?captureWorkPager():null;
++function changeProjectPage(next,passive=false,keyboard=false){
++  // Explicit keyboard paging hides its own focused control too. Use the
++  // same exact reader handoff as a passive page retirement.
++  const pagerHandoff=passive||keyboard?captureWorkPager():null;
+   projectPage=next;maxWork=6;version++;
+   // A passive empty-page fallback is not a new page-navigation gesture.
+   // Keep an earlier explicit request, but never give the refresh ownership.
+-  if(!passive)revealProjects=true;
++  if(!passive){clearProjectRevealFocus();revealProjects=true;}
+   briefing=null;
+   $("initiatives").replaceChildren(showProgress(node("p","empty"),"Loading…","Still loading work items…"));
+   $("project-back").hidden=$("show-more").hidden=true;
+   pagerHandoff?.();
++  if(!passive&&keyboard&&pagerHandoff){
++    // Only the same keyboard visit to the neutral title can reveal the
++    // eventual page. Leaving it cancels this reveal, even after refocus.
++    const owner=projectRevealFocus=new AbortController(),title=$("initiatives-title");
++    if(document.activeElement!==title)owner.abort();
++    else{
++      owner.reader=watchReaderScroll({events:document,scrollEvents:window,
++        focused:()=>projectRevealFocus===owner&&!owner.signal.aborted&&document.activeElement===title?title:null,
++        position:()=>scrollY,limit:()=>Math.max(0,document.scrollingElement.scrollHeight-innerHeight)});
++      owner.signal.addEventListener("abort",()=>owner.reader.close(),{once:true});
++      title.addEventListener("blur",()=>owner.abort(),{once:true,signal:owner.signal});
++    }
++  }
+   refresh();
+ }
+-$("project-back").onclick=()=>changeProjectPage(Math.max(1,projectPage-1));
+-$("show-more").onclick=()=>{
++$("project-back").onclick=e=>changeProjectPage(Math.max(1,projectPage-1),false,e.isTrusted&&e.detail===0);
++$("show-more").onclick=e=>{
+   if(!briefing)return;
+   const count=projectPage===1?briefing.items.length:briefing.items.filter(i=>i.category==="Project").length;
+-  if(maxWork>=count&&briefing.more_projects){changeProjectPage(projectPage+1);return;}
++  if(maxWork>=count&&briefing.more_projects){changeProjectPage(projectPage+1,false,e.isTrusted&&e.detail===0);return;}
+   const previous=maxWork,focused=document.activeElement===$("show-more");
+   maxWork+=10;const next=briefing;briefing=null;drawBriefing(next);
+   if(focused){
+diff --git a/tests/history_reader_row_static.cjs b/tests/history_reader_row_static.cjs
+new file mode 100644
+--- /dev/null
++++ b/tests/history_reader_row_static.cjs
+@@ -0,0 +1,86 @@
++// Exact neutral History row construction, native text and layout only.
++const {test,before,after}=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
++const {chromium,webkit}=require("playwright-core"),portal=path.join(__dirname,"../portal");
++const read=name=>fs.readFileSync(path.join(portal,name),"utf8"),css=process.env.STUDIO_HISTORY_PARENT_CSS?fs.readFileSync(process.env.STUDIO_HISTORY_PARENT_CSS,"utf8"):read("style.css"),app=read("app.js"),html=read("index.html");
++const markup=html.match(/<dialog id="chat-history"[\s\S]*?<\/dialog>/)[0],start=app.indexOf('    const btn=node("button","lineitem"),copy=node("span","copy");',app.indexOf("const rows=presented.map")),end=app.indexOf("    btn.onclick=e=>",start);assert.ok(start>=0&&end>start);
++const construction=app.slice(start,end),W=process.env.STUDIO_STATIC_WEBKIT==="1";let browser;
++before(async()=>{browser=await(W?webkit:chromium).launch(W?{}:{executablePath:process.env.CHROME_PATH});});
++after(async()=>browser?.close());
++const overlaps=(a,b)=>Math.min(a.right,b.right)>Math.max(a.left,b.left)+.5&&Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)+.5;
++const sameLine=(a,b)=>Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top);
++for(const [width,height,scale] of [[320,180,1],[320,180,3],[568,118,3],[1180,640,1],[1180,640,3]])for(const dir of ["ltr","rtl"])
++test(`History row reading aperture · ${width}×${height} ${scale}× ${dir}`,async t=>{
++  const p=await browser.newPage({viewport:{width,height},offline:true,serviceWorkers:"block"});t.after(()=>p.close());let attempted=0;
++  await p.route("**/*",r=>{attempted++;return r.abort();});
++  await p.setContent(`<!doctype html><html dir="${dir}"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style>${markup}`);
++  await p.evaluate(({construction,scale})=>{
++    const d=document.querySelector("#chat-history"),list=document.querySelector("#conversations");
++    const node=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
++    const make=new Function("node","row","title","elapsed",construction+"return btn;");
++    const rows=[["Release review","Example!"],["Release review","اختبار!"],["مراجعة النتيجة","Example!"],["مراجعة النتيجة","اختبار!"]];
++    for(const [index,[title,preview]] of rows.entries()){
++      const row={thread:"group:"+(index+1),preview,created_at:1,archived:true};list.append(make(node,row,"# "+title,()=>"Just now"));
++    }
++    d.showModal();
++    const all=[d,...d.querySelectorAll("*")].filter(el=>el instanceof HTMLElement),sizes=all.map(e=>parseFloat(getComputedStyle(e).fontSize));
++    all.forEach((el,i)=>el.style.fontSize=sizes[i]*scale+"px");
++  },{construction,scale});
++  const rows=p.locator("#conversations > button.lineitem");assert.equal(await rows.count(),4);
++  const measure=row=>row.evaluate(el=>{
++    const d=el.closest("dialog"),copy=el.querySelector(".copy"),title=copy.querySelector("strong"),preview=copy.querySelector("small"),state=copy.querySelector(".chat-state"),stamp=el.lastElementChild;
++    const r=new Range(),rect=e=>e.getBoundingClientRect().toJSON(),glyphs=e=>{
++      const n=e.firstChild,out=[];
++      for(const m of n.data.matchAll(/\S/gu)){r.setStart(n,m.index);r.setEnd(n,m.index+m[0].length);const q=r.getBoundingClientRect();
++        out.push({...q.toJSON(),hit:e.contains(document.elementFromPoint(q.x+q.width/2,q.y+q.height/2))});}
++      return out;
++    };
++    const clip=()=>({left:Math.max(0,d.getBoundingClientRect().left+d.clientLeft),right:Math.min(innerWidth,d.getBoundingClientRect().left+d.clientLeft+d.clientWidth),top:Math.max(0,d.getBoundingClientRect().top+d.clientTop),bottom:Math.min(innerHeight,d.getBoundingClientRect().top+d.clientTop+d.clientHeight)});
++    const actual={id:el.dataset.thread,title:title.textContent,preview:preview.textContent,state:state.textContent,stamp:stamp.textContent,
++      row:rect(el),copy:rect(copy),previewBox:rect(preview),stampBox:rect(stamp),stateBox:rect(state),titleBox:rect(title),clip:clip(),
++      display:getComputedStyle(el).display,align:getComputedStyle(copy).textAlign,focus:document.activeElement===el,keyboard:el.matches(":focus-visible"),overflow:d.scrollWidth-d.clientWidth,
++      titleGlyphs:glyphs(title),previewGlyphs:glyphs(preview),stampGlyphs:glyphs(stamp),stateGlyphs:glyphs(state)};
++    actual.reachable=[title,preview,state,stamp].map(field=>{
++      field.scrollIntoView({block:"start",behavior:"instant"});
++      const first=glyphs(field)[0],bounds=clip();
++      // The native line box can expose its font ascent just outside the
++      // element's start edge. This is an explicit reachability traversal,
++      // so align that measured residual too, before the same strict oracle.
++      if(first.height<=bounds.bottom-bounds.top){
++        const delta=first.top<bounds.top-.5?Math.floor(first.top-bounds.top):first.bottom>bounds.bottom+.5?Math.ceil(first.bottom-bounds.bottom):0;
++        if(delta)d.scrollTop+=delta;
++      }
++      return {field:field.textContent,focus:document.activeElement===el,first:glyphs(field)[0],clip:clip()};
++    });
++    return actual;
++  });
++  for(let i=0;i<4;i++){
++    const row=rows.nth(i);
++    await row.focus();await p.keyboard.press("Shift+Tab");await p.keyboard.press("Tab");
++    const actual=await measure(row),stacked=scale===3&&width<600;
++    assert.ok(actual.focus&&actual.keyboard&&actual.overflow<=1,JSON.stringify(actual));
++    assert.equal(actual.id,"group:"+(i+1));assert.equal(actual.title,i<2?"# Release review":"# مراجعة النتيجة");
++    assert.equal(actual.preview,i%2?"اختبار!":"Example!");assert.equal(actual.state,"Archived");assert.equal(actual.stamp,"Just now");
++    assert.ok(!overlaps(actual.copy,actual.stampBox),JSON.stringify(actual));
++    if(stacked){
++      assert.ok(actual.copy.width>=actual.row.width-5&&actual.stampBox.top>=actual.copy.bottom-.5,JSON.stringify(actual));
++    }else{
++      assert.ok(actual.copy.width>0&&actual.stampBox.width>0&&sameLine(actual.copy,actual.stampBox),JSON.stringify(actual));
++    }
++    for(const [box,glyphs] of [[actual.copy,actual.titleGlyphs],[actual.copy,actual.previewGlyphs],[actual.stateBox,actual.stateGlyphs],[actual.stampBox,actual.stampGlyphs]])
++      assert.ok(glyphs.length&&glyphs.every(g=>g.width>0&&g.height>0&&g.left>=box.left-.5&&g.right<=box.right+.5),JSON.stringify({box,glyphs,actual}));
++    const firstTitleLine=actual.titleGlyphs.filter(g=>sameLine(g,actual.titleGlyphs[0]));
++    const titleStart=dir==="rtl"?Math.max(...firstTitleLine.map(g=>g.right)):Math.min(...firstTitleLine.map(g=>g.left));
++    assert.ok(Math.abs(titleStart-(dir==="rtl"?actual.titleBox.right:actual.titleBox.left))<=1,JSON.stringify(actual));
++    const last=actual.previewGlyphs.at(-2),punct=actual.previewGlyphs.at(-1);
++    assert.ok(sameLine(last,punct)&&(i%2?punct.x<last.x:punct.x>last.x),JSON.stringify(actual));
++    const glyphStart=i%2?Math.max(...actual.previewGlyphs.map(g=>g.right)):Math.min(...actual.previewGlyphs.map(g=>g.left)),
++      boxStart=i%2?actual.previewBox.right:actual.previewBox.left;
++    assert.ok(Math.abs(glyphStart-boxStart)<=1,JSON.stringify(actual));
++    // The entire row may exceed the short landscape reader height. The
++    // title, preview, state and age must each remain independently
++    // reachable while the exact native keyboard focus stays on the row.
++    for(const {field,focus,first,clip} of actual.reachable)
++      assert.ok(focus&&first.hit&&first.top>=clip.top-.5&&first.bottom<=clip.bottom+.5,JSON.stringify({field,first,clip}));
++  }
++  assert.equal(attempted,0);
++});
+diff --git a/tests/knowledge_search_bound_static.cjs b/tests/knowledge_search_bound_static.cjs
+--- a/tests/knowledge_search_bound_static.cjs
++++ b/tests/knowledge_search_bound_static.cjs
+@@ -14,6 +14,8 @@
+ const trim=block(ui,"export function trimUnicodeWhitespace", "\n// Enter acts immediately").replace("export ","");
+ const validation=block(source,"const searchText=()=>", "\n  const first=");
+ const edit=block(source,"function editSearch(event)", "\n  const firstResult=");
++const placement=block(ui,"export function elementPlacement","// Unrounded distance").replace("export ","");
++const reveal=block(source,"function revealSearch()","function toResults(");
+ const useW=process.env.STUDIO_STATIC_WEBKIT==="1";let browser;
+ before(async()=>browser=await (useW?webkit:chromium).launch(useW?{}:{executablePath:process.env.CHROME_PATH}));
+ after(()=>browser?.close());
+@@ -25,7 +27,7 @@
+   await p.addScriptTag({content:`${trim}\nconst search=document.getElementById("knowledge-search"),status=document.getElementById("status");
+     let timer,composing=false;window.reads=[];window.inputs=[];
+     function reset(){clearTimeout(timer);timer=null;}function load(){reads.push(searchText());}
+-    ${validation}\n${edit}\nsearch.addEventListener("input",e=>inputs.push(e.isTrusted));`});
++    ${placement}\n${reveal}\n${validation}\n${edit}\nsearch.addEventListener("input",e=>inputs.push(e.isTrusted));`});
+   const field=p.getByRole("searchbox",{name:"Search knowledge",exact:true});
+   const longTitle=String.fromCodePoint(0x20000).repeat(125),citation="knowledge:7 · "+longTitle;
+   assert.equal([...citation].length,139);
+diff --git a/tests/knowledge_search_codepoints.cjs b/tests/knowledge_search_codepoints.cjs
+--- a/tests/knowledge_search_codepoints.cjs
++++ b/tests/knowledge_search_codepoints.cjs
+@@ -20,6 +20,36 @@
+   reader.find();
+  },{x,y});await p.locator('#knowledge-list .kb-card').first().waitFor();return p;
+ }
++for(const [width,height,scale] of [[568,118,3],[320,180,2]])for(const dir of ['ltr','rtl'])
++test('Knowledge edit after resize keeps the focused search visible '+width+' '+dir,async t=>{
++ const p=await setup(t,width),field=p.locator('#knowledge-search');
++ await field.focus();
++ await p.evaluate(({dir,scale})=>{
++  document.documentElement.dir=dir;
++  const box=document.querySelector('#knowledge'),nodes=[box,...box.querySelectorAll('*')].filter(e=>e instanceof HTMLElement);
++  const sizes=nodes.map(e=>parseFloat(getComputedStyle(e).fontSize));
++  nodes.forEach((e,i)=>e.style.fontSize=sizes[i]*scale+'px');
++ },{dir,scale});
++ await p.setViewportSize({width,height});
++ const visible=()=>field.evaluate(async e=>{
++  const {elementPlacement}=await import('/ui.js'),r=e.getBoundingClientRect();
++  return e===document.activeElement&&elementPlacement(e)?.full&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
++ });
++ // No refocus or locator action that scrolls the field on the user's behalf.
++ const count=await p.evaluate(()=>calls.length);
++ await p.keyboard.insertText('a'.repeat(241));
++ assert.equal(await field.getAttribute('aria-invalid'),'true');
++ assert.ok(await visible());
++ assert.equal(await p.evaluate(()=>calls.length),count);
++ await field.evaluate(e=>e.setSelectionRange(0,e.value.length));
++ await p.keyboard.insertText(x);
++ await p.waitForFunction(q=>calls.at(-1)?.search===q,x);
++ await p.locator('#knowledge-list .kb-card').first().waitFor();
++ assert.ok(await visible());
++ assert.equal(await field.inputValue(),x);
++ assert.equal(await field.getAttribute('aria-invalid'),null);
++ assert.deepEqual(await p.evaluate(()=>writes),[]);
++});
+ for(const width of [320,1180])test('Knowledge native Unicode exact title search '+width,async t=>{
+  const p=await setup(t,width),field=p.locator('#knowledge-search');await field.focus();await p.keyboard.insertText(x);
+  const actual=await field.inputValue();await p.waitForFunction(()=>calls.some(q=>q.search));await p.locator('#knowledge-list .kb-card').first().waitFor();
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -60563,3 +60563,128 @@
+  }
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ });
++
++// A synthetic read-only report temporarily disables resource controls.
++// Merely tabbing to one must never activate or retarget an action.
++const passiveControls=["ssh-open","compute-check","resource-refresh","pair","revoke","compute-show","compute-key","inbox-token","ssh-remove","prepare-cpu"];
++const passiveCases=[...passiveControls.map(id=>[320,id,"same"]),
++ ...passiveControls.slice(0,3).map(id=>[1180,id,"same"]),
++ [320,"ssh-open","changed"],[320,"compute-check","changed"],[320,"ssh-open","failed"],
++ [320,"compute-check","newer"],[1180,"compute-check","offscreen"]];
++for(const [width,id,mode] of passiveCases)test("Resources passive action reader · "+id+" "+mode+" at "+width,async t=>{
++ const {p,inventory,handlers,reads,posts}=await resourcesPage(t,{width});
++ await p.setViewportSize({width,height:340});
++ Object.assign(inventory.servers.sequencer,{configured:true,revision:1,mode:"reporter",label:"Fictional build",online:true,last_seen:now,metrics:{cores:4}});
++ if(["ssh-remove","prepare-cpu"].includes(id))Object.assign(inventory.servers.sequencer,{mode:"ssh",jobs:true,prepare_cpu:true,available:false});
++ Object.assign(inventory.providers.runpod,{configured:true,revision:2,hint:"…fixture"});
++ await p.click("#resource-refresh");await p.waitForSelector("#resource-refresh:enabled");
++ const control=p.locator("#"+id);await control.evaluate(el=>{el.scrollIntoView({block:"center",behavior:"instant"});el.focus({preventScroll:true});});
++ const sample=()=>control.evaluate(async el=>{const {elementPlacement}=await import("/ui.js"),r=el.getBoundingClientRect(),active=document.activeElement;return {focus:el===active,full:elementPlacement(el)?.full,hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),active:active.id||active.tagName,y:scrollY,disabled:el.disabled};});
++ const before=await sample();assert.ok(before.focus&&before.full&&before.hit&&!before.disabled,JSON.stringify(before));
++ const entered=Promise.withResolvers(),release=Promise.withResolvers();t.after(()=>release.resolve());
++ handlers.resources=async()=>{entered.resolve();await release.promise;
++  if(mode==="failed")return {status:503,error:"Fictional report offline"};
++  if(mode==="changed"){
++   const item=id==="ssh-open"?inventory.servers.sequencer:inventory.providers.runpod;
++   item.revision++;
++  }
++  return inventory;
++ };handlers.resource=()=>{throw Error("No action allowed");};
++ const count=reads.filter(op=>op==="resources").length;
++ await p.clock.fastForward(31000);await entered.promise;assert.ok(await control.isDisabled());
++ const during=await sample(),park=await p.evaluate(async()=>{const {elementPlacement}=await import("/ui.js"),el=document.activeElement,r=el.getBoundingClientRect();
++  return {tag:el.tagName,full:elementPlacement(el)?.full,hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};});
++ assert.ok(["P","LABEL"].includes(park.tag)&&park.full&&park.hit,JSON.stringify(park));
++ await p.keyboard.press("Enter");assert.deepEqual(posts,[]);assert.ok(await control.isDisabled(),"Neutral pending reader never activates a different action");
++ if(mode==="newer")await p.focus("#prefs");
++ if(mode==="offscreen")await p.evaluate(()=>scrollTo({top:0,behavior:"instant"}));
++ release.resolve();await p.waitForSelector("#resource-refresh:enabled");
++ const after=await sample();console.log("PASSIVE_RESOURCE_ACTION",JSON.stringify({width,id,mode,before,during,park,after}));
++ assert.equal(reads.filter(op=>op==="resources").length,count+1);assert.deepEqual(posts,[]);
++ if(mode==="changed"||mode==="failed")assert.ok(await p.locator("#resource-refresh").evaluate(async el=>{const {elementPlacement}=await import("/ui.js"),r=el.getBoundingClientRect();return el===document.activeElement&&elementPlacement(el)?.full&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}));
++ else if(mode==="newer")assert.ok(await p.isVisible("#prefs:focus"));
++ else if(mode==="offscreen")assert.ok(after.focus&&after.y===0&&!after.disabled,JSON.stringify(after));
++ else assert.ok(after.focus&&after.full&&after.hit&&!after.disabled,JSON.stringify(after));
++});
++
++// An explicit trusted keyboard page turn retires its own pager while the
++// next read is pending. Reuse the existing named Work title handoff; do not
++// take focus for a pointer turn or from a later keyboard choice.
++for(const width of [320,1180])for(const mode of ["forward","previous","newer","pointer","wheel"])
++test("Work project page · explicit keyboard reader "+width+" "+mode,async t=>{
++ const {p,items,data,handlers,reads,posts}=await passiveCurrentBriefing(t,width,{wheel:mode==="wheel"});
++ await p.setViewportSize({width,height:480});
++ const currentPage={...data,more_projects:true},older={...data,items:[{...items[0],id:99,title:"Older fictional project"}],more_projects:false};
++ let held=false;const gate=Promise.withResolvers(),started=Promise.withResolvers();
++ handlers.briefing=(_,before,job,q)=>{
++   const page=Number(q.get("project_page")||1),response=page===2?older:currentPage;
++   if(held){started.resolve(page);return gate.promise;}
++   return response;
++ };
++ await passiveBriefingTick(p);
++ const more=p.locator("#show-more"),back=p.locator("#project-back"),title=p.locator("#initiatives-title");
++ await more.getByText("More projects",{exact:true}).waitFor();
++ if(mode==="previous"){
++   await more.click();await p.locator('#initiatives [data-key="Project-99"]').waitFor();await back.waitFor();
++ }
++ const pager=mode==="previous"?back:more,targetPage=mode==="previous"?1:2;
++ const geo=locator=>locator.evaluate(async el=>{
++   const {elementPlacement}=await import("/ui.js"),r=el.getBoundingClientRect(),g=elementPlacement(el);
++   return {focus:el===document.activeElement,keyboard:el.matches(":focus-visible"),full:g?.full,
++     hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),hidden:el.hidden,outer:scrollY,top:r.top};
++ });
++ if(mode!=="pointer"){
++   await pager.focus();await p.keyboard.press("Shift+Tab");await p.keyboard.press("Tab");
++   const before=await geo(pager);assert.ok(before.focus&&before.keyboard&&before.full&&before.hit,JSON.stringify(before));
++ }
++ const count=reads.filter(op=>op==="briefing").length;held=true;
++ try{
++   if(mode==="pointer")await pager.click();else await p.keyboard.press("Enter");
++   assert.equal(await started.promise,targetPage);
++   await pager.waitFor({state:"hidden"});await p.locator("#initiatives").getByText("Loading…",{exact:true}).waitFor();
++   const pending=await geo(title);
++   console.log("WORK_PROJECT_PAGER_PENDING",JSON.stringify({width,mode,pending,active:await p.evaluate(()=>document.activeElement.id||document.activeElement.tagName)}));
++   if(mode==="pointer")assert.equal(pending.focus,false);
++   else if(mode!=="newer")assert.ok(pending.focus&&pending.full&&pending.hit,JSON.stringify(pending));
++   let chosen;
++   if(mode==="wheel"){
++     const delta=-120,target=pending.outer+delta;
++     assert.ok(target>=0);
++     await p.evaluate(({delta,target})=>{
++       window.projectReaderWheel=[];window.projectReaderEnd=[];
++       window.addEventListener("wheel",e=>projectReaderWheel.push([e.isTrusted,e.deltaY]),{once:true,capture:true,passive:true});
++       document.addEventListener("scrollend",function settled(e){
++         if(e.isTrusted&&e.target===document&&Math.abs(scrollY-target)<=1&&projectReaderWheel.some(([trust,dy])=>trust&&dy===delta)){
++           projectReaderEnd.push([e.isTrusted,scrollY]);document.removeEventListener("scrollend",settled,true);
++         }
++       },{capture:true,passive:true});
++     },{delta,target});
++     const rect=await title.boundingBox();await p.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);await p.mouse.wheel(0,delta);
++     await p.waitForFunction(target=>Math.abs(scrollY-target)<=1&&projectReaderEnd.some(([trust,at])=>trust&&Math.abs(at-target)<=1),target);
++     assert.deepEqual(await p.evaluate(()=>projectReaderWheel),[[true,delta]]);
++     chosen=await geo(title);
++     assert.ok(chosen.focus&&chosen.keyboard&&chosen.full&&chosen.hit&&Math.abs(chosen.outer-target)<=1,JSON.stringify({pending,chosen,target}));
++   }
++   if(mode==="newer"){
++     const newer=p.locator("#work-back");await newer.focus();
++     chosen=await geo(newer);assert.ok(chosen.focus&&chosen.full&&chosen.hit,JSON.stringify(chosen));
++   }
++   held=false;gate.resolve(targetPage===2?older:currentPage);
++   await p.locator('#initiatives [data-key="Project-'+(targetPage===2?99:17)+'"]').waitFor();
++   const after=await geo(title);
++   console.log("WORK_PROJECT_PAGER_RESOLVED",JSON.stringify({width,mode,after,active:await p.evaluate(()=>document.activeElement.id||document.activeElement.tagName)}));
++   assert.equal(await title.textContent(),targetPage===2?"Work updates · page 2":"Work updates");
++   if(mode==="newer"){
++     const newerAfter=await geo(p.locator("#work-back"));
++     console.log("WORK_PROJECT_PAGER_NEWER",JSON.stringify({width,chosen,newerAfter}));
++     assert.ok(newerAfter.focus&&newerAfter.full&&newerAfter.hit&&newerAfter.outer===chosen.outer,JSON.stringify({chosen,newerAfter}));
++   }
++   else if(mode==="pointer")assert.equal(after.focus,false);
++   else if(mode==="wheel"){
++     console.log("WORK_PROJECT_PAGER_WHEEL",JSON.stringify({width,pending,chosen,after}));
++     assert.ok(after.focus&&after.full&&after.hit&&after.outer===chosen.outer&&Math.abs(after.top-chosen.top)<=1,JSON.stringify({chosen,after}));
++   }else {assert.ok(after.focus&&after.full&&after.hit,JSON.stringify(after));
++     await p.keyboard.press("Enter");assert.ok(await title.evaluate(el=>el===document.activeElement));}
++   assert.equal(reads.filter(op=>op==="briefing").length,count+1);assert.deepEqual(posts,[]);
++ }finally{held=false;gate.resolve(targetPage===2?older:currentPage);}
++});
+diff --git a/tests/apps_native_panel.cjs b/tests/apps_native_panel.cjs
+--- a/tests/apps_native_panel.cjs
++++ b/tests/apps_native_panel.cjs
+@@ -2433,3 +2433,55 @@
+  assert.deepEqual((await calls(p,"preferences")).map(r=>r.pinned),[true,false]);
+  assert.deepEqual(await calls(p,"call"),[]);
+ });
++
++for(const width of [320,1180])for(const mode of ["collision","ordinary"])
++test("Native operation review again retains selected exact identity · "+width+" "+mode,async t=>{
++  const p=await mount(t,width,760);
++  await p.evaluate(mode=>{
++    const first={...fx.change,name:"reserve_a"},second={...fx.change,name:"reserve_b"};
++    fx.tools=mode==="collision"?[first,second,fx.read]:[second,fx.read];
++    fx.hook=d=>{
++      // Drop the original request at the local fixture boundary. Never
++      // dispatch to a handler, retain a receipt, or accept a replay.
++      if(d.action==="call"){
++        if(fx.original)throw Error("Unexpected second request");
++        fx.original=structuredClone(d);
++        throw Error("Connection lost");
++      }
++      if(d.action==="receipt")return {item:{app:d.app,revision:d.revision,request_id:d.request_id,
++        state:"not_recorded",native:true,present:false}};
++    };
++    fx.open();
++  },mode);
++  const panel=p.locator(".apps-host"),mark=panel.locator("form .ap-operation-key");
++  const target=panel.getByRole("button",{name:"Change · Recent sign-in Reserve equipment Request a booking that your team can see."+(mode==="collision"?" reserve_b":""),exact:true});
++  await target.press("Enter");
++  await p.getByLabel("Item",{exact:true}).fill("Fictional item");
++  const identity=async()=>({mark:await mark.count()?await mark.textContent():null,visible:await mark.count()?await mark.isVisible():false,
++    ax:await panel.locator("form").ariaSnapshot()});
++  const opened=await identity();
++  await click(p,"Review change");await button(p,"Confirm change").waitFor();
++  const review=await identity();
++  const args=await p.locator(".ap-review dd").allTextContents();
++  await click(p,"Confirm change");
++  await text(p,"Unconfirmed").waitFor();await click(p,"Check receipt");
++  await button(p,"Review again").press("Enter");await button(p,"Confirm change").waitFor();
++  const recovery=await identity();
++  console.log("REVIEW_OPERATION_IDENTITY",JSON.stringify({width,mode,opened,review,recovery,args}));
++  const expected=mode==="collision"?"reserve_b":null;
++  assert.deepEqual([opened.mark,review.mark,recovery.mark],[expected,expected,expected]);
++  for(const r of [opened,review,recovery]){
++    assert.equal(r.visible,Boolean(expected));
++    if(expected)assert.ok(r.ax.includes(expected));
++    else assert.ok(!r.ax.includes("reserve_b"));
++  }
++  assert.deepEqual(await p.locator(".ap-review dd").allTextContents(),args);
++  const requests=await calls(p,"call");assert.equal(requests.length,1);
++  assert.equal(requests[0].tool,"reserve_b");assert.equal(requests[0].version,"2");
++  assert.deepEqual(requests[0].arguments,{item:"Fictional item",extra:0,priority:false});
++  assert.deepEqual((await calls(p,"receipt")).map(r=>r.request_id),[requests[0].request_id]);
++  assert.deepEqual((await calls(p,"describe")).map(r=>r.tool),Array(3).fill("reserve_b"));
++  assert.equal(await p.evaluate(()=>fx.receipts.size),0);
++  assert.equal((await calls(p,"preferences")).length,0);
++  assert.equal((await calls(p,"cancel_pending")).length,0);
++});
+diff --git a/tests/apps_panel.cjs b/tests/apps_panel.cjs
+--- a/tests/apps_panel.cjs
++++ b/tests/apps_panel.cjs
+@@ -2343,3 +2343,64 @@
+  assert.equal((await calls(p,"tools")).length,1);
+  for(const op of ["call","describe","preferences","share","vote","acknowledge"])assert.deepEqual(await calls(p,op),[]);
+ });
++
++for(const [width,mode,dir,scale] of [[320,"same page","ltr",1],[1180,"later page","ltr",1],[320,"later page","rtl",2],[1180,"same page","rtl",2]])
++test("App operation picker retains selected exact identity in opened form · "+width+" "+mode+" "+dir+" "+scale+"x",async t=>{
++ const p=await mount(t,width,760);
++ await p.evaluate(({mode,dir})=>{
++   document.documentElement.dir=dir;
++   const first={...fx.tool,name:"status_a",title:"Check current status",description:"Read the current result.",
++     inputSchema:{type:"object",properties:{scope:{type:"string",title:"Scope"}}}};
++   const second={...first,name:"status_b"},ordinary={...first,name:"ordinary",title:"Ordinary view",description:"Read a separate result."};
++   const tools=[first,second,ordinary];
++   fx.hook=data=>{
++     if(data.action==="tools"){
++       if(data.query==="status_a")return {items:[first],next:null};
++       return mode==="later page"?(data.cursor?{items:[second],next:null}:{items:[first,ordinary],next:1}):{items:tools,next:null};
++     }
++     if(data.action==="describe")return {item:tools.find(tool=>tool.name===data.tool&&tool.version===data.version)};
++   };
++   fx.open();
++ },{mode,dir});
++ const panel=p.locator(".apps-host"),rows=panel.locator(".ap-list .ap-row"),form=panel.locator(".ap-form"),search=panel.getByLabel("Find an operation");
++ const ordinary=panel.getByRole("button",{name:"Ordinary view Read a separate result.",exact:true});
++ await ordinary.waitFor();
++ if(mode==="later page")await byName(p,"Show more").press("Enter");
++ await p.waitForFunction(()=>document.querySelectorAll(".ap-list .ap-row").length===3);
++ const keyRow=key=>panel.getByRole("button",{name:"Check current status Read the current result. "+key,exact:true});
++ const records=[];
++ for(const key of ["status_a","status_b"]){
++   const row=keyRow(key);await row.waitFor();await row.focus();await p.keyboard.press("Enter");
++   await panel.getByLabel("Scope",{exact:true}).waitFor();await form.waitFor();
++   if(scale===2)await form.evaluate((el,scale)=>{const nodes=[el,...el.querySelectorAll("*")],sizes=nodes.map(n=>parseFloat(getComputedStyle(n).fontSize));nodes.forEach((n,i)=>n.style.setProperty("font-size",sizes[i]*scale+"px","important"));},scale);
++   const mark=form.locator(".ap-operation-key");
++   let glyphs=null;
++   if(await mark.count()){
++     await mark.scrollIntoViewIfNeeded();
++     glyphs=await mark.evaluate(async el=>{
++       const {elementPlacement}=await import("/ui.js"),clip=elementPlacement(el)?.clip,n=el.firstChild,range=new Range(),out=[];
++       for(let i=0;i<n.length;i++){
++         range.setStart(n,i);range.setEnd(n,i+1);const r=range.getBoundingClientRect();
++         out.push({c:n.data[i],positive:r.width>0&&r.height>0,full:r.left>=clip.left-.5&&r.right<=clip.right+.5&&r.top>=clip.top-.5&&r.bottom<=clip.bottom+.5,hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))});
++       }
++       return out;
++     });
++   }
++   records.push({key,text:await form.innerText(),ax:await form.ariaSnapshot(),marker:await mark.count()?await mark.textContent():null,glyphs});
++   const field=panel.getByLabel("Scope",{exact:true});await field.focus();await field.scrollIntoViewIfNeeded();assert.ok(await field.evaluate(async e=>{const {elementPlacement}=await import("/ui.js"),r=e.getBoundingClientRect();return e===document.activeElement&&elementPlacement(e)?.full&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}));
++   await byName(p,"Back").press("Enter");await row.waitFor();
++   assert.ok(await row.evaluate(e=>e===document.activeElement));
++ }
++ console.log("OPENED_OPERATION_IDENTITY",JSON.stringify({width,mode,dir,scale,records}));
++ assert.deepEqual(records.map(r=>r.marker),["status_a","status_b"]);
++ for(const r of records){assert.ok(r.ax.includes(r.key)&&r.glyphs?.length===r.key.length&&r.glyphs.every(g=>g.positive&&g.full&&g.hit),JSON.stringify(r));}
++ for(const row of [ordinary]){
++   await row.press("Enter");await panel.getByLabel("Scope",{exact:true}).waitFor();assert.equal(await form.locator(".ap-operation-key").count(),0);
++   await byName(p,"Back").press("Enter");await row.waitFor();assert.ok(await row.evaluate(e=>e===document.activeElement));
++ }
++ await search.fill("status_a");await search.press("Enter");
++ const only=panel.getByRole("button",{name:"Check current status Read the current result.",exact:true});await only.waitFor();assert.equal(await rows.count(),1);
++ await only.press("Enter");await panel.getByLabel("Scope",{exact:true}).waitFor();assert.equal(await form.locator(".ap-operation-key").count(),0);
++ assert.deepEqual((await calls(p,"describe")).map(d=>d.tool),["status_a","status_b","ordinary","status_a"]);
++ assert.equal((await calls(p,"call")).length,0);assert.equal((await calls(p,"preferences")).length,0);
++});
