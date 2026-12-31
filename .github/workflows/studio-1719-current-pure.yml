@@ -68,13 +68,13 @@ jobs:
           cd source
           sudo chown -R studio_labels:studio_labels "$work"
           sudo -u studio_labels env -i HOME=/home/studio_labels USER=studio_labels LOGNAME=studio_labels LANG=C.UTF-8 LC_ALL=C.UTF-8 PATH="$work/node-v$version-linux-x64/bin:/usr/bin:/bin" node --check portal/ui.js
-          sudo -u studio_labels env -i HOME=/home/studio_labels USER=studio_labels LOGNAME=studio_labels LANG=C.UTF-8 LC_ALL=C.UTF-8 PATH="$work/node-v$version-linux-x64/bin:/usr/bin:/bin" node --test --test-reporter=tap tests/identity_suffixes.cjs tests/identity_singleton_sets.cjs tests/roster_label_projection.cjs | tee "$work/pure.tap"
-          grep -Fx '# tests 8' "$work/pure.tap"
-          grep -Fx '# pass 8' "$work/pure.tap"
-          grep -Fx '# fail 0' "$work/pure.tap"
-          grep -Fx '# cancelled 0' "$work/pure.tap"
-          grep -Fx '# skipped 0' "$work/pure.tap"
-          grep -Fx '# todo 0' "$work/pure.tap"
+          sudo -u studio_labels env -i HOME=/home/studio_labels USER=studio_labels LOGNAME=studio_labels LANG=C.UTF-8 LC_ALL=C.UTF-8 PATH="$work/node-v$version-linux-x64/bin:/usr/bin:/bin" node --test --test-reporter=tap tests/identity_suffixes.cjs tests/identity_singleton_sets.cjs tests/roster_label_projection.cjs | tee "$RUNNER_TEMP/studio-label-pure.tap"
+          grep -Fx '# tests 8' "$RUNNER_TEMP/studio-label-pure.tap"
+          grep -Fx '# pass 8' "$RUNNER_TEMP/studio-label-pure.tap"
+          grep -Fx '# fail 0' "$RUNNER_TEMP/studio-label-pure.tap"
+          grep -Fx '# cancelled 0' "$RUNNER_TEMP/studio-label-pure.tap"
+          grep -Fx '# skipped 0' "$RUNNER_TEMP/studio-label-pure.tap"
+          grep -Fx '# todo 0' "$RUNNER_TEMP/studio-label-pure.tap"
           test "$(sudo -u studio_labels git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
           test "$(sudo -u studio_labels git write-tree)" = "$EXPECTED_TREE"
           sudo -u studio_labels git diff --exit-code

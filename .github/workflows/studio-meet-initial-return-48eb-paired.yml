@@ -1,0 +1,150 @@
+name: Studio exact Meet initial read diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-meet-initial-return-48eb-paired.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 48eb9eff728cf90bab3fc099e84fec1d19337cf7
+  STUDIO_QUAL_TREE: 1cc77a1e4b2c71d51ab09cbeab3c130fd73da410
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [baseline, candidate, adjacent]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-old-five.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. No product or fixture overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object tests/cloud_portal.cjs)" = 2625f9136a5b5dfb21e2952ef3a8e90512030d59
+          test "$(git -C source hash-object portal/call-media.js)" = 11d5bfe3f7e5f87b6a22e1916ad710dca5263706
+          packet="$ci/studio-meet-initial-return-48eb-paired.json"
+          test "$(git hash-object "$packet")" = c2027de7fd5e10cac0dd3ebf245971b8847cd7c3
+          python3 - "$packet" "$LANE" <<'PY'
+          from pathlib import Path
+          import sys,json
+          a=json.load(open(sys.argv[1]));p=Path("source/tests/cloud_portal.cjs")
+          p.write_bytes(p.read_bytes()+a["suffix"].encode())
+          if sys.argv[2]!="baseline":
+              p=Path("source/portal/call-media.js");b=p.read_bytes()
+              for e in a["edits"]:
+                  old=e["old"].encode();new=e["new"].encode();assert b.count(old)==1;b=b.replace(old,new)
+              p.write_bytes(b)
+          PY
+          git -C source add tests/cloud_portal.cjs portal/call-media.js
+          expected=49e333913808d5d6caaefdff5038ed2e08d63ba8
+          if [ "$LANE" = baseline ]; then expected=73e383d0a711377b8ba23a5a48ad80336c81cca2; fi
+          test "$(git -C source write-tree)" = "$expected"
+          if [ "$LANE" != baseline ]; then test "$(git -C source hash-object portal/call-media.js)" = c0aa1b7dd1c09362c6dd4bc879e824c28cc749e1; fi
+          git -C source diff --cached --check
+          test "$(git -C source hash-object tests/cloud_portal.cjs)" = 26df5ff19b54fc66f9edcf2d913917544b198cc7
+          while read -r path sha; do test "$(git -C source hash-object "$path")" = "$sha"; done <<'PINS'
+          portal/app.js 0fa09b4127f283c18711b20735f7186a8a59b848
+          portal/ui.js 744875837f724e58e44f3956552adcf9a7ed1235
+          portal/index.html 81110925f21a1c230b366da00ca728d741becfa5
+          portal/style.css 195f9874b90a27efbf9581c0512d9b2bf00cf2be
+          PINS
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          if [ "$ENGINE" = webkit ]; then export NODE_OPTIONS="--require=$WORK/direct.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const b=await (process.env.ENGINE==="webkit"?webkit:chromium).launch();try{if(process.env.ENGINE==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+process.env.ENGINE.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          log="$WORK/test.tap"
+          if [ "$LANE" = baseline ]; then
+            set +e
+            node --test --test-reporter=tap --test-name-pattern='^Meet video initial read · exact reader return ' tests/cloud_portal.cjs > "$log" 2>&1
+            rc=$?
+            set -e
+            cat "$log"
+            test "$rc" = 1
+            grep -Fx '# tests 4' "$log"; grep -Fx '# fail 2' "$log"; grep -Fx '# pass 2' "$log"
+            test "$(grep -Ec '^not ok [0-9]+ - Meet video initial read · exact reader return (320|1180) wheel return$' "$log")" = 2
+            python3 - "$log" <<'PY'
+          import json,re,sys
+          s=open(sys.argv[1]).read()
+          records=[json.loads(x) for x in re.findall(r"MEET_INITIAL_READ_RETURN (\{.*\})",s)]
+          assert len(records)==4,records
+          assert {(r["width"],r["mode"]) for r in records}=={(w,m) for w in (320,1180) for m in ("stationary","wheel return")}
+          for r in records:
+              assert r["after"]["scroll"]>r["parked"]["scroll"] and r["at"]["scroll"]==r["parked"]["scroll"],r
+          for b in re.split(r"(?m)^not ok \d+ - ",s)[1:]:
+              assert re.match(r"Meet video initial read · exact reader return \d+ wheel return\n",b),b
+              assert '"parked"' in b and '"after"' in b and 'actual:' in b,b
+          PY
+          elif [ "$LANE" = candidate ]; then
+            node --test --test-reporter=tap --test-name-pattern='^Meet video initial read · exact reader return ' tests/cloud_portal.cjs | tee "$log"
+            grep -Fx '# tests 4' "$log"; grep -Fx '# pass 4' "$log"; grep -Fx '# fail 0' "$log"
+          else
+            node --test --test-reporter=tap --test-name-pattern='^(Meet video · only deliberate saves change the two outputs at |Meet video keyboard recovery · (initial read retry|wheel pending|wheel readback|newer draft) at )' tests/cloud_portal.cjs | tee "$log"
+            grep -Fx '# tests 10' "$log"; grep -Fx '# pass 10' "$log"; grep -Fx '# fail 0' "$log"
+          fi
+          grep -Fx '# cancelled 0' "$log"; grep -Fx '# skipped 0' "$log"; grep -Fx '# todo 0' "$log"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" EXPECTED_TREE="$expected" bash "$work/run-browser.sh"

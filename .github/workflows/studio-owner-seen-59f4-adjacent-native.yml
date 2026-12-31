@@ -1,0 +1,192 @@
+name: "Studio exact ordinary owner seen adjacent native"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-owner-seen-59f4-adjacent-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 48eb9eff728cf90bab3fc099e84fec1d19337cf7
+  STUDIO_QUAL_TREE: 1cc77a1e4b2c71d51ab09cbeab3c130fd73da410
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [http, briefing]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-native-gate.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          while read -r path sha; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          studio/cloud.py 251caee9fa6a656a9401622357accf80cb7316c5
+          studio/cloud_identity.py 21bdee148fff48e0ad6f88b750884957807fbb54
+          studio/org_chat.py cf5cd66b66207d41573ea8eb24a7da878cda7141
+          studio/org_store.py 56dbc078adf678a9a370fd47c35f7c6f7965543a
+          studio/pg_workspace.py 96e0fe5783ac7f2b300fd1309b6567a8e3554069
+          studio/cloud_briefing.py f8d9e070f104c6bcbf4dd8b2766d7fa07a0f8354
+          tests/test_vercel_http.py 86eccc7262e49b775d76b6841aa2cec4fd9317f6
+          tests/test_cloud_briefing.py b828957b88966bb646c1699a2bb2f83e9b793f2e
+          tests/test_cloud_briefing_project_page.py 75600d8b5b9dd9c4249a0b935a47ff82f915f7b4
+          PINS
+          grep -Fx 'FORMAT = 9' source/studio/pg_workspace.py
+          cat > "$work/source-hunks.json" <<'HUNKS'
+          [["studio/cloud.py","if op in (\"task-link\",\"decision\",\"message\",\"group-message\",\"group\",\"remove-media\") or op==\"cleanup\" and _cleanup_write(data):","if op in (\"task-link\",\"decision\",\"message\",\"group-message\",\"group\",\"remove-media\",\"seen\") or op==\"cleanup\" and _cleanup_write(data):"],["tests/test_vercel_http.py","    def test_policy_changes_require_new_sign_in(self):","    def test_owner_seen_cannot_commit_after_exact_ordinary_cookie_logout(self):\n        from concurrent.futures import ThreadPoolExecutor\n        from contextlib import contextmanager\n        from psycopg.pq import TransactionStatus\n        from studio import org_chat\n\n        self.login()\n        alternate=self.open()\n        self.login(client=alternate)\n        token=self.client.cookies[cloud.SESSION]\n        other_token=alternate.cookies[cloud.SESSION]\n        self.assertNotEqual(token,other_token)\n        principal=self.service.identity.validate(token)\n        other=self.service.identity.validate(other_token)\n        self.assertEqual((principal.email,principal.role),(other.email,other.role))\n        path=self.service.swarm.db_path\n        agent=self.fixture.agents[\"engineering\"]\n        thread=\"dm:\"+self.engineering\n\n        def ok(reply):\n            self.assertEqual(reply.status_code,200,reply.text)\n            return reply.json()\n        def inbox(client=alternate):\n            return ok(client.get(API+\"inbox\"))\n        def head(page):\n            row,=[r for r in page[\"latest\"] if r[\"thread\"]==thread]\n            return row\n        def post_reply(number):\n            version=ok(self.client.get(API+\"settings\"))[\"version\"]\n            event=ok(self.client.post(API+\"message\",json=dict(member_id=self.engineering,\n                body=f\"Fictional question {number}.\",version=version,\n                request_id=f\"seen-cookie-question-{number}\")))[\"event_id\"]\n            msg=next(m for m in agent.inbox()[\"result\"][\"messages\"] if m[\"id\"]==event)\n            return agent.reply(event,f\"Fictional answer {number}.\",source=msg[\"source\"])[\"result\"][\"event\"]\n\n        first=post_reply(1)\n        earlier=inbox()\n        self.assertEqual(head(earlier),dict(thread=thread,id=first,sender=self.engineering,kind=\"dm\",count=1))\n        second=post_reply(2)\n        self.assertGreater(second,first)\n        before_inbox=inbox()\n        self.assertEqual(head(before_inbox),dict(thread=thread,id=second,sender=self.engineering,kind=\"dm\",count=2))\n        self.assertEqual(before_inbox[\"unread\"],earlier[\"unread\"]+1)\n        data=dict(thread=thread,through=first)\n        original=org_store.database\n        cold=self.fixture.cold(self.config)\n        def state(db):\n            return dict(seen=[tuple(r) for r in db.execute(\"SELECT thread,through FROM org_chat_seen ORDER BY thread\")],\n                        inbox=org_chat.inbox(db,int(time.time())),\n                        events=[tuple(r) for r in db.execute(\"SELECT * FROM org_events ORDER BY id\")],\n                        log=[tuple(r) for r in db.execute(\"SELECT * FROM org_chat_log ORDER BY event_id\")],\n                        decisions=[tuple(r) for r in db.execute(\"SELECT * FROM org_decision_queue ORDER BY event_id\")],\n                        receipts=[tuple(r) for r in db.execute(\"SELECT * FROM org_receipts ORDER BY request_id\")])\n        def saved(workspace=path):\n            with original(workspace) as db:\n                return state(db)\n        before=saved()\n        revision=path.revision()\n        self.assertEqual(before[\"inbox\"],before_inbox)\n        self.assertFalse(any(t==thread for t,_ in before[\"seen\"]))\n        expected=dict(before,seen=sorted([*before[\"seen\"],(thread,first)]),\n                      inbox=dict(before_inbox,unread=before_inbox[\"unread\"]-1,\n                                 latest=[dict(r,count=1) if r[\"thread\"]==thread else r for r in before_inbox[\"latest\"]]))\n        staged=[]\n        observed=[]\n        validate=self.service.identity.validate\n        def revoke():\n            self.assertFalse(observed)\n            def logout():\n                self.assertEqual(saved(cold.swarm.db_path),before)\n                self.assertEqual(cold.swarm.db_path.revision(),revision)\n                cold.identity.logout(token)\n            with ThreadPoolExecutor(1) as worker:\n                worker.submit(logout).result(timeout=5)\n            observed.append(True)\n            self.assertIsNone(validate(token))\n            self.assertIsNotNone(validate(other_token))\n        @contextmanager\n        def stage_before_commit(location,write=False,**kwargs):\n            borrowed=getattr(self.pool.local,\"connection\",None) is not None\n            with original(location,write=write,**kwargs) as db:\n                yield db\n                if write and location is path:\n                    self.assertIs(db._pg,self.pool.local.connection)\n                    self.assertEqual(db._pg.info.transaction_status,TransactionStatus.INTRANS)\n                    self.assertEqual(state(db),expected)\n                    self.assertEqual(db.execute(\"SELECT revision FROM studio_workspace WHERE id=1\").fetchone()[0],revision)\n                    staged.append(borrowed)\n                    # The unguarded parent has no later session check and\n                    # commits when this outer workspace writer exits.\n                    if not borrowed:\n                        revoke()\n        def revoke_after_last_read(session,**kwargs):\n            user=validate(session,**kwargs)\n            if session==token and user==principal and staged and staged[-1] and not observed:\n                pg=self.pool.local.connection\n                self.assertEqual(pg.info.transaction_status,TransactionStatus.INTRANS)\n                self.assertEqual(list(map(tuple,pg.execute(\"SELECT thread,through FROM org_chat_seen ORDER BY thread\"))),expected[\"seen\"])\n                self.assertEqual(pg.execute(\"SELECT revision FROM studio_workspace WHERE id=1\").fetchone()[0],revision)\n                # Return the original successful check after exact cold\n                # logout. Only the committing auth-row fence can win now.\n                revoke()\n            return user\n        with patch.object(self.service.identity,\"_clock\",return_value=principal.fresh_until):\n            self.assertIsNone(validate(token,fresh=True))\n            self.assertEqual(validate(token),principal)\n            with patch.object(org_store,\"database\",side_effect=stage_before_commit),patch.object(\n                    self.service.identity,\"validate\",side_effect=revoke_after_last_read):\n                reply=self.client.post(API+\"seen\",json=data)\n        self.assertEqual(len(staged),1)\n        self.assertEqual(observed,[True])\n        self.assertIsNone(validate(token))\n        self.assertIsNotNone(validate(other_token))\n        if reply.status_code==200:\n            self.assertEqual(reply.json(),{\"through\":first})\n            self.assertEqual(saved(cold.swarm.db_path),expected)\n            self.assertEqual(path.revision(),revision+1)\n            self.fail(\"Ordinary owner unread cursor committed after its exact cookie was revoked.\")\n        self.assertEqual(reply.status_code,401,reply.text)\n        self.assertEqual(staged,[True])\n        self.assertEqual(saved(cold.swarm.db_path),before)\n        self.assertEqual(path.revision(),revision)\n        self.assertEqual(self.client.post(API+\"seen\",json=data).status_code,401)\n        self.assertEqual(inbox(),before_inbox)\n        with patch.object(self.service.identity,\"_clock\",return_value=other.fresh_until):\n            self.assertIsNone(validate(other_token,fresh=True))\n            self.assertEqual(validate(other_token),other)\n            self.assertEqual(ok(alternate.post(API+\"seen\",json=data)),{\"through\":first})\n            self.assertEqual(saved(),expected)\n            self.assertEqual(path.revision(),revision+1)\n            # The same exact replay is ordinary and cannot change revision.\n            self.assertEqual(ok(alternate.post(API+\"seen\",json=data)),{\"through\":first})\n            self.assertEqual(saved(),expected)\n            self.assertEqual(path.revision(),revision+1)\n            self.assertEqual(inbox(),expected[\"inbox\"])\n            self.assertEqual(ok(alternate.post(API+\"seen\",json=dict(data,through=second))),{\"through\":second})\n            advanced=saved()\n            self.assertEqual(advanced[\"seen\"],sorted([*before[\"seen\"],(thread,second)]))\n            self.assertEqual(advanced[\"inbox\"],dict(before_inbox,unread=before_inbox[\"unread\"]-2,\n                latest=[r for r in before_inbox[\"latest\"] if r[\"thread\"]!=thread]))\n            self.assertEqual({k:v for k,v in advanced.items() if k not in (\"seen\",\"inbox\")},\n                             {k:v for k,v in before.items() if k not in (\"seen\",\"inbox\")})\n            self.assertEqual(path.revision(),revision+2)\n            self.assertEqual(ok(alternate.post(API+\"seen\",json=data)),{\"through\":first})\n            self.assertEqual(saved(),advanced)\n            self.assertEqual(path.revision(),revision+2)\n        self.assert_no_hosted()\n\n    def test_policy_changes_require_new_sign_in(self):"]]
+          HUNKS
+          test "$(git hash-object "$work/source-hunks.json")" = b0318d5852175b8c2a444f5e89cb8b738aad6db7
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          python3 - "$CI_WORK/source-hunks.json" "$LANE" <<'PY'
+          from pathlib import Path
+          import json,sys
+          for path,old,new in json.load(open(sys.argv[1])):
+              if sys.argv[2]=='baseline' and path.startswith('studio/'): continue
+              p=Path(path); value=p.read_bytes().decode()
+              assert value.count(old)==1,path
+              p.write_bytes(value.replace(old,new).encode())
+          PY
+          git add -u
+          if [ "$LANE" = baseline ]; then
+            test "$(git hash-object studio/cloud.py)" = 251caee9fa6a656a9401622357accf80cb7316c5
+            test "$(git write-tree)" = d44dcf9262fae1b2c2032042fac803efeef968cf
+          else
+            test "$(git hash-object studio/cloud.py)" = e282b497d2e02a319b93d320eb072ef54541e5e5
+            test "$(git write-tree)" = cda74bac7d1b4f0251e00f5c72af45772e655391
+          fi
+          test "$(git hash-object tests/test_vercel_http.py)" = 46f5060b9b65ef8188507c87f7fd64dc582834e6
+          git diff --quiet
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases={"http":[["tests.test_vercel_http.VercelHTTP.test_surface_and_request_validation",1],["tests.test_vercel_http.VercelHTTP.test_retired_public_operation_is_not_registered",1],["tests.test_vercel_http.VercelHTTP.test_alias_has_its_own_sign_in_and_same_origin_requests",1],["tests.test_vercel_http.VercelHTTP.test_rejects_ambiguous_cookies_and_unsupported_requests",1],["tests.test_vercel_http.VercelHTTP.test_challenge_session_and_logout_cross_cold_starts",1],["tests.test_vercel_http.VercelHTTP.test_policy_changes_require_new_sign_in",1],["tests.test_vercel_http.VercelHTTP.test_independent_owner_message_is_private_idempotent_and_replayed_only_to_recipient",1],["tests.test_vercel_http.VercelHTTP.test_team_cases_show_only_public_metadata",1],["tests.test_vercel_http.VercelHTTP.test_owner_history_and_reports_have_independent_windows",1],["tests.test_vercel_http.VercelHTTP.test_signed_out_owner_does_not_finish_a_waiting_guidance_edit",1],["tests.test_vercel_http.VercelHTTP.test_only_owner_can_set_guidance_for_the_same_current_role",1],["tests.test_vercel_http.VercelHTTP.test_history_cursor_is_one_positive_integer",1],["tests.test_vercel_http.VercelHTTP.test_http_requests_do_not_count_as_daemon_heartbeat",1],["tests.test_vercel_http.VercelHTTP.test_presence_requires_matching_release_and_capacity",1],["tests.test_vercel_http.VercelHTTP.test_independent_reader_agrees_with_the_daemon_across_deployments",1],["tests.test_vercel_http.VercelHTTP.test_current_heartbeat_retains_its_age_across_cold_reopen",1],["tests.test_vercel_http.VercelHTTP.test_expired_daemon_does_not_discard_shared_history_or_owner_access",1],["tests.test_vercel_http.VercelHTTP.test_coordination_boot_requires_production_and_a_release_id",1],["tests.test_vercel_http.VercelHTTP.test_misconfiguration_does_not_start",1]],"briefing":[["tests.test_cloud_briefing.Briefing",10],["tests.test_cloud_briefing_project_page.BriefingProjectPage",2]]}[os.environ['LANE']]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          loader=unittest.TestLoader()
+          suite=loader.loadTestsFromName(name)
+          assert not loader.errors,loader.errors
+          assert count>0 and suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          def ids(s):
+              if isinstance(s,unittest.TestSuite):
+                  for child in s: yield from ids(child)
+              else: yield s.id()
+          chosen=list(ids(suite))
+          assert len(chosen)==count and len(set(chosen))==count,chosen
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          if os.environ['LANE']=='baseline':
+              assert not result.errors and len(result.failures)==1,result
+              test,detail=result.failures[0]
+              assert test.id()==name and "Ordinary owner unread cursor committed after its exact cookie was revoked." in detail,detail
+              print('QUAL_EXPECTED_OLD_OWNER_SEEN_COMMIT',detail,flush=True)
+          else:
+              assert result.wasSuccessful(),(result.failures,result.errors)
+              print('QUAL_CONTROL_PASS',name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=1800)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_EXACT_TOTAL',os.environ['LANE'],sum(n for _,n in cases),0,0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          git restore --staged --worktree studio/cloud.py tests/test_vercel_http.py
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-local.sh"
