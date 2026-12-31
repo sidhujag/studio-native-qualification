@@ -1,0 +1,128 @@
+{
+  "base": "4d824fe57492744e0f5de69cf9d68077d692bff4",
+  "lanes": {
+    "activity": [
+      {
+        "defined_ids": [
+          "tests.test_agent_own_status_context.OwnStatus.test_actual_active_work_switch_and_schedule_without_reporter_or_private_arguments",
+          "tests.test_agent_own_status_context.OwnStatus.test_fresh_idle_is_implicit_but_working_to_idle_is_a_real_update",
+          "tests.test_agent_own_status_context.OwnStatus.test_native_stream_only_updates_changed_private_status_without_a_response"
+        ],
+        "module": "tests.test_agent_own_status_context"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_active_call_context.ActiveCallContext.test_completed_phrase_and_interrupted_draft_reach_next_dm_group_and_private_work",
+          "tests.test_agent_active_call_context.ActiveCallContext.test_full_window_carries_a_private_cross_source_reflection_on_the_same_paid_turn"
+        ],
+        "module": "tests.test_agent_active_call_context"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_live_sdk.Live.test_lost_primary_paid_start_is_not_retried_or_released",
+          "tests.test_agent_live_sdk.Live.test_meet_activation_without_usage_preserves_unknown_meter",
+          "tests.test_agent_live_sdk.Live.test_meet_blocks_private_function_in_a_group",
+          "tests.test_agent_live_sdk.Live.test_meet_blocks_remote_urls_in_view_tool_output",
+          "tests.test_agent_live_sdk.Live.test_meet_caption_and_current_screen_receipt_bind_to_matching_function_call",
+          "tests.test_agent_live_sdk.Live.test_meet_current_presentation_can_go_only_to_its_request",
+          "tests.test_agent_live_sdk.Live.test_meet_does_not_send_unauthorized_tool_results",
+          "tests.test_agent_live_sdk.Live.test_meet_early_rate_limit_is_unknown_without_receipt",
+          "tests.test_agent_live_sdk.Live.test_meet_host_cannot_forge_native_lookup_result",
+          "tests.test_agent_live_sdk.Live.test_meet_keeps_selected_fields_and_meter_but_never_provider_text_or_snapshot",
+          "tests.test_agent_live_sdk.Live.test_meet_local_notepad_stays_between_worker_and_reasoning_provider",
+          "tests.test_agent_live_sdk.Live.test_meet_local_reminder_stays_between_worker_and_reasoning_provider",
+          "tests.test_agent_live_sdk.Live.test_meet_lost_session_ack_never_starts_again",
+          "tests.test_agent_live_sdk.Live.test_meet_native_tool_result_never_uses_host_callback",
+          "tests.test_agent_live_sdk.Live.test_meet_prohibits_a_second_open_and_ignores_excess_tool_authority",
+          "tests.test_agent_live_sdk.Live.test_meet_rejects_initial_history_and_private_channel_tools",
+          "tests.test_agent_live_sdk.Live.test_meet_start_audio_and_terminal_receipt",
+          "tests.test_agent_live_sdk.Live.test_meet_withdrawal_before_tool_output_closes_without_continuing",
+          "tests.test_agent_live_sdk.Live.test_meet_withdrawal_while_paid_handshake_settles_without_admission",
+          "tests.test_agent_live_sdk.Live.test_preloaded_terminal_suppresses_primary_pcm",
+          "tests.test_agent_live_sdk.Live.test_primary_pcm_local_captions_and_usage_without_private_browser_payload",
+          "tests.test_agent_live_sdk.Live.test_primary_rate_limit_error_has_no_second_account_or_false_refusal",
+          "tests.test_agent_live_sdk.Live.test_primary_terminal_after_revocation_withholds",
+          "tests.test_agent_live_sdk.Live.test_private_after_post_withdrawal_drops_hint_and_answer_only",
+          "tests.test_agent_live_sdk.Live.test_private_context_ack_order_and_duplicate_on_primary_stream",
+          "tests.test_agent_live_sdk.Live.test_private_grant_revoked_at_dispatch_sends_nothing",
+          "tests.test_agent_live_sdk.Live.test_private_invalid_usage_before_context_ack_never_opens_media",
+          "tests.test_agent_live_sdk.Live.test_private_no_memory_still_observes_terminal",
+          "tests.test_agent_live_sdk.Live.test_private_rate_limit_before_context_ack_cools_and_drains_once",
+          "tests.test_agent_live_sdk.Live.test_private_rejects_unapproved_scope_and_injected_headers_before_dispatch",
+          "tests.test_agent_live_sdk.Live.test_private_usage_before_context_ack_survives_unmetered_close",
+          "tests.test_agent_live_sdk.Live.test_private_uses_one_official_worker_pcm_stream",
+          "tests.test_agent_live_sdk.Live.test_reusing_an_internal_grant_cannot_release_the_earlier_unknown",
+          "tests.test_agent_live_sdk.Live.test_signed_child_real_operator_receipt_binds_each_cost_to_original_slot",
+          "tests.test_agent_live_sdk.SourceChecks.test_native_source_proof_reuses_exact_multilingual_selector"
+        ],
+        "module": "tests.test_agent_live_sdk"
+      }
+    ],
+    "exported_continuity": [
+      {
+        "defined_ids": [
+          "tests.test_exported_autonomy_continuity.ExportedAutonomyContinuity.test_worker_wheel_timer_signed_meet_stale_leave_and_cold_recall"
+        ],
+        "module": "tests.test_exported_autonomy_continuity.ExportedAutonomyContinuity.test_worker_wheel_timer_signed_meet_stale_leave_and_cold_recall"
+      }
+    ],
+    "meet_actions": [
+      {
+        "defined_ids": [
+          "tests.test_app_meet_actions.MeetActions.test_actor_join_is_a_request_and_owner_cannot_change_the_visit",
+          "tests.test_app_meet_actions.MeetActions.test_calendar_is_a_read_without_admission_authority",
+          "tests.test_app_meet_actions.MeetActions.test_disabled_app_and_cancelled_occurrence_each_block_a_prepared_leave",
+          "tests.test_app_meet_actions.MeetActions.test_next_and_exact_rows_without_owner_attendance_authority",
+          "tests.test_app_meet_actions.MeetActions.test_own_attendance_receipt_does_not_repeat_or_authorize_other_actor",
+          "tests.test_app_meet_actions.MeetActions.test_rejoin_rechecks_grant_and_visit_after_reapproval",
+          "tests.test_app_meet_actions.MeetActions.test_signed_leave_cannot_cross_an_approval_change",
+          "tests.test_app_meet_actions.MeetActions.test_signed_visit_can_only_request_its_own_departure"
+        ],
+        "module": "tests.test_app_meet_actions"
+      },
+      {
+        "defined_ids": [
+          "tests.test_app_meet_consent_follow.ConsentFollow.test_current_consent_follow",
+          "tests.test_app_meet_consent_follow.ConsentFollow.test_prior_departure",
+          "tests.test_app_meet_consent_follow.ConsentFollow.test_retired_positions",
+          "tests.test_app_meet_consent_follow.ConsentFollow.test_role_invalidation",
+          "tests.test_app_meet_consent_follow.ConsentFollow.test_route_invalidation"
+        ],
+        "module": "tests.test_app_meet_consent_follow"
+      }
+    ],
+    "rtc_focused": [
+      {
+        "defined_ids": [
+          "tests.test_agent_anam_transport.SignedMedia.test_actual_meet_local_tool_result_remains_private_and_reopenable"
+        ],
+        "module": "tests.test_agent_anam_transport.SignedMedia.test_actual_meet_local_tool_result_remains_private_and_reopenable"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_anam_transport.SignedMedia.test_cached_group_source_withdrawn_during_renderer_observer"
+        ],
+        "module": "tests.test_agent_anam_transport.SignedMedia.test_cached_group_source_withdrawn_during_renderer_observer"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_anam_transport.SignedMedia.test_joint_renderer_context_and_recall_withdrawn_during_observer"
+        ],
+        "module": "tests.test_agent_anam_transport.SignedMedia.test_joint_renderer_context_and_recall_withdrawn_during_observer"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_anam_transport.ReopenedSignedUtterance.test_cached_group_source_withdrawn_during_renderer_observer"
+        ],
+        "module": "tests.test_agent_anam_transport.ReopenedSignedUtterance.test_cached_group_source_withdrawn_during_renderer_observer"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_anam_transport.ReopenedSignedUtterance.test_joint_renderer_context_and_recall_withdrawn_during_observer"
+        ],
+        "module": "tests.test_agent_anam_transport.ReopenedSignedUtterance.test_joint_renderer_context_and_recall_withdrawn_during_observer"
+      }
+    ]
+  },
+  "tree": "e12a45ca89e95040c665bfbaaffce760a8025fd0"
+}
