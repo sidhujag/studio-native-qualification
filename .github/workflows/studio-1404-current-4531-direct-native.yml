@@ -14,7 +14,7 @@ jobs:
         engine: [chromium, webkit]
     env:
       ENGINE: ${{ matrix.engine }}
-      STUDIO_QUAL_HEAD: REPLACE_WITH_PUBLISHED_HEAD
+      STUDIO_QUAL_HEAD: 6478a96cbef34c52169599465b13e98c29a6e729
       STUDIO_QUAL_TREE: e7c8dc6fdf88bf9b834e564bfa607654085749e4
       OVERLAY: e7c8dc6fdf88bf9b834e564bfa607654085749e4
     runs-on: ubuntu-24.04
