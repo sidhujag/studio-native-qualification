@@ -1,0 +1,171 @@
+name: Studio #1688 Resources controls exact browsers
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1688-current-browser-844f.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 844f958c5bcf96c1020151387879e05740242479
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [mounted]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-mail-controls.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact corrected candidate over current main.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 0e3aa29adaa5c7b4d2f2e44370757f6d6664ab07
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object README.md)" = c9ac3b317fd1c04aac22a46f9a041e41e9f2a419
+          test "$(git -C source hash-object docs/correspondence.md)" = 281b71f357325ecb9881b63a1b677fa06639e78a
+          test "$(git -C source hash-object portal/index.html)" = d8e3126c219370fe734e13e7188dc0a652f9435f
+          test "$(git -C source hash-object portal/resources.js)" = e7f17bfa6b67d24c29fb42495a68954167fde530
+          test "$(git -C source hash-object portal/style.css)" = 32cf4c954c71365eeecdc7c0dc59e1ba618c9fc5
+          test "$(git -C source hash-object studio/cloud_mail.py)" = 9bcf3b37b2864ca50136f5fa29a84ec8369c9525
+          test "$(git -C source hash-object studio/cloud_resources.py)" = a0664981e6e11d2f8ed555951e9e1298220d7047
+          test "$(git -C source hash-object studio/org_inboxes.py)" = 0d97c11aedc2581c84f5cf1bcf0f2e2a45fa7b64
+          test "$(git -C source hash-object tests/cloud_portal.cjs)" = e85dda5a5a14041144a473a4180e2873052b7c2d
+          test "$(git -C source hash-object tests/nested_disclosure_touch_static.cjs)" = 41376b6bd9294aa946a5fa69ed02c1f2cfbf5b70
+          test "$(git -C source hash-object tests/settings_disclosure_touch_static.cjs)" = 88fc63d9e293f95404ef89cd80c0b7430d58a8de
+          test "$(git -C source hash-object tests/test_calendar_context.py)" = 90a5d2532b00f8d28dc396c15451580699f7c913
+          test "$(git -C source hash-object tests/test_mail_retirement.py)" = 37359db88acf25e49620be0c9d2be3b5a3c32bff
+          test "$(git -C source hash-object tests/test_service_plane_receipts.py)" = f309c6f5fadd84c04122e23595062dc98eff1a34
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin 791d757831ec611bcdf500ff743f1b6626c6dd39
+          test "$(git -C source rev-parse FETCH_HEAD)" = 791d757831ec611bcdf500ff743f1b6626c6dd39
+          test "$(git -C source rev-parse 'FETCH_HEAD^{tree}')" = d2beecb44794444c3b1b0439b656e41ee3aff3ef
+          git -C source checkout FETCH_HEAD -- README.md docs/correspondence.md portal/index.html portal/resources.js portal/style.css studio/cloud_resources.py studio/org_inboxes.py tests/nested_disclosure_touch_static.cjs tests/settings_disclosure_touch_static.cjs tests/test_calendar_context.py tests/test_mail_retirement.py tests/test_service_plane_receipts.py
+          test "$(git -C source rev-parse FETCH_HEAD:tests/cloud_portal.cjs)" = 01be8e56d0e509e952a1bf982e5af414a9332560
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin 433919626e33b8f3e279224763299ac86f6fabdd
+          test "$(git -C source rev-parse FETCH_HEAD)" = 433919626e33b8f3e279224763299ac86f6fabdd
+          test "$(git -C source rev-parse FETCH_HEAD:tests/cloud_portal.cjs)" = d2fd22c0970d56cee603fdd5e64857eb50a3fab4
+          git -C source diff --binary 433919626e33b8f3e279224763299ac86f6fabdd 791d757831ec611bcdf500ff743f1b6626c6dd39 -- tests/cloud_portal.cjs | git -C source apply --index
+          git -C source rm studio/cloud_mail.py
+          test "$(git -C source hash-object README.md)" = ed5e04409ba5e729726d3ce9db9381085a1307e6
+          test "$(git -C source hash-object docs/correspondence.md)" = 80992d46dcad79153aacbea14cb51799b45b1d68
+          test "$(git -C source hash-object portal/index.html)" = 81110925f21a1c230b366da00ca728d741becfa5
+          test "$(git -C source hash-object portal/resources.js)" = 1912415c36fdcae66fd07ca6fa8648f59241f300
+          test "$(git -C source hash-object portal/style.css)" = 611652910341e299660f8e8666bc73c038a7c092
+          test ! -e source/studio/cloud_mail.py
+          test "$(git -C source hash-object studio/cloud_resources.py)" = 88dd600c1de82ae5efba14ba313e911066797422
+          test "$(git -C source hash-object studio/org_inboxes.py)" = af0786e2bd9a7253b4a6ccb5f9a3395803e2fd06
+          test "$(git -C source hash-object tests/cloud_portal.cjs)" = b8958ab7a7ffef6782061d29f8b70757a1e8ca1d
+          test "$(git -C source hash-object tests/nested_disclosure_touch_static.cjs)" = c73384d3cb133a8ed30331bf1befc107f157e467
+          test "$(git -C source hash-object tests/settings_disclosure_touch_static.cjs)" = 7ea053c4b4a8f991b32ba51b6f2e3104649ec0d4
+          test "$(git -C source hash-object tests/test_calendar_context.py)" = 508a0e482d4c07c4b70bda47945ba5ab3fa27e02
+          test "$(git -C source hash-object tests/test_mail_retirement.py)" = 5fa9963169eaa5cadbfd0deb203908252a314277
+          test "$(git -C source hash-object tests/test_service_plane_receipts.py)" = 9b4ba4f454066079b0783299d55c11f1e2ad4c3a
+          test "$(git -C source diff --cached --name-only | paste -sd,)" = README.md,docs/correspondence.md,portal/index.html,portal/resources.js,portal/style.css,studio/cloud_mail.py,studio/cloud_resources.py,studio/org_inboxes.py,tests/cloud_portal.cjs,tests/nested_disclosure_touch_static.cjs,tests/settings_disclosure_touch_static.cjs,tests/test_calendar_context.py,tests/test_mail_retirement.py,tests/test_service_plane_receipts.py
+          git -C source diff --quiet
+          test -z "$(git -C source ls-files --others --exclude-standard)"
+          STUDIO_QUAL_TREE=91a8c8153f79953720e52a6bafbc16f712745310
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 0e3aa29adaa5c7b4d2f2e44370757f6d6664ab07
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          test -z "$(git ls-files --others --exclude-standard)"
+          if [ "$ENGINE" = webkit ]; then
+            if [ "$LANE" = mounted ]; then
+              export NODE_OPTIONS="--require=$WORK/direct-engine.cjs"
+            else
+              export STUDIO_STATIC_WEBKIT=1
+            fi
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          case "$LANE" in
+            mounted)
+              run_group provider-removal 8 '^Resources · (provider removal survives Settings|a report during provider removal|compute services stay separate from agent mail)' tests/cloud_portal.cjs
+              run_group adjacent 6 '^(Compute provider changes keep typed keys|An unreadable provider token|Shared resources · current inventory|Owner Settings · work, invitations, Meet and access)' tests/cloud_portal.cjs
+              ;;
+            *) exit 1 ;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 0e3aa29adaa5c7b4d2f2e44370757f6d6664ab07
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
