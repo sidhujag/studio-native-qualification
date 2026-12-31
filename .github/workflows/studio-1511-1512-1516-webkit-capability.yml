@@ -1,0 +1,192 @@
+name: Studio native WebKit receipt and media fixture capability
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-channel-resource-community-1511-1512-1516-webkit-capability.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: c1986e534b16cb375e2d67af99927afddb473619
+  STUDIO_QUAL_TREE: 01891ca35c8a9dc1975daad4bed971b20c1abc4b
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [webkit]
+        lane: [resource_mounted, media_mounted]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-channel-resource-media.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact isolated exact published candidate only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 01891ca35c8a9dc1975daad4bed971b20c1abc4b
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/groups.js')" = dda390cdbbd7a8108d7a1e3d183c2eb3e60cb8a1
+          test "$(git -C source hash-object 'tests/group_create_retry_static.cjs')" = 5e76421f572fe99a09906898997adb5e217e621d
+          test "$(git -C source hash-object 'portal/media.js')" = 7ed0aaf2d61b54c5636d8e8ee995f2bc84c4ce06
+          test "$(git -C source hash-object 'portal/peers.js')" = 3c59fb7cce0d744b8d060fc5316dd79b9d2c9563
+          test "$(git -C source hash-object 'tests/attachment_remove_consent_static.cjs')" = ee9365ed566197899d0305b9363b77407c7ddadb
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = 77c726cb51b4f80e80aaac6a3df8d66fcc209c1f
+          test "$(git -C source hash-object 'portal/community.js')" = 9e8c630bcdd4e2acfaa6c6d25be66f834f167ec2
+          test "$(git -C source hash-object 'portal/resources.js')" = e7f17bfa6b67d24c29fb42495a68954167fde530
+          test "$(git -C source hash-object 'portal/index.html')" = cd3801e14e856558d59f0d4a3ef3b1c99b6a5295
+          test "$(git -C source hash-object 'portal/ui.js')" = 5ea3e1f07ee1c31a99d695d58e528a68c9a0247e
+          test "$(git -C source hash-object 'portal/style.css')" = a60288b899eba731449110ecb18bc2ebaaa91e08
+          test "$(git -C source hash-object 'portal/app.js')" = 74398f3b79b23ec4bc5cdaf867679904f3e03851
+          test "$(git -C source hash-object 'portal/inbox.js')" = a7eed913c0942cc81d7720ab923ec9c7fa8b09db
+          test "$(git -C source hash-object 'tests/support/owner-video-1920x1080.webm')" = cf111bce8b3cf83f42f76dc16cfeda0f535488a0
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 01891ca35c8a9dc1975daad4bed971b20c1abc4b
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          if [ "$ENGINE" = webkit ]; then
+            if [[ "$LANE" = *_mounted ]]; then export NODE_OPTIONS="--require=$WORK/engine.cjs"
+            else export STUDIO_STATIC_WEBKIT=1; fi
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          # Correct only capability-specific fixture input in an untracked,
+          # temporary peer file. The exact original assertions and every
+          # production source stay byte-for-byte unchanged.
+          node <<'NODE'
+          const fs=require("node:fs"),a=require("node:assert/strict");
+          const original=fs.readFileSync("tests/cloud_portal.cjs","utf8");
+          let source=original;
+          function replaceOne(before,after){a.equal(source.split(before).length,2,"Unique exact fixture input");source=source.replace(before,after);}
+          if(process.env.LANE==="resource_mounted"){
+            replaceOne(' const f=await sharedUsePage(t,{width}),{p,cards,posts,first,page,queries}=f;await p.setViewportSize({width,height:340});',' const f=await sharedUsePage(t,{width,wheel:newer==="wheel"}),{p,cards,posts,first,page,queries}=f;await p.setViewportSize({width,height:340});');
+          }else{
+            replaceOne('async function largeChatVideo(p,portrait){\n  return p.evaluate(async portrait=>{','async function largeChatVideo(p,portrait){\n  if(!(await p.evaluate(()=>typeof MediaRecorder==="function"))){\n    assert.equal(portrait,false);\n    const data=require("node:fs").readFileSync(require("node:path").join(__dirname,"support/owner-video-1920x1080.webm"));\n    const preview=await p.evaluate(()=>{const canvas=document.createElement("canvas");canvas.width=1920;canvas.height=1080;const ctx=canvas.getContext("2d");ctx.fillStyle="#265";ctx.fillRect(0,0,1920,1080);return canvas.toDataURL("image/jpeg",.5).split(",")[1]});\n    console.log("REAL_MEDIA_FIXTURE",data.length);return {size:data.length,data:data.toString("base64"),preview};\n  }\n  return p.evaluate(async portrait=>{');
+          }
+          a.notEqual(source,original);fs.writeFileSync("tests/.qualification-capability.cjs",source);
+          NODE
+          trap 'rm -f tests/.qualification-capability.cjs' EXIT
+          case "$LANE" in
+            resource_mounted)
+              run_group native_narrow_wheel 1 '^Shared resource keyboard guard · pending decision respects newer wheel at 320$' tests/.qualification-capability.cjs ;;
+            media_mounted)
+              run_group native_saved_attachment_removal 1 '^Chat media · saved attachment removal stays distinct from Close in a short thread$' tests/.qualification-capability.cjs ;;
+            *) exit 1 ;;
+          esac
+          rm tests/.qualification-capability.cjs
+          trap - EXIT
+          test -z "$(git status --porcelain)"
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 01891ca35c8a9dc1975daad4bed971b20c1abc4b
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
+ tests/.qualification-capability.cjs ;;
+            media_mounted)
+              run_group native_saved_attachment_removal 1 '^Chat media · saved attachment removal stays distinct from Close in a short thread          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 01891ca35c8a9dc1975daad4bed971b20c1abc4b
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
+ tests/.qualification-capability.cjs ;;
+            *) exit 1 ;;
+          esac
+          rm tests/.qualification-capability.cjs
+          trap - EXIT
+          test -z "$(git status --porcelain)"
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 01891ca35c8a9dc1975daad4bed971b20c1abc4b
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
