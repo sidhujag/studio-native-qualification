@@ -1,0 +1,49 @@
+{
+  "base": "c2cfb6dfd803c10c3b12e4cc39a48d5af606136d",
+  "tree": "6b3bdaa98844aa7cdb525c290451b8a349b3de10",
+  "lanes": {
+    "costs": [
+      {
+        "module": "tests.test_agent_case_costs",
+        "defined_ids": [
+          "tests.test_agent_case_costs.RetryCosts.test_one_delivery_uses_all_eligible_time_and_prices_after_reopen",
+          "tests.test_agent_case_costs.RetryCosts.test_grant_change_discards_response_even_if_billed_after_retry",
+          "tests.test_agent_case_costs.RetryCosts.test_withdrawn_private_input_keeps_its_charge_without_a_ranking_sample",
+          "tests.test_agent_case_costs.RetryCosts.test_same_signature_does_not_merge_different_goals_or_efforts",
+          "tests.test_agent_case_costs.Handoffs.test_manual_question_is_neutral_through_received_and_reply",
+          "tests.test_agent_case_costs.Handoffs.test_ungraded_question_is_not_a_failed_delivery",
+          "tests.test_agent_case_costs.Handoffs.test_later_question_does_not_hide_an_actual_failure"
+        ]
+      },
+      {
+        "module": "tests.test_agent_affordability",
+        "defined_ids": [
+          "tests.test_agent_affordability.Worker.test_replan_before_paid_decision_and_resume_after_lost_checkpoint",
+          "tests.test_agent_affordability.Worker.test_failed_decision_retry_after_reopen_preserves_route_and_attempts",
+          "tests.test_agent_affordability.Worker.test_revoked_local_decision_retry_cannot_silently_launch_paid_ordinary",
+          "tests.test_agent_affordability.Worker.test_paid_decision_retry_keeps_two_separate_price_receipts",
+          "tests.test_agent_affordability.Worker.test_unknown_on_retried_decision_requires_its_own_reconciliation",
+          "tests.test_agent_affordability.Worker.test_retried_decision_lost_checkpoint_recovers_without_resending",
+          "tests.test_agent_affordability.Worker.test_withdrawn_route_and_settled_decision_allow_only_explicit_offline_answer",
+          "tests.test_agent_affordability.Worker.test_offline_resolution_waits_for_the_price_of_the_unused_decision",
+          "tests.test_agent_affordability.Worker.test_retried_decision_can_still_practice_and_apply",
+          "tests.test_agent_affordability.Worker.test_funded_preference_is_respected",
+          "tests.test_agent_affordability.Worker.test_ordinary_replan_checks_payer_private_capability_and_effort",
+          "tests.test_agent_affordability.Worker.test_automatic_choice_cannot_increase_original_ceiling_or_call_cap",
+          "tests.test_agent_affordability.Worker.test_unresolved_paid_attempt_blocks_other_paid_routes",
+          "tests.test_agent_affordability.Worker.test_private_preference_cannot_promote_cpu_to_a_network_model",
+          "tests.test_agent_affordability.Worker.test_empty_or_last_local_allowance_keeps_only_actionable_metadata",
+          "tests.test_agent_affordability.Worker.test_withdrawal_before_reservation_reselects_measured_route",
+          "tests.test_agent_affordability.Worker.test_changed_brief_cannot_inherit_a_prior_check",
+          "tests.test_agent_affordability.Worker.test_planner_does_not_borrow_measured_answer_on_decide",
+          "tests.test_agent_affordability.Worker.test_fleet_observes_only_paired_delivery_at_chosen_effort_and_task",
+          "tests.test_agent_affordability.Worker.test_medium_win_does_not_choose_low_effort",
+          "tests.test_agent_affordability.Worker.test_independent_check_is_immutable_and_hidden",
+          "tests.test_agent_affordability.Worker.test_exact_tool_result_earns_one_delivery_and_rollback_retires_it",
+          "tests.test_agent_affordability.Worker.test_preparation_costs_follow_the_next_model_step_only_once",
+          "tests.test_agent_affordability.Worker.test_failed_continuation_retains_every_charge_and_has_no_delivery"
+        ]
+      }
+    ]
+  }
+}
