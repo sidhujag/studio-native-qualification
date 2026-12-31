@@ -1,4 +1,4 @@
-name: "Studio exact ordinary owner response paired R2"
+name: "Studio exact ordinary owner response paired R2 complete packet"
 on:
   workflow_dispatch:
   push:
