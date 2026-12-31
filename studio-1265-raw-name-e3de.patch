@@ -1,0 +1,214 @@
+diff --git a/portal/groups.js b/portal/groups.js
+--- a/portal/groups.js
++++ b/portal/groups.js
+@@ -1,4 +1,13 @@
+-import { $, node, text, setMemberName, memberRole, projectMemberLabels, identitySuffixes, authoredDisplayName, line, memberMatcher, elementPlacement, watchReaderScroll } from "./ui.js";
++import { $, node, text, setMemberName, memberRole, projectMemberLabels, identitySuffixes, authoredDisplayName, line, memberMatcher, elementPlacement, watchReaderScroll, trimUnicodeWhitespace } from "./ui.js";
++
++// Native maxlength counts UTF-16 units; the server counts trimmed codepoints.
++// Send the exact raw name; only the UI length/empty check uses server whitespace.
++// Syntax, controls and normalization remain the server’s decision.
++function boundedName(input,limit){
++  const value=input.value,trimmed=trimUnicodeWhitespace(value);
++  input.setCustomValidity(value&&!trimmed?"Enter a name.":[...trimmed].length>limit?"Use up to "+limit+" characters.":"");
++  return input.validity.customError?null:value;
++}
+ 
+ export function groups({api,opened,refresh,state,allowed,session,updated=refresh,confirmPeople}){
+   const dialog=$("group-picker"),search=$("group-find"),title=$("group-name");
+@@ -10,9 +19,10 @@
+   const controls=()=>Array.from($("group-form").querySelectorAll("input,button"));
+   const editing=()=>panel&&!panel.hidden;
+   const expired=()=>!(session?.()?.fresh_until*1000>Date.now());
++  function resetPeople(){panel.reset();boundedName(person,60);}
+   function clearPeople(message=""){
+     if(!panel)return;
+-    panel.reset();roster.replaceChildren();
++    resetPeople();roster.replaceChildren();
+     text("people-status",message);copy.hidden=confirm.hidden=true;
+   }
+   function switchPanel(show){
+@@ -107,9 +117,11 @@
+   async function savePerson(remove){
+     if(!dialog.open||!editing()||!allowed()||saving||group.status?.archived||$("people-add").disabled)return;
+     if(expired()){showPeople("",true);confirm.focus();return;}
++    const name=remove?null:boundedName(person,60);
++    if(!remove&&name===null){person.reportValidity();return;}
+     const here=epoch,{id,revision}=group;
+     const data={group_id:id,revision,...(remove?{action:"remove",id:remove.id}:
+-      {action:"add",name:person.value.trim(),email:email.value.trim()})};
++      {action:"add",name,email:email.value.trim()})};
+     const current=()=>here===epoch&&dialog.open&&editing();
+     saving=true;
+     const handoff=peopleHandoff();
+@@ -175,9 +187,10 @@
+   }
+   if(panel){
+     humans.onclick=openPeople;
++    person.oninput=()=>boundedName(person,60);
+     panel.onsubmit=e=>{e.preventDefault();if(e.submitter===$("people-add"))savePerson();};
+     confirm.onclick=()=>{
+-      if(!saving&&editing()&&allowed()&&confirmPeople(group.id,!!(person.value||email.value)))panel.reset();
++      if(!saving&&editing()&&allowed()&&confirmPeople(group.id,!!(person.value||email.value)))resetPeople();
+     };
+     copy.onclick=async()=>{
+       const here=epoch,room=group,url=location.origin+"/";
+@@ -211,7 +224,7 @@
+     }
+     const n=Array.from(ids).filter(id=>mode==="create"||group.members.includes(id)===(mode==="remove")).length;
+     const create=mode==="create";
+-    $("group-save").disabled=saving||(create?!title.value.trim():!n);
++    $("group-save").disabled=saving||(create?!trimUnicodeWhitespace(title.value):!n);
+     if(create)text("group-save",n?"Create":"Create and add people");
+     text("group-total",create&&!n?"":n+" "+(n===1?"person":"people"));
+   }
+@@ -267,7 +280,7 @@
+   function close(){
+     epoch++;dialog.close();saving=false;
+     clearPeople();switchPanel(false);
+-    $("group-people").replaceChildren();title.value=search.value="";
++    $("group-people").replaceChildren();title.value=search.value="";boundedName(title,72);
+     people=[];labelProjection=undefined;selected.clear();expanded.clear();group=pending=reports=null;
+   }
+   function open(current,section){
+@@ -292,7 +305,7 @@
+     else (current?search:title).focus();
+   }
+   search.oninput=list;
+-  title.oninput=count;
++  title.oninput=()=>{boundedName(title,72);count();};
+   $("group-add").onclick=()=>setMode("add");$("group-remove").onclick=()=>setMode("remove");
+   $("group-close").onclick=close;
+   dialog.onclose=()=>{if(!dialog.open&&reports)close();};
+@@ -301,8 +314,10 @@
+   $("group-form").onsubmit=async e=>{
+     e.preventDefault();
+     if(!allowed()||saving||editing()||e.submitter!==$("group-save")||$("group-save").disabled)return;
++    const name=group?null:boundedName(title,72);
++    if(!group&&name===null){title.reportValidity();return;}
+     const draft={action:mode+"_group",members:Array.from(selected),teams:Array.from(expanded),
+-                 ...(group?{group_id:group.id,revision:group.revision}:{title:title.value.trim()})};
++                 ...(group?{group_id:group.id,revision:group.revision}:{title:name})};
+     const signature=JSON.stringify(draft);
+     if(signature!==pending?.signature)pending={signature,body:{...draft,version,request_id:crypto.randomUUID()}};
+     const active=document.activeElement,status=$("group-notice"),members=$("group-people"),here=epoch;
+diff --git a/portal/index.html b/portal/index.html
+--- a/portal/index.html
++++ b/portal/index.html
+@@ -608,7 +608,7 @@
+ <dialog id="group-picker" aria-labelledby="group-title">
+ <form id="group-form">
+ <div class="row"><h2 id="group-title">New channel</h2><button class="icon" type="button" aria-label="Close channel settings" id="group-close">×</button></div>
+-<label id="group-label">Channel name<input id="group-name" required maxlength="72" placeholder="Project or topic"></label>
++<label id="group-label">Channel name<input id="group-name" required placeholder="Project or topic"></label>
+ <small id="group-start" hidden>Choose agents below or leave them unchecked to add people with Google accounts next. Studio sends no email.</small>
+ <div id="group-modes" class="segments" hidden>
+ <button id="group-add" type="button">Add agents</button><button id="group-remove" type="button">Remove agents</button>
+@@ -622,7 +622,7 @@
+ <form id="people-form" autocomplete="off" hidden>
+ <p id="people-note">People see new messages and shared work without admin access. Studio sends no email. Share the link after adding them.</p>
+ <div id="people-list"></div>
+-<label>Display name<input id="people-name" required maxlength="60" autocomplete="off"></label>
++<label>Display name<input id="people-name" required autocomplete="off"></label>
+ <label>Google email<input type="email" id="people-email" required maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+ <button class="primary" id="people-add">Add a person</button>
+ <small id="people-status" role="status"></small>
+diff --git a/tests/channel_name_codepoints_static.cjs b/tests/channel_name_codepoints_static.cjs
+new file mode 100644
+--- /dev/null
++++ b/tests/channel_name_codepoints_static.cjs
+@@ -0,0 +1,46 @@
++// Detached shipped name controls and exact shared length check. No Channel
++// or People panel, account, create, invitation, network or POST is mounted.
++const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
++const {before,after,test}=require("node:test"),{chromium,webkit}=require("playwright-core");
++const portal=path.join(__dirname,"../portal"),read=n=>fs.readFileSync(path.join(portal,n),"utf8");
++const html=read("index.html"),source=read("groups.js"),trim=read("ui.js").match(/export function trimUnicodeWhitespace\(value\)\{[\s\S]*?\n}/)[0].replace(/^export /,"");
++const check=source.match(/function boundedName\(input,limit\)\{[\s\S]*?\n}/)?.[0]||"";
++let browser;
++before(async()=>browser=await(process.env.STUDIO_STATIC_WEBKIT==="1"?webkit:chromium).launch(process.env.STUDIO_STATIC_WEBKIT==="1"?{}:{executablePath:process.env.CHROME_PATH}));
++after(()=>browser?.close());
++for(const [id,limit] of [["group-name",72],["people-name",60]])test("Channel names retain exact native Unicode drafts · "+id,async t=>{
++ const p=await browser.newPage({offline:true,serviceWorkers:"block"}),requests=[];
++ t.after(async()=>{try{assert.deepEqual(requests,[])}finally{await p.close()}});
++ await p.route("**/*",r=>{requests.push(r.request().url());return r.abort()});
++ const markup=html.match(new RegExp('<input id="'+id+'"[^>]*>'))[0];
++ await p.setContent('<form>'+markup+'</form>');
++ await p.addScriptTag({content:trim+"\n"+check+"\nconst input=document.querySelector('input');window._check=()=>typeof boundedName==='function'?boundedName(input,"+limit+"):input.value.trim();input.addEventListener('input',_check);"});
++ const field=p.locator("input"),edit=async value=>{
++  await field.focus();await field.selectText();await p.keyboard.insertText(value);
++  return {value:await field.inputValue(),valid:await field.evaluate(e=>e.checkValidity()),
++   message:await field.evaluate(e=>e.validationMessage),payload:await p.evaluate(()=>_check())};
++ };
++ const char=String.fromCodePoint(0x20000),prefix=char.repeat(limit/2),exact=char.repeat(limit);
++ for(const value of [prefix+String.fromCodePoint(0x20001),prefix+String.fromCodePoint(0x20002),exact,"A".repeat(limit)," Example "]){
++  const actual=await edit(value);assert.equal(actual.value,value);assert.equal(actual.valid,true);assert.equal(actual.payload,value);
++ }
++ for(const value of [char.repeat(limit+1),"A".repeat(limit+1),exact+" A", "\u0085\ufeff"+exact,"\ufeff"+exact,exact+"\ufeff"]){
++  const actual=await edit(value);assert.equal(actual.value,value);assert.equal(actual.valid,false);assert.equal(actual.payload,null);
++  assert.equal(actual.message,"Use up to "+limit+" characters.");
++ }
++ for(const edge of [" ","\u0085","\u00a0"]){
++  const value=edge+exact+[...edge].reverse().join(""),actual=await edit(value);
++  assert.equal(actual.value,value);assert.equal(actual.valid,true);
++  assert.equal(actual.payload,value,"Server owns outbound normalization");
++ }
++ for(const value of ["\ufeff","\ufeffNamed\ufeff","\ufeff\u0085Named\u0085\ufeff","A\u001cB","\u001cNamed","Named\u001c"]){
++  const raw=await edit(value);assert.equal(raw.value,value);assert.equal(raw.payload,value,"Preserve raw FEFF and controls for server validation");
++ }
++ for(const value of [" ","\u0085","\u00a0"]){
++  const raw=await edit(value);assert.equal(raw.value,value);assert.equal(raw.valid,false);assert.equal(raw.payload,null);
++ }
++ const over=await edit(exact+"Z");assert.equal(over.valid,false);
++ await p.evaluate(()=>{document.querySelector("form").reset();_check();});
++ assert.equal(await field.inputValue(),"");assert.equal(await field.evaluate(e=>e.validity.customError),false);
++ assert.equal((await edit(exact)).valid,true);
++});
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -60563,3 +60563,44 @@
+  }
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ });
++
++// The server owns raw-name normalization. Observe the actual submitted
++// payload without creating a real group or inviting any person.
++for(const width of [320,1180])for(const [mode,value] of [["marker-only","\ufeff"],["edges","\ufeffNamed\ufeff"],["control","\u001cNamed"],["blank","\u0085"]])
++test("Channel raw name payload preserves backend validation · "+mode+" at "+width,async t=>{
++ const {p,open,handlers,user,posts}=await portal(t,{width});
++ user.briefing=true;handlers.briefing=()=>({items:[],threads:[],retired:[]});
++ handlers.group=()=>({status:400,error:"Fixture stops after the exact request."});
++ await open("/#activity");await enterNewChannel(p);
++ const field=p.locator("#group-name"),save=p.locator("#group-save");
++ await field.fill(value);assert.equal(await field.inputValue(),value);
++ if(mode==="blank"){
++   assert.ok(await save.isDisabled());assert.ok(await field.evaluate(e=>!e.checkValidity()));
++   assert.deepEqual(posts,[]);return;
++ }
++ assert.ok(await save.isEnabled());await save.press("Enter");
++ await p.locator("#group-notice").filter({hasText:"Fixture stops after the exact request."}).waitFor();
++ assert.equal(await field.inputValue(),value);
++ assert.equal(posts.length,1);assert.equal(posts[0].op,"group");
++ assert.equal(posts[0].body.action,"create_group");assert.equal(posts[0].body.title,value);
++});
++
++for(const width of [320,1180])for(const [mode,value] of [["marker-only","\ufeff"],["edges","\ufeffNamed\ufeff"],["control","\u001cNamed"],["blank","\u0085"]])
++test("People raw name payload preserves backend validation · "+mode+" at "+width,async t=>{
++ const {p,enter,posts,handlers}=await channelFixture(t,width);
++ handlers["channel-people"]=()=>({status:400,error:"Fixture stops after the exact request."});
++ await enter();if(!await p.locator("#manage-group").isVisible())await p.locator("#chat-tools").press("Enter");
++ await p.locator("#manage-group").press("Enter");await p.locator("#group-humans").press("Enter");
++ const field=p.locator("#people-name"),save=p.locator("#people-add");
++ await field.fill(value);await p.fill("#people-email","guest@example.invalid");
++ assert.equal(await field.inputValue(),value);
++ if(mode==="blank"){
++   assert.ok(await field.evaluate(e=>!e.checkValidity()));await save.click();
++   assert.deepEqual(posts,[]);return;
++ }
++ assert.ok(await field.evaluate(e=>e.checkValidity()));await save.press("Enter");
++ await p.locator("#people-status").filter({hasText:"Check the Google email and choose a distinct display name."}).waitFor();
++ assert.equal(await field.inputValue(),value);
++ assert.equal(posts.length,1);assert.equal(posts[0].op,"channel-people");
++ assert.equal(posts[0].body.action,"add");assert.equal(posts[0].body.name,value);
++});
