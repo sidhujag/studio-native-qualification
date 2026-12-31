@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/studio-pg-1263-1268-1271-current-d655-native.yml']
+    paths: ['.github/workflows/studio-pg-1263-1268-1271-current-4d824-native.yml']
 permissions:
   contents: read
 env:
