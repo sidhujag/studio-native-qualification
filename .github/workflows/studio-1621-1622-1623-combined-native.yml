@@ -1,0 +1,214 @@
+name: "Studio exact invitation, owner authority and local caption boundaries"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1621-1622-1623-combined-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 21b097d81fff2fd4457172b31930a9cd422dc6f1
+  STUDIO_QUAL_TREE: e180a1795b0adeb616ade28c0300ef73561f3e39
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [invitation, arrival, recovery, local, capture, renderer, shutdown, voice, owner_commit_fence, screen_current_scope, call_media, cloud_ring, live_screen]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-1602.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          while read -r path sha; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          docs/agent-mailbox.md 44a1f3cce46313b1ad27f58cd1a842dd44fd3fdb
+          docs/email-invites.md 1092151ae4db7aede248368c5fb9e39ec9458003
+          studio/agent_anam.py 93f57cd44da3cd1217a2144b0d897975160d8abf
+          studio/agent_arrival.py e0e3c6fe429573022eec2bf5599f5c6caaa5f52c
+          studio/agent_call_memory.py 7a2e27050422cf7f9f4953ea68983f8ea9785a0a
+          studio/agent_context.py 45ca0b48fe979b8aa588af5894e9f1b0084f49d2
+          studio/agent_inference.py c94064672b0f4ad54ccb142e11a90f48b050dd7a
+          studio/agent_introduction.py 0cc42160a9014a129f02b41a60b192b70da58566
+          studio/agent_invitation_bots.py 2250cb63160221e0a59caa71940a64fed87a4937
+          studio/agent_invitation_mail.py 4ba589bb98cc058f7102554539c021bcf3a53d7c
+          studio/agent_live_sdk.py 15c32b70157ad5be73197a3d2566678850af892b
+          studio/agent_live.py e60476e5f62369878ff6a8ea0440c1e6e774fd82
+          studio/agent_mail_outbox.py 3c25c9156b09fb3767131e60589f0680210a748c
+          studio/agent_mailbox.py f419817701d4ed09c3b33219383b2413fa795d3c
+          studio/agent_observation_turn.py 2ce351f07fdcf0e08824ae52043d90b5701d3eae
+          studio/agent_recall.py e1b592129487c5b4d17c094e1bc7f68dbc84fd7c
+          studio/agent_store.py 76f2fee30395b490289a73c76012d6a6c564a772
+          studio/agent.py a0510eaa4621f946d7a5df338a4e5b52e7c50628
+          studio/call_media.py 65c8926bd10c4ffeec626c5f622239e5c87f20a4
+          studio/client_invites.py 790f53ddb723382c4cfa16b5731f1458460d1b2a
+          studio/client_json.py 10282a4489e9461623a740855328b7f441376bf0
+          studio/client_live.py 73a7e1289ee7d53a63174454d0cddb81422979a2
+          studio/client_media.py 070b44a66080dd3c093f113364ef703bff349f6b
+          studio/client_stream.py 177a0b72a24efacadbe99ebbfd3e713eaf75619d
+          studio/cloud_email_invites.py 724c2691673bd0e2637ccf64e228febd1632da50
+          studio/cloud_identity.py 21bdee148fff48e0ad6f88b750884957807fbb54
+          studio/cloud_media.py 050a4fb14dabb2794324dc27ef2db744ffda6426
+          studio/cloud_ring.py 2fb5c7348688ac7c16a93340dc644d43385e0ca6
+          studio/cloud_screen.py bf752c7c5fcbd0791d3907550af3b382c258a2f5
+          studio/cloud_voice.py 961f6cdb73fe4949eb1ccae4a8373132f8231dae
+          studio/cloud_worker_stream.py a0e1865f7f1aae45b4d7704a7a2d21725b7efb2b
+          studio/cloud.py 239ebbb639a646c63da1f38deec639dc48d2998a
+          studio/org_attendance.py abaa444f8b37d065f3e6155b5be1e0860a4672b4
+          studio/org_chat.py 3c0d0602be465489d28723cd47852d39692a602d
+          studio/org_email_invites.py 9013e0a8848cb6f6a7dfdf98e2cd93fa1c492b1e
+          studio/org_groups.py cbc24f53328e39dbd6e0557aafc75711186f7c40
+          studio/org_replies.py bad6faa3ac6179a3034b707b70a1ec712f4d73b8
+          studio/org_store.py 4ce3bef36c4eee57d2a1242495843de246f81bc3
+          studio/org_voice_access.py 4b44f029ff65daf1e43a2bd051176ada69a1f4da
+          studio/organization.py 29fcda6e08d319ee776f59bfd775a85670e4cdb2
+          studio/pg_org.py fdf1679dd2047190cc9f7d4fd486f872e0f2b9db
+          studio/pg_store.py 805e0bed3969d07ff1687fdb6d92a9785d44bd05
+          studio/pg_workspace.py c3aa601df0d01d1286923a80bd78e6cc66902a61
+          tests/shared_receipt_fixture.py f00641f653093af138dbf0d49887eeb0cd854647
+          tests/test_agent_anam_transport.py 0f4291532430e2089cee2286a2164b8196a2cdfa
+          tests/test_agent_arrival.py 25a0d1d04f8ebe6488858fc697bacce9ce641ec8
+          tests/test_agent_call_memory.py a07453be3f2c28d622b113eecc33ec6bfde37bc0
+          tests/test_agent_introduction.py b5113669de796320cc206308dbb0c0e6c5e334e7
+          tests/test_agent_invitation_bots.py 2b5ab50798c5e715ad7913381b74dbcbb3c243a5
+          tests/test_agent_invitation_context.py aa7601a1e9ffe42b46ec620da0b77c113fc04d5b
+          tests/test_agent_invitation_mail.py 886b4c7c6a30fb926871c3a77b7b4d89e500b6ee
+          tests/test_agent_live.py bd085c14a002447d4066530e58e3c2a71cc45949
+          tests/test_agent_mailbox.py 3852ccc0cfe2c558ba85fa88fbefb1d6d0d2bc7a
+          tests/test_agent_private_status_credentials.py 36f6a9a683028c14b77053afc8a4780c887e592a
+          tests/test_agent_resource_invite_boundary.py a1d3a53de1cb6aa73cc52fd3dd0579ba4c86146d
+          tests/test_arrival_welcome.py 868ff4f71793c2eb15913e889c418c887f3dc546
+          tests/test_call_media.py 4ebe6e13e3d0b7068e7e52b0fd4c4c11c9bf18fa
+          tests/test_client_contracts.py 14d9a5cb71d00d083bdb00bc4014b3cec8120bc2
+          tests/test_client_screen.py bce7ded656e791ffbbb4dcb65812d234a269a9da
+          tests/test_cloud_briefing.py b828957b88966bb646c1699a2bb2f83e9b793f2e
+          tests/test_cloud_people.py f99f84cb0d3083382e990d02a2feee0d29d00275
+          tests/test_cloud_ring.py ce625a3e7d71c31c45fcb4e37113b9aa6008a178
+          tests/test_hosted_empty_archives.py 3ada9182c17ff9556b90e031091198f93dae00ed
+          tests/test_invite_orientation.py f1507a12cb8dbcd85d7a35875f7cd33acc7e92f5
+          tests/test_live_observer.py 5a4cc5f56c586757aa38943dd61bb80349f84256
+          tests/test_live_screen.py a76aa49341cc5d18da214ccf3e4c0e0387150dac
+          tests/test_live_worker_shutdown.py 5e64a7d05469bef96fef7fd390d925b4dff7b584
+          tests/test_owner_ordinary_commit.py dd2193c17791540147cf32787d755454f2bebd64
+          tests/test_signed_origin_boundary.py 32194d3328114bc02c194c1ba3ac13b8ebf8c224
+          PINS
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          import json
+          cases={"invitation":[["tests.test_agent_invitation_context.Inbox",6],["tests.test_agent_invitation_context.BotsInbox",3],["tests.test_invite_orientation.Orientation",8],["tests.test_agent_invitation_mail.Protocol",7],["tests.test_agent_invitation_mail.Inbox",15],["tests.test_agent_invitation_bots.Reader",9],["tests.test_agent_invitation_bots.Worker",7]],"arrival":[["tests.test_agent_arrival.Arrival",25],["tests.test_agent_introduction.Introduction",28],["tests.test_agent_introduction.Operator",2],["tests.test_arrival_welcome.Application",8],["tests.test_arrival_welcome.Legacy",6],["tests.test_client_contracts.SharedContracts",3],["tests.test_signed_origin_boundary.OriginBoundary",12],["tests.test_agent_resource_invite_boundary.RecipientBoundary",1]],"recovery":[["tests.test_agent_mailbox.Mailbox.test_exact_recovery_captures_accepted_own_mail_once",1],["tests.test_agent_mailbox.Mailbox.test_receipt_after_rotation_does_not_rebind_original_outgoing_memory",1],["tests.test_agent_mailbox.Mailbox.test_repeated_native_receipt_cannot_settle_distinct_outgoing_send",1],["tests.test_agent_mailbox.Mailbox.test_native_receipt_scope_survives_reopen_and_verified_address_change",1],["tests.test_agent_mailbox.Mailbox.test_unresolved_native_inbox_address_change_requires_exact_original_sender",1],["tests.test_agent_mailbox.Mailbox.test_same_address_recovery_cannot_rebind_original_permission_history",1],["tests.test_agent_mailbox.Mailbox.test_address_rename_and_return_cannot_rebind_original_permission_history",1],["tests.test_agent_mailbox.Mailbox.test_unknown_receipt_requires_original_permission_before_lookup",1],["tests.test_agent_mailbox.Mailbox.test_recovery_requires_typed_exact_sent_label",1],["tests.test_agent_mailbox.Mailbox.test_recovery_stop_during_exact_receipt_tls_without_resend",1],["tests.test_agent_mailbox.Mailbox.test_native_recovery_rechecks_current_permission_before_adopting",1],["tests.test_agent_mailbox.Mailbox.test_positive_original_provider_receipt_recovers_without_sending",1],["tests.test_agent_mailbox.ReopenedSent.test_exact_recovery_captures_accepted_own_mail_once",1],["tests.test_agent_mailbox.ReopenedSent.test_receipt_after_rotation_does_not_rebind_original_outgoing_memory",1],["tests.test_agent_mailbox.ReopenedSent.test_recovery_stop_during_exact_receipt_tls_without_resend",1]],"local":[["tests.test_live_observer.EndedObserver",24],["tests.test_agent_private_status_credentials.PrivateStatusCredentials",14]],"capture":[["tests.test_agent_call_memory.CallMemory",21]],"renderer":[["tests.test_agent_anam_transport.SignedMedia",20],["tests.test_agent_anam_transport.ReopenedSignedUtterance",8]],"shutdown":[["tests.test_live_worker_shutdown.Shutdown",28]],"voice":[["tests.test_agent_live.Live",35]],"owner_commit_fence":[["tests.test_owner_ordinary_commit.OwnerCommits",8]],"screen_current_scope":[["tests.test_client_screen",10]],"call_media":[["tests.test_call_media",20]],"cloud_ring":[["tests.test_cloud_ring",23]],"live_screen":[["tests.test_live_screen",17]]}[os.environ["LANE"]]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          assert suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_TOTAL',sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-local.sh"
