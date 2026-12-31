@@ -1,0 +1,332 @@
+name: "Local current callback projection, exact native and baseline"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-session-callback-projection-17dc-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 17dc64604c402ad7f4bc0fd59d94e187b74e060c
+  STUDIO_QUAL_TREE: 8efc23fa61bfe525fae0810581cd2c7d894757f0
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [projection, baseline, batch, receipts]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact public source and disposable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-local-reminder.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "17dc64604c402ad7f4bc0fd59d94e187b74e060c"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "8efc23fa61bfe525fae0810581cd2c7d894757f0"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object studio/agent_session_tools.py)" = c47388f51da40b33875905ebd411824d7895ba61
+          test ! -e source/tests/test_agent_session_callback_projection.py
+          cat > "$work/overlay.patch" <<'OVERLAY'
+          diff --git a/studio/agent_session_tools.py b/studio/agent_session_tools.py
+          index c47388f51da40b33875905ebd411824d7895ba61..fdffeead777ff79ee1375e7383b306a704d38a05 100644
+          --- a/studio/agent_session_tools.py
+          +++ b/studio/agent_session_tools.py
+          @@ -48,7 +48,9 @@
+                   request TEXT,call_id TEXT,stamp TEXT,kind TEXT,output TEXT,accepted INTEGER DEFAULT 0,
+                   PRIMARY KEY(request,call_id)) WITHOUT ROWID""")
+               old = {row["call_id"]:row for row in db.execute(
+          -        "SELECT * FROM agent_session_callbacks WHERE request=?", (request,))}
+          +        """SELECT call_id,stamp,kind,CASE WHEN call_id IN (SELECT value FROM json_each(?))
+          +            THEN output END AS output,accepted FROM agent_session_callbacks WHERE request=?""",
+          +        (encode([call for _,call,_ in calls]),request))}
+               used = [old[call] for _,call,_ in calls if call in old]
+               if used:
+                   if (len(used)!=len(calls) or any(r["stamp"]!=stamp or r["output"] is None for r in used)
+          diff --git a/tests/test_agent_session_callback_projection.py b/tests/test_agent_session_callback_projection.py
+          new file mode 100644
+          index 0000000000000000000000000000000000000000..f90cce202f8ad552fc7361ddfa7211331717ea5f
+          --- /dev/null
+          +++ b/tests/test_agent_session_callback_projection.py
+          @@ -0,0 +1,127 @@
+          +"""Only exact current callback outputs are needed by the local reservation."""
+          +import sqlite3
+          +from types import SimpleNamespace as S
+          +from unittest import TestCase
+          +
+          +from studio import agent_session_tools as callbacks, agent_session_skills as skills
+          +from studio import agent_store, agent_tools, agent_wasm
+          +from studio import client_session_api as inspect
+          +
+          +
+          +class _Observed(sqlite3.Connection):
+          +    def execute(self, statement, parameters=()):
+          +        cursor=super().execute(statement,parameters)
+          +        if statement.lstrip().startswith("SELECT") and "FROM agent_session_callbacks WHERE request=?" in statement:
+          +            rows=cursor.fetchall()
+          +            self.transferred.append(sum(len(row["output"].encode()) for row in rows if row["output"] is not None))
+          +            return rows
+          +        return cursor
+          +
+          +
+          +class CallbackProjection(TestCase):
+          +    def setUp(self):
+          +        self.db=sqlite3.connect(":memory:",factory=_Observed)
+          +        self.addCleanup(self.db.close)
+          +        self.db.row_factory=sqlite3.Row
+          +        self.db.transferred=[]
+          +        # Exact legal maximum raw string result of a private typed tool.
+          +        # JSON escapes expand it; both existing writer validators accept it.
+          +        value=chr(92)*4096
+          +        raw=agent_wasm.encode(value,"string",output=True)
+          +        agent_tools._plain(raw,agent_wasm.LIMITS["output_bytes"],allow_empty=True)
+          +        self.answer=agent_store.text(agent_store.encode(dict(ok=True,value=value)),16384)
+          +        self.assertEqual(agent_store.text(self.answer,65536),self.answer)
+          +        self.read=agent_store.text(agent_store.encode(dict(current_turn=dict(id="turn",status="waiting"),
+          +                                      operations=inspect.operations())),65536)
+          +
+          +    def calls(self, start, count, read=False):
+          +        q=inspect.Request("session","root","/v1/agents/sessions/session") if read else S(name="skill_fixture")
+          +        return [("turn",f"call-{i}",q) for i in range(start,start+count)]
+          +
+          +    def reserve(self, calls, stamp):
+          +        return callbacks._reserve(self.db,"fixture-request",calls,agent_store.digest(stamp))
+          +
+          +    def stored(self):
+          +        return [tuple(row) for row in self.db.execute("SELECT * FROM agent_session_callbacks ORDER BY request,call_id")]
+          +
+          +    def complete(self, calls, stamp, output, accepted):
+          +        self.assertEqual(self.reserve(calls,stamp),({},False))
+          +        for _,key,_ in calls:
+          +            self.db.execute("UPDATE agent_session_callbacks SET output=? WHERE request=? AND call_id=?",
+          +                            (output,"fixture-request",key))
+          +        if accepted:
+          +            self.db.execute("UPDATE agent_session_callbacks SET accepted=1 WHERE request=? AND stamp=?",
+          +                            ("fixture-request",agent_store.digest(stamp)))
+          +
+          +    def test_current_batch_does_not_transfer_other_saved_outputs(self):
+          +        size=len(self.answer.encode())
+          +        read_size=len(self.read.encode())
+          +        self.assertGreater(size,8000)
+          +        # Seven ordinary skill batches and two read batches are legal.
+          +        for start in range(0,28,skills.MAX_CALLS):
+          +            self.complete(self.calls(start,4),f"skill-{start}",self.answer,True)
+          +        for start in (100,104):
+          +            self.complete(self.calls(start,4,True),f"read-{start}",self.read,True)
+          +        other=self.calls(28,1)
+          +        self.assertEqual(callbacks._reserve(self.db,"other-request",other,agent_store.digest("other")),({},False))
+          +        self.db.execute("UPDATE agent_session_callbacks SET output=?,accepted=1 WHERE request=? AND call_id=?",
+          +                        (self.answer,"other-request","call-28"))
+          +        before=self.stored()
+          +        calls=self.calls(28,4)
+          +        self.assertEqual(self.reserve(calls,"skill-28"),({},False))
+          +        with self.subTest(batch="new"):
+          +            self.assertEqual(self.db.transferred[-1],0,"Fresh batch transferred unrelated completed callback outputs.")
+          +        current_ids={key for _,key,_ in calls}
+          +        self.assertEqual([row for row in self.stored() if row[0]!="fixture-request" or row[1] not in current_ids],before)
+          +        for _,key,_ in calls:
+          +            self.db.execute("UPDATE agent_session_callbacks SET output=? WHERE request=? AND call_id=?",
+          +                            (self.answer,"fixture-request",key))
+          +        saved=self.stored()
+          +        expected={key:self.answer for _,key,_ in calls}
+          +        self.assertEqual(self.reserve(calls,"skill-28"),(expected,False))
+          +        with self.subTest(batch="replay",accepted=self.db.execute("SELECT accepted FROM agent_session_callbacks WHERE request='fixture-request' AND call_id='call-28'").fetchone()[0]):
+          +            self.assertEqual(self.db.transferred[-1],4*size)
+          +        self.assertEqual(self.stored(),saved)
+          +        self.db.execute("UPDATE agent_session_callbacks SET accepted=1 WHERE request=? AND stamp=?",
+          +                        ("fixture-request",agent_store.digest("skill-28")))
+          +        saved=self.stored()
+          +        self.assertEqual(self.reserve(calls,"skill-28"),(expected,True))
+          +        with self.subTest(batch="replay",accepted=self.db.execute("SELECT accepted FROM agent_session_callbacks WHERE request='fixture-request' AND call_id='call-28'").fetchone()[0]):
+          +            self.assertEqual(self.db.transferred[-1],4*size)
+          +        self.assertEqual(self.stored(),saved)
+          +        read=self.calls(100,4,True)
+          +        self.assertEqual(self.reserve(read,"read-100"),({key:self.read for _,key,_ in read},True))
+          +        with self.subTest(batch="read replay"):
+          +            self.assertEqual(self.db.transferred[-1],4*read_size)
+          +        for extra in (self.calls(32,1),self.calls(108,1,True)):
+          +            with self.assertRaises(ValueError):
+          +                self.reserve(extra,"new")
+          +            self.assertEqual(self.stored(),saved)
+          +
+          +    def test_exact_replay_and_mixed_callbacks_keep_existing_rejections(self):
+          +        calls=self.calls(0,2)+self.calls(2,2,True)
+          +        self.assertEqual(self.reserve(calls,"mixed"),({},False))
+          +        initial=self.stored()
+          +        with self.assertRaises(ValueError):
+          +            self.reserve(calls,"mixed")
+          +        self.assertEqual(self.stored(),initial)
+          +        for _,key,q in calls:
+          +            self.db.execute("UPDATE agent_session_callbacks SET output=? WHERE request=? AND call_id=?",
+          +                            (self.read if isinstance(q,inspect.Request) else self.answer,"fixture-request",key))
+          +        # Damaged mixed acknowledgement is rejected rather than replayed.
+          +        self.db.execute("UPDATE agent_session_callbacks SET accepted=1 WHERE call_id='call-0'")
+          +        saved=self.stored()
+          +        for selected,stamp in ((calls,"mixed"),(calls,"changed"),(calls[:1]+self.calls(8,1),"mixed")):
+          +            with self.assertRaises(ValueError):
+          +                self.reserve(selected,stamp)
+          +            self.assertEqual(self.stored(),saved)
+          +        self.db.execute("UPDATE agent_session_callbacks SET accepted=0 WHERE call_id='call-0'")
+          +        expected={key:self.read if isinstance(q,inspect.Request) else self.answer for _,key,q in calls}
+          +        saved=self.stored()
+          +        self.assertEqual(self.reserve(calls,"mixed"),(expected,False))
+          +        self.assertEqual(self.stored(),saved)
+          +        for selected,stamp in ((calls,"changed"),(calls[:1],"different-subset-stamp"),
+          +                               (calls[:1]+self.calls(8,1),"mixed")):
+          +            with self.assertRaises(ValueError):
+          +                self.reserve(selected,stamp)
+          +            self.assertEqual(self.stored(),saved)
+          OVERLAY
+          test "$(git hash-object "$work/overlay.patch")" = fc58cbdcea6633ec92f6d7934ccce3f3527a5f33
+          git -C source apply --check --index "$work/overlay.patch"
+          git -C source apply --index "$work/overlay.patch"
+          test "$(git -C source hash-object studio/agent_session_tools.py)" = fdffeead777ff79ee1375e7383b306a704d38a05
+          test "$(git -C source hash-object tests/test_agent_session_callback_projection.py)" = f90cce202f8ad552fc7361ddfa7211331717ea5f
+          test "$(git -C source hash-object tests/test_agent_session_receipts.py)" = 1ca43d50ad8a9ce638c57bdefd2ac82a68eff6e5
+          test "$(git -C source hash-object tests/test_agent_session_callback_batch.py)" = 40304389f0de34ab15216cec28c874ee43b4c39b
+          test "$(git -C source hash-object studio/agent_store.py)" = 76f2fee30395b490289a73c76012d6a6c564a772
+          test "$(git -C source hash-object studio/agent_managed.py)" = e90a62ea31d878f0a54eabae4787cc6ab876e7ef
+          test "$(git -C source hash-object studio/client_agents.py)" = 97df6e4dd364af966ebd21675d183f17d7d2920b
+          test "$(git -C source hash-object studio/client_session_api.py)" = 4fed3d5bf518c3134566cee79e08b19d23245193
+          test "$(git -C source hash-object studio/agent_session_skills.py)" = 2ae4a50c581edb104930904d1f85518d6e8e8106
+          test "$(git -C source hash-object studio/agent_tools.py)" = be33c6dcbc29b987183f361f95283084277928f0
+          test "$(git -C source hash-object studio/agent_wasm.py)" = 63b25a0fa79a2bda748b879d47bf12793540d7a9
+          EXPECTED_TREE="$(git -C source write-tree)"
+          echo "CANDIDATE_TREE $EXPECTED_TREE"
+          test "$(git -C source diff --cached --name-only | sort | paste -sd ' ')" = 'studio/agent_session_tools.py tests/test_agent_session_callback_projection.py'
+          git -C source diff --quiet
+          # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          import json
+          cases={'projection':[('tests.test_agent_session_callback_projection.CallbackProjection',2)],'baseline':[('tests.test_agent_session_callback_projection.CallbackProjection',2)],'batch':[('tests.test_agent_session_callback_batch.BatchProof',9)],'receipts':[('tests.test_agent_session_receipts.Receipts',8)]}[os.environ['LANE']]
+          from pathlib import Path
+          source=Path('studio/agent_session_tools.py')
+          candidate=source.read_bytes()
+          baseline=os.environ['LANE']=='baseline'
+          if baseline:
+              source.write_bytes(subprocess.check_output(['git','show','HEAD:studio/agent_session_tools.py']))
+              assert subprocess.check_output(['git','hash-object',str(source)],text=True).strip()=='c47388f51da40b33875905ebd411824d7895ba61'
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          assert suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          if os.environ['LANE']=='baseline':
+              assert result.testsRun==2 and not result.errors and len(result.failures)==4, result.failures
+              assert all('test_current_batch_does_not_transfer_other_saved_outputs' in str(test) and 'AssertionError' in tb for test,tb in result.failures)
+              print('BASELINE_EXPECTED_TRANSFER_ONLY_FAILURES',len(result.failures),flush=True)
+          else:
+              assert result.wasSuccessful(),(result.failures,result.errors)
+              print("QUAL_MODULE_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          if baseline:
+              source.write_bytes(candidate)
+              assert subprocess.check_output(['git','hash-object',str(source)],text=True).strip()=='fdffeead777ff79ee1375e7383b306a704d38a05'
+          else:
+              print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test "$(git diff --cached --name-only | sort | paste -sd ' ')" = 'studio/agent_session_tools.py tests/test_agent_session_callback_projection.py'
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh"
