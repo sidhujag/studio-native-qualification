@@ -1,0 +1,161 @@
+name: Studio unqualified Study R3 held native activation and adjacent readers
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-study-r3-b21-qualification-browser.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: b21ce071e12e60a3a16137110dbf2866c4fa55d4
+  STUDIO_QUAL_TREE: 7dcea3181d386ce985ac4935c3957fdcf09b9e9a
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [focal, selection_save, parked]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. No product or fixture overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 613d71184f74cdd145414da083f5aa4b6fffd44f
+          test -z "$(git -C source status --porcelain)"
+          # Exact isolated candidate patch only; no product branch publication.
+          printf %s 'ZGlmZiAtLWdpdCBhL3BvcnRhbC9sZWFybmluZy5qcyBiL3BvcnRhbC9sZWFybmluZy5qcwppbmRleCAyMTI4ZTA5Li40YzY4ZDdkIDEwMDY0NAotLS0gYS9wb3J0YWwvbGVhcm5pbmcuanMKKysrIGIvcG9ydGFsL2xlYXJuaW5nLmpzCkBAIC01MjgsNyArNTI4LDcgQEAgZnVuY3Rpb24gc3RhdGljUmVwb3J0KGJvZHksZGF0YSxwbGFuKXsKIC8vIFJlY29uY2lsZSB0aGUgcmVwb3J0IGFyb3VuZCBleGFjdCByZXRhaW5lZCByZWFkLW9ubHkgbm9kZXMuIEEgdW5pcXVlIHJvdwogLy8gb3duaW5nIHRoZSByZWFkZXIncyBjdXJyZW50IHRleHQgc2VsZWN0aW9uIHN0YXlzIHBoeXNpY2FsbHkgY29ubmVjdGVkLAogLy8gZXZlbiBpZiBhbm90aGVyIHJvdyBjaGFuZ2VzIG9yIGl0cyBwb3NpdGlvbiBtb3Zlcy4KLWZ1bmN0aW9uIHJlY29uY2lsZVJlcG9ydChib2R5LHBsYW4sZGVzaXJlZCl7CitmdW5jdGlvbiByZWNvbmNpbGVSZXBvcnQoYm9keSxwbGFuLGRlc2lyZWQsc3R1ZHlBbmNob3I9bnVsbCl7CiAgIGNvbnN0IHJlcG9ydHM9ZGVzaXJlZC5maWx0ZXIocm93PT5yZXBvcnRLZXlzLmhhcyhyb3cpKTsKICAgaWYocmVwb3J0cy5sZW5ndGghPT1wbGFuLnJvd3MubGVuZ3RoKXJldHVybiBmYWxzZTsKICAgY29uc3QgcmV0YWluZWQ9cGxhbi5yb3dzLmZpbHRlcihCb29sZWFuKTsKQEAgLTU0Niw3ICs1NDYsNyBAQCBmdW5jdGlvbiByZWNvbmNpbGVSZXBvcnQoYm9keSxwbGFuLGRlc2lyZWQpewogICB9CiAgIC8vIEEgc2VsZWN0aW9uIGlzIG5ldmVyIHJlY29uc3RydWN0ZWQgZnJvbSB0ZXh0IG9yIGFuIG9sZGVyIHNuYXBzaG90LgogICAvLyBLZWVwIHRoZSBjdXJyZW50bHkgZm9jdXNlZCBleGFjdCByb3cgYXR0YWNoZWQgd2hlbiBubyBzZWxlY3Rpb24gb3ducyBpdC4KLSAgYW5jaG9yfHw9cmV0YWluZWQuZmluZChyb3c9PnJvdy5jb250YWlucyhkb2N1bWVudC5hY3RpdmVFbGVtZW50KSk7CisgIGFuY2hvcnx8PXN0dWR5QW5jaG9yfHxyZXRhaW5lZC5maW5kKHJvdz0+cm93LmNvbnRhaW5zKGRvY3VtZW50LmFjdGl2ZUVsZW1lbnQpKTsKICAgY29uc3Qga2VlcD1uZXcgU2V0KGRlc2lyZWQpOwogICBmb3IoY29uc3Qgcm93IG9mIFsuLi5ib2R5LmNoaWxkcmVuXSlpZigha2VlcC5oYXMocm93KSlyb3cucmVtb3ZlKCk7CiAgIGlmKGFuY2hvcil7CkBAIC01OTksNyArNTk5LDIyIEBAIGZ1bmN0aW9uIHN0dWRpZXMoYm9keSxkYXRhLHBlb3BsZSxjb21taXQsbm93LGFzayxwbGFuKXsKICAgICB9CiAgIH0KICAgaWYoaGlzdG9yeS5sZW5ndGgpcm93cy5wdXNoKG5vZGUoImgzIiwiIiwiUGFzdCBleHBlcmltZW50cyIpLC4uLmhpc3RvcnkpOwotICBpZihwcmV2aW91c1Jvd3Muc29tZShCb29sZWFuKSYmcmVjb25jaWxlUmVwb3J0KGJvZHkscGxhbixyb3dzKSlyZXR1cm4gdHJ1ZTsKKyAgbGV0IHN0dWR5QW5jaG9yPW51bGw7CisgIGNvbnN0IHByaW9yPXBsYW4/LnN0dWR5OworICBpZihwcmlvciYmcHJpb3IucGFyZW50RWxlbWVudD09PWJvZHkpeworICAgIGNvbnN0IGlkPXByaW9yLmRhdGFzZXQuc3R1ZHlJZCxzdW1tYXJ5PXByaW9yLmZpcnN0RWxlbWVudENoaWxkOworICAgIGNvbnN0IG1hdGNoZXM9cm93cy5maWx0ZXIocm93PT5yb3cuZGF0YXNldC5zdHVkeUlkPT09aWQpOworICAgIGlmKG1hdGNoZXMubGVuZ3RoPT09MSYmWy4uLmJvZHkuY2hpbGRyZW5dLmZpbHRlcihyb3c9PnJvdy5kYXRhc2V0LnN0dWR5SWQ9PT1pZCkubGVuZ3RoPT09MSYmCisgICAgICAgc3VtbWFyeT09PWRvY3VtZW50LmFjdGl2ZUVsZW1lbnQmJnN1bW1hcnkuaXNFcXVhbE5vZGUobWF0Y2hlc1swXS5maXJzdEVsZW1lbnRDaGlsZCkpeworICAgICAgLy8gVGhlIGV4YWN0IHVuY2hhbmdlZCBzdW1tYXJ5IGtlZXBzIGEgbmF0aXZlIHByZXNzLiBFdmVyeSBvdGhlcgorICAgICAgLy8gY2hpbGQsIGluY2x1ZGluZyBlZGl0b3JzIGFuZCBBc2sgYWN0aW9ucywgY29tZXMgZnJvbSB0aGUgbmV3IHJlYWQuCisgICAgICBjb25zdCBmcmVzaD1tYXRjaGVzWzBdLG5leHRTdW1tYXJ5PWZyZXNoLmZpcnN0RWxlbWVudENoaWxkOworICAgICAgZm9yKGNvbnN0IGNoaWxkIG9mIFsuLi5wcmlvci5jaGlsZE5vZGVzXSlpZihjaGlsZCE9PXN1bW1hcnkpY2hpbGQucmVtb3ZlKCk7CisgICAgICBwcmlvci5hcHBlbmQoLi4uWy4uLmZyZXNoLmNoaWxkTm9kZXNdLmZpbHRlcihjaGlsZD0+Y2hpbGQhPT1uZXh0U3VtbWFyeSkpOworICAgICAgcm93c1tyb3dzLmluZGV4T2YoZnJlc2gpXT1zdHVkeUFuY2hvcj1wcmlvcjsKKyAgICB9CisgIH0KKyAgaWYoKHN0dWR5QW5jaG9yfHxwcmV2aW91c1Jvd3Muc29tZShCb29sZWFuKSkmJnJlY29uY2lsZVJlcG9ydChib2R5LHBsYW4scm93cyxzdHVkeUFuY2hvcikpcmV0dXJuIHRydWU7CiAgIGJvZHkucmVwbGFjZUNoaWxkcmVuKC4uLnJvd3MpOwogICBpZighYm9keS5jaGlsZEVsZW1lbnRDb3VudClib2R5LmFwcGVuZChub2RlKCJwIiwiIiwiTm8gZXhwZXJpbWVudHMgb3Igb3V0Y29tZXMgeWV0LiIrCiAgICAgKCEhY29vcmRpbmF0b3I/IiBBc2sgdGhlIGNvb3JkaW5hdG9yIGFib3V0IGEgcXVlc3Rpb24geW91IHdhbnQgdGhlIHRlYW0gdG8gdGVzdC4iOiIiKSkpOwpAQCAtMTEyNywxMyArMTE0MiwxMyBAQCBmdW5jdGlvbiBzZWN0aW9uKGJveCxkcmF3LHthcGksZXhwaXJlcyxtZW1iZXJzLG93bmVyLGFzayxyZXZpZXdTaGFyaW5nLHNoYXJpbmdTdAogICAgIGNvbnN0IHJlYWRlcj1zdHVkeURpc2Nsb3N1cmUoZm9jdXNlZCk7CiAgICAgLy8gQSBzYXZlIG11c3QgcmV0aXJlIGl0cyBlZGl0b3IgYW5kIGNoYW5nZWQgZXZpZGVuY2UuIFByZXNlcnZlIG9ubHkgdGhlCiAgICAgLy8gZXhhY3QgdW5jaGFuZ2VkIHN0dWR5IHN1bW1hcnkgdGhlIHJlYWRlciBjdXJyZW50bHkgb3ducy4KLSAgICBjb25zdCBzYXZlZFJlYWRlcj0oKCk9PnsKLSAgICAgIGlmKCFzYXZlZHx8Ym94LmlkIT09ImV4cGVyaW1lbnRzInx8IXJlYWRlcnx8Zm9jdXNlZC5wYXJlbnRFbGVtZW50IT09cmVhZGVyKXJldHVybiBmYWxzZTsKKyAgICBjb25zdCB1bmNoYW5nZWRSZWFkZXI9KCgpPT57CisgICAgICBpZihib3guaWQhPT0iZXhwZXJpbWVudHMifHwhcmVhZGVyfHxmb2N1c2VkLnBhcmVudEVsZW1lbnQhPT1yZWFkZXIpcmV0dXJuIGZhbHNlOwogICAgICAgY29uc3QgaWQ9TnVtYmVyKHJlYWRlci5kYXRhc2V0LnN0dWR5SWQpOwotICAgICAgaWYoc2F2ZWQuaWQ9PT1pZClyZXR1cm4gZmFsc2U7CiAgICAgICBjb25zdCBiZWZvcmU9cHJldmlvdXNTdHVkaWVzPy5maWx0ZXIoaXRlbT0+aXRlbS5pZD09PWlkKSxhZnRlcj1kYXRhLnN0dWRpZXMuZmlsdGVyKGl0ZW09Pml0ZW0uaWQ9PT1pZCk7CiAgICAgICByZXR1cm4gYmVmb3JlPy5sZW5ndGg9PT0xJiZhZnRlci5sZW5ndGg9PT0xJiZKU09OLnN0cmluZ2lmeShiZWZvcmVbMF0pPT09SlNPTi5zdHJpbmdpZnkoYWZ0ZXJbMF0pOwogICAgIH0pKCk7CisgICAgY29uc3Qgc2F2ZWRSZWFkZXI9ISFzYXZlZCYmdW5jaGFuZ2VkUmVhZGVyJiZzYXZlZC5pZCE9PU51bWJlcihyZWFkZXIuZGF0YXNldC5zdHVkeUlkKTsKICAgICBjb25zdCBvcGVuU3R1ZGllcz1yZWFkaW5nP25ldyBTZXQoWy4uLmJvZHkucXVlcnlTZWxlY3RvckFsbCgiOnNjb3BlID4gZGV0YWlsc1tkYXRhLXN0dWR5LWlkXVtvcGVuXSIpXQogICAgICAgLm1hcChpdGVtPT5pdGVtLmRhdGFzZXQuc3R1ZHlJZCkpOnNhdmVkUmVhZGVyP25ldyBTZXQocmVhZGVyLm9wZW4/W3JlYWRlci5kYXRhc2V0LnN0dWR5SWRdOltdKTpudWxsOwogICAgIGNvbnN0IGZvY3VzZWRTdHVkeVJvdz1yZWFkaW5nfHxzYXZlZFJlYWRlcj9yZWFkZXI6bnVsbDsKQEAgLTExNjEsNiArMTE3Niw3IEBAIGZ1bmN0aW9uIHNlY3Rpb24oYm94LGRyYXcse2FwaSxleHBpcmVzLG1lbWJlcnMsb3duZXIsYXNrLHJldmlld1NoYXJpbmcsc2hhcmluZ1N0CiAgICAgY29uc3QgcmV2ZWFsUmVwb3J0PWZvY3VzZWQhPT1zY3JvbGxPd25lciYmcmVwb3J0UmVjdCYmcmVwb3J0UmVjdC53aWR0aD4wJiZyZXBvcnRSZWN0LmhlaWdodD4wJiZyZXBvcnRSZWN0LnRvcD49MCYmCiAgICAgICByZXBvcnRSZWN0LmJvdHRvbTw9aW5uZXJIZWlnaHQmJnJlcG9ydFJlY3QubGVmdD49MCYmcmVwb3J0UmVjdC5yaWdodDw9aW5uZXJXaWR0aDsKICAgICBjb25zdCByZXBvcnQ9cmVhZGluZz9yZXBvcnRQbGFuKGJvZHksZGF0YSxwZW9wbGUpOm51bGw7CisgICAgaWYocmVwb3J0JiZ1bmNoYW5nZWRSZWFkZXIpcmVwb3J0LnN0dWR5PXJlYWRlcjsKICAgICBzdGFsZT1mYWxzZTtkaXJ0eT1mYWxzZTsKICAgICBjb25zdCByZXRhaW5lZD0hc3RhdGljUmVwb3J0KGJvZHksZGF0YSxyZXBvcnQpJiZkcmF3KGJvZHksZGF0YSxwZW9wbGUsY29tbWl0LG5vdyxhc2sscmVwb3J0LCFzYXZlZCk7CiAgICAgZnVuY3Rpb24gcmVzdG9yZVN0dWR5Vmlld3BvcnQoKXsKQEAgLTExODUsMTIgKzEyMDEsMTMgQEAgZnVuY3Rpb24gc2VjdGlvbihib3gsZHJhdyx7YXBpLGV4cGlyZXMsbWVtYmVycyxvd25lcixhc2sscmV2aWV3U2hhcmluZyxzaGFyaW5nU3QKICAgICAgICAgaWYob3BlblN0dWRpZXMuaGFzKGl0ZW0uZGF0YXNldC5zdHVkeUlkKSlpdGVtLm9wZW49dHJ1ZTsKICAgICAgICAgaWYoZm9jdXNlZFN0dWR5PT09aXRlbS5kYXRhc2V0LnN0dWR5SWQpc3R1ZHlTdW1tYXJ5PWl0ZW0ucXVlcnlTZWxlY3RvcigiOnNjb3BlID4gc3VtbWFyeSIpOwogICAgICAgfQotICAgICAgaWYoZm9jdXNlZFN0dWR5IT09dW5kZWZpbmVkJiZkb2N1bWVudC5hY3RpdmVFbGVtZW50PT09ZG9jdW1lbnQuYm9keSl7CisgICAgICBpZihmb2N1c2VkU3R1ZHkhPT11bmRlZmluZWQmJihkb2N1bWVudC5hY3RpdmVFbGVtZW50PT09ZG9jdW1lbnQuYm9keXx8CisgICAgICAgICBzdHVkeVN1bW1hcnk9PT1mb2N1c2VkJiZkb2N1bWVudC5hY3RpdmVFbGVtZW50PT09Zm9jdXNlZCkpewogICAgICAgICBjb25zdCB0YXJnZXQ9c3R1ZHlTdW1tYXJ5fHxib3gucXVlcnlTZWxlY3RvcigiOnNjb3BlID4gc3VtbWFyeSIpOwotICAgICAgICB0YXJnZXQuZm9jdXMoe3ByZXZlbnRTY3JvbGw6dHJ1ZX0pOworICAgICAgICBpZihkb2N1bWVudC5hY3RpdmVFbGVtZW50IT09dGFyZ2V0KXRhcmdldC5mb2N1cyh7cHJldmVudFNjcm9sbDp0cnVlfSk7CiAgICAgICAgIGlmKHJldmVhbCYmZG9jdW1lbnQuYWN0aXZlRWxlbWVudD09PXRhcmdldCl7CiAgICAgICAgICAgaWYoc2F2ZWRSZWFkZXIpc2Nyb2xsQnkoe3RvcDp0YXJnZXQuZ2V0Qm91bmRpbmdDbGllbnRSZWN0KCkudG9wLXByZXZpb3VzLnRvcCxiZWhhdmlvcjoiaW5zdGFudCJ9KTsKLSAgICAgICAgICB0YXJnZXQuc2Nyb2xsSW50b1ZpZXcoe2Jsb2NrOiJuZWFyZXN0IixiZWhhdmlvcjoiaW5zdGFudCJ9KTsKKyAgICAgICAgICBpZih0YXJnZXQhPT1mb2N1c2VkfHwhZWxlbWVudFBsYWNlbWVudCh0YXJnZXQpPy5mdWxsKXRhcmdldC5zY3JvbGxJbnRvVmlldyh7YmxvY2s6Im5lYXJlc3QiLGJlaGF2aW9yOiJpbnN0YW50In0pOwogICAgICAgICAgIGNvbnN0IHI9dGFyZ2V0LmdldEJvdW5kaW5nQ2xpZW50UmVjdCgpOwogICAgICAgICAgIGNvbnN0IGRlbHRhPXIudG9wPDA/TWF0aC5mbG9vcihyLnRvcCk6ci5ib3R0b20+aW5uZXJIZWlnaHQ/TWF0aC5jZWlsKHIuYm90dG9tLWlubmVySGVpZ2h0KTowOwogICAgICAgICAgIGlmKHIuaGVpZ2h0PD1pbm5lckhlaWdodCYmZGVsdGEmJk1hdGguYWJzKGRlbHRhKTw9MSlzY3JvbGxCeSh7dG9wOmRlbHRhLGJlaGF2aW9yOiJpbnN0YW50In0pOwpAQCAtMTM4NCw3ICsxNDAxLDcgQEAgZnVuY3Rpb24gc2VjdGlvbihib3gsZHJhdyx7YXBpLGV4cGlyZXMsbWVtYmVycyxvd25lcixhc2sscmV2aWV3U2hhcmluZyxzaGFyaW5nU3QKICAgICBsb2FkaW5nPXRydWU7CiAgICAgY29uc3QgcHJvZ3Jlc3M9YWN0aW9uJiYoYWNjZXNzfHxtb3ZpbmdQYWdlKT9hY3Rpb25Qcm9ncmVzcyhhY3Rpb24sYWNjZXNzLCJMb2FkaW5n4oCmIixhY2Nlc3M/IlN0aWxsIGxvYWRpbmcgYWNjZXNz4oCmIjoiU3RpbGwgbG9hZGluZyBleHBlcmltZW50c+KApiIsbW92aW5nUGFnZSk6bnVsbDsKICAgICBjb250cm9scygpO2lmKCFwcm9ncmVzcylzaG93UHJvZ3Jlc3MobWVzc2FnZSwiTG9hZGluZ+KApiIsIlN0aWxsIGxvYWRpbmcgZXhwZXJpbWVudHPigKYiKTsKLSAgICBsZXQgY2xlYXJNZXNzYWdlPWZhbHNlLHJlYWRpbmdZLHNlcnZpY2VWaXNpdDtjb25zdCByZWFkaW5nQW5jaG9ycz1bXTsKKyAgICBsZXQgY2xlYXJNZXNzYWdlPWZhbHNlLHJlYWRpbmdZLHNlcnZpY2VWaXNpdCxzdHVkeVZpc2l0O2NvbnN0IHJlYWRpbmdBbmNob3JzPVtdOwogICAgIHRyeXsKICAgICAgIGNvbnN0IGRhdGE9YXdhaXQgc3R1ZHlSZWFkKGJlZm9yZSk7CiAgICAgICBpZihzZXEhPT1zZXJpYWwpcmV0dXJuOwpAQCAtMTQxMiw2ICsxNDI5LDkgQEAgZnVuY3Rpb24gc2VjdGlvbihib3gsZHJhdyx7YXBpLGV4cGlyZXMsbWVtYmVycyxvd25lcixhc2sscmV2aWV3U2hhcmluZyxzaGFyaW5nU3QKICAgICAgIGNvbnN0IG1vdGlvbj1kaXNjbG9zdXJlUmVhZGVyLnNuYXBzaG90KCksYWN0aXZlPWRvY3VtZW50LmFjdGl2ZUVsZW1lbnQscm93PWFjY2VzcyYmc2VydmljZURpc2Nsb3N1cmUoYWN0aXZlKTsKICAgICAgIGNvbnN0IHZpc2l0PXJvdz97aWQ6cm93LmRhdGFzZXQuc2VydmljZVJlcXVlc3RJZCxvcGVuOnJvdy5vcGVuLHk6c2Nyb2xsWSwKICAgICAgICAgcmV2ZWFsOm1vdGlvbiE9PWFjdGl2ZSYmZWxlbWVudFBsYWNlbWVudChhY3RpdmUpPy5mdWxsfTpudWxsOworICAgICAgY29uc3Qgc3R1ZHk9IWFjY2VzcyYmc3R1ZHlEaXNjbG9zdXJlKGFjdGl2ZSk7CisgICAgICBjb25zdCBwbGFjZW1lbnQ9c3R1ZHkmJmFjdGl2ZS5wYXJlbnRFbGVtZW50PT09c3R1ZHkmJm1vdGlvbiE9PWFjdGl2ZSYmc2Nyb2xsT3duZXIhPT1hY3RpdmUmJmVsZW1lbnRQbGFjZW1lbnQoYWN0aXZlKTsKKyAgICAgIGlmKHBsYWNlbWVudD8uZnVsbClzdHVkeVZpc2l0PXtjb250cm9sOmFjdGl2ZSx0b3A6cGxhY2VtZW50LnJlY3QudG9wLHdpZHRoOmlubmVyV2lkdGgsaGVpZ2h0OmlubmVySGVpZ2h0fTsKICAgICAgIHNob3coZGF0YSxudWxsLG1vdGlvbnx8c2Nyb2xsT3duZXIsbmVzdGVkUmVhZGVyPy5yZXZlYWwoKSxwYXJ0aWFsKTsKICAgICAgIHNlcnZpY2VWaXNpdD12aXNpdDsKICAgICAgIC8vIEEgc3VjY2Vzc2Z1bCByZWFkIGhpZGVzIHRoZSBlbXB0eSBzdGF0dXMuIEhhbmQgZm9jdXMgYmFjayBiZWZvcmUKQEAgLTE0NTAsNiArMTQ3MCwxNCBAQCBmdW5jdGlvbiBzZWN0aW9uKGJveCxkcmF3LHthcGksZXhwaXJlcyxtZW1iZXJzLG93bmVyLGFzayxyZXZpZXdTaGFyaW5nLHNoYXJpbmdTdAogICAgICAgICAgIG1lc3NhZ2UudGV4dENvbnRlbnQ9IiI7CiAgICAgICAgIH0KICAgICAgICAgcmVzdG9yZVNlcnZpY2VSZWFkZXIoc2VydmljZVZpc2l0KTsKKyAgICAgICAgLy8gQSB2aXNpYmxlLCBzdGlsbC1zZWxlY3RlZCBTdHVkeSBzdW1tYXJ5IGNhbiBrZWVwIGEgbmF0aXZlIHByZXNzCisgICAgICAgIC8vIG9ubHkgd2hpbGUgaXQgc3RheXMgYXQgdGhlIHJlYWRlcidzIGFjdHVhbCB2aWV3cG9ydCBwb3NpdGlvbi4KKyAgICAgICAgLy8gRG8gbm90IGZvbGxvdyBhbiBvbGQgcm93IG9yIHJlY2xhaW0gYSBkZWxpYmVyYXRlbHkgcGFya2VkIHJlYWRlci4KKyAgICAgICAgaWYoc3R1ZHlWaXNpdCYmaGVyZSgpJiZzdHVkeVZpc2l0LmNvbnRyb2w9PT1kb2N1bWVudC5hY3RpdmVFbGVtZW50JiZzdHVkeVZpc2l0LmNvbnRyb2wuaXNDb25uZWN0ZWQmJgorICAgICAgICAgICBzdHVkeVZpc2l0LndpZHRoPT09aW5uZXJXaWR0aCYmc3R1ZHlWaXNpdC5oZWlnaHQ9PT1pbm5lckhlaWdodCl7CisgICAgICAgICAgY29uc3QgZGVsdGE9c3R1ZHlWaXNpdC5jb250cm9sLmdldEJvdW5kaW5nQ2xpZW50UmVjdCgpLnRvcC1zdHVkeVZpc2l0LnRvcDsKKyAgICAgICAgICBpZihNYXRoLmFicyhkZWx0YSk+LjUpc2Nyb2xsQnkoe3RvcDpkZWx0YSxiZWhhdmlvcjoiaW5zdGFudCJ9KTsKKyAgICAgICAgfQogICAgICAgICBpZihyZWFkaW5nWSE9PXVuZGVmaW5lZCl7CiAgICAgICAgICAgLy8gQSBzdGFibGUgdmlzaWJsZSBzZWN0aW9uIG9yIGV4YWN0IHJlcG9ydCBjYW4gbW92ZSBhYm92ZS9iZWxvdyBhCiAgICAgICAgICAgLy8gZGlmZmVyZW50IHBhZ2Ugb2Ygc3R1ZGllcy4gS2VlcCBpdHMgcG9zaXRpb24sIG5vdCB0aGUgb2xkIHBpeGVscy4KZGlmZiAtLWdpdCBhL3Rlc3RzL2Nsb3VkX3BvcnRhbC5janMgYi90ZXN0cy9jbG91ZF9wb3J0YWwuY2pzCmluZGV4IDZmYjA2NWQuLjczZWFhMGEgMTAwNjQ0Ci0tLSBhL3Rlc3RzL2Nsb3VkX3BvcnRhbC5janMKKysrIGIvdGVzdHMvY2xvdWRfcG9ydGFsLmNqcwpAQCAtNjIwOTAsMyArNjIwOTAsNTAgQEAgdGVzdCgiQ2FsZW5kYXIgcmVmdXNlZCBjb3B5IHRhZyBhZnRlciBuYXRpdmUgcHJlc2VudGVkIHJlc2l6ZSDCtyAiK21vZGUsYXN5bmMgdD0KICBhd2FpdCBwLmtleWJvYXJkLnByZXNzKCJFbnRlciIpO2F3YWl0IHN0YXR1cy5maWx0ZXIoe2hhc1RleHQ6IkNvcGllZCJ9KS53YWl0Rm9yKCk7CiAgYXNzZXJ0LmRlZXBFcXVhbChhd2FpdCBwLmV2YWx1YXRlKCgpPT5jYWxlbmRhckNvcGllcyksW3RhZyx0YWddKTthc3NlcnQuZXF1YWwocmVhZHMubGVuZ3RoLGNvdW50KTthc3NlcnQuZGVlcEVxdWFsKHBvc3RzLFtdKTsKIH0pOworCitmb3IoY29uc3Qgd2lkdGggb2YgWzMyMCwxMTgwXSlmb3IoY29uc3QgcHJlc3Mgb2YgWyJTcGFjZSIsInBvaW50ZXIiXSlmb3IoY29uc3QgbW9kZSBvZiBbInN0YXRpb25hcnkiLCJvdGhlciBvYnNlcnZhdGlvbiIsImN1cnJlbnQgd2l0aGRyYXduIiwibmV3ZXIgZm9jdXMiXSkKK3Rlc3QoIkxlYXJuaW5nIFN0dWR5IHN1bW1hcnkgaGVsZCBuYXRpdmUgU3BhY2UgdGhyb3VnaCBjdXJyZW50IHJlZnJlc2ggwrcgIit3aWR0aCsiICIrcHJlc3MrIiAiK21vZGUsYXN5bmMgdD0+eworIGNvbnN0IHtwLGRhdGEsaGFuZGxlcnMscG9zdHMscmVhZHN9PWF3YWl0IGxlYXJuaW5nUGFnZSh0LHdpZHRoLCJhY3Rpdml0eSIsYm9hcmQ9Pntib2FyZC5zdHVkaWVzWzFdLmRlY2lzaW9uPSJpbmNvbmNsdXNpdmUiO30pOworIGF3YWl0IHAuc2V0Vmlld3BvcnRTaXplKHt3aWR0aCxoZWlnaHQ6NjAwfSk7CisgY29uc3Qgc2VjdGlvbj1wLmxvY2F0b3IoIiNleHBlcmltZW50cyIpLHN0dWR5PXNlY3Rpb24ubG9jYXRvcignW2RhdGEtc3R1ZHktaWQ9IjgiXScpLHN1bW1hcnk9c3R1ZHkubG9jYXRvcigiOnNjb3BlID4gc3VtbWFyeSIpLG91dGVyPXNlY3Rpb24ubG9jYXRvcigiOnNjb3BlID4gc3VtbWFyeSIpOworIGNvbnN0IHJlZnJlc2g9c2VjdGlvbi5nZXRCeVJvbGUoImJ1dHRvbiIse25hbWU6IlJlZnJlc2giLGV4YWN0OnRydWV9KSxjb3VudD1yZWFkcy5maWx0ZXIob3A9Pm9wPT09ImxlYXJuaW5nIikubGVuZ3RoOworIGxldCBsYXRlOworIGlmKG1vZGUhPT0ic3RhdGlvbmFyeSIpeworICAgbGF0ZT1Qcm9taXNlLndpdGhSZXNvbHZlcnMoKTtjb25zdCBzdGFydGVkPVByb21pc2Uud2l0aFJlc29sdmVycygpO3QuYWZ0ZXIoKCk9PmxhdGUucmVzb2x2ZShkYXRhKSk7CisgICBoYW5kbGVycy5sZWFybmluZz0oKT0+e3N0YXJ0ZWQucmVzb2x2ZSgpO3JldHVybiBsYXRlLnByb21pc2U7fTthd2FpdCByZWZyZXNoLnByZXNzKCJFbnRlciIpO2F3YWl0IHN0YXJ0ZWQucHJvbWlzZTsKKyB9CisgYXdhaXQgc3VtbWFyeS5mb2N1cygpO2F3YWl0IG5leHRBY3Rpb24ocCx0cnVlKTthd2FpdCBuZXh0QWN0aW9uKHApOworIGF3YWl0IHN1bW1hcnkuZXZhbHVhdGUoZT0+ZS5zY3JvbGxJbnRvVmlldyh7YmxvY2s6ImNlbnRlciIsYmVoYXZpb3I6Imluc3RhbnQifSkpOworIGNvbnN0IGJlZm9yZT1hd2FpdCBzdW1tYXJ5LmV2YWx1YXRlKGFzeW5jIGU9Pntjb25zdCB7ZWxlbWVudFBsYWNlbWVudH09YXdhaXQgaW1wb3J0KCIvdWkuanMiKSxyPWUuZ2V0Qm91bmRpbmdDbGllbnRSZWN0KCk7cmV0dXJuIHtmb2N1czplPT09ZG9jdW1lbnQuYWN0aXZlRWxlbWVudCxrZXlib2FyZDplLm1hdGNoZXMoIjpmb2N1cy12aXNpYmxlIiksZnVsbDplbGVtZW50UGxhY2VtZW50KGUpPy5mdWxsLGhpdDplLmNvbnRhaW5zKGRvY3VtZW50LmVsZW1lbnRGcm9tUG9pbnQoci54K3Iud2lkdGgvMixyLnkrci5oZWlnaHQvMikpLG9wZW46ZS5wYXJlbnRFbGVtZW50Lm9wZW59O30pOworIGFzc2VydC5vayhiZWZvcmUuZm9jdXMmJmJlZm9yZS5rZXlib2FyZCYmYmVmb3JlLmZ1bGwmJmJlZm9yZS5oaXQmJiFiZWZvcmUub3BlbixKU09OLnN0cmluZ2lmeShiZWZvcmUpKTsKKyBjb25zdCBvcmlnaW5hbD1hd2FpdCBzdW1tYXJ5LmVsZW1lbnRIYW5kbGUoKTtsZXQgcG9pbnQ7CisgaWYocHJlc3M9PT0icG9pbnRlciIpeworICAgY29uc3QgcmVjdD1hd2FpdCBzdW1tYXJ5LmJvdW5kaW5nQm94KCk7cG9pbnQ9e3g6cmVjdC54K3JlY3Qud2lkdGgvMix5OnJlY3QueStyZWN0LmhlaWdodC8yfTsKKyAgIGF3YWl0IHAubW91c2UubW92ZShwb2ludC54LHBvaW50LnkpO2F3YWl0IHAubW91c2UuZG93bigpOworICAgYXNzZXJ0Lm9rKGF3YWl0IHN1bW1hcnkuZXZhbHVhdGUoZT0+ZT09PWRvY3VtZW50LmFjdGl2ZUVsZW1lbnQpKTsKKyB9ZWxzZSBhd2FpdCBwLmtleWJvYXJkLmRvd24oIlNwYWNlIik7CisgYXNzZXJ0LmVxdWFsKGF3YWl0IHN0dWR5LmV2YWx1YXRlKGU9PmUub3BlbiksZmFsc2UpOworIGlmKG1vZGU9PT0ibmV3ZXIgZm9jdXMiKWF3YWl0IG91dGVyLmZvY3VzKCk7CisgaWYobGF0ZSl7CisgICBjb25zdCBzdHVkaWVzPWRhdGEuc3R1ZGllcy5tYXAocm93PT57CisgICAgIGlmKG1vZGU9PT0iY3VycmVudCB3aXRoZHJhd24iJiZyb3cuaWQ9PT04KXJldHVybiB7Li4ucm93LHJldmlzaW9uOnJvdy5yZXZpc2lvbisxLHN0YXR1czoid2l0aGRyYXduIixkZWNpc2lvbjoid2l0aGRyYXduIixsZXNzb246IiIsY29udGVzdGVkOmZhbHNlLHJlYXNvbjoiV2l0aGRyYXduIHJldmlld2VkIGZpbmRpbmcifTsKKyAgICAgaWYobW9kZSE9PSJjdXJyZW50IHdpdGhkcmF3biImJnJvdy5pZD09PTcpcmV0dXJuIHsuLi5yb3cscmV2aXNpb246cm93LnJldmlzaW9uKzEsb2JzZXJ2ZWQ6ey4uLnJvdy5vYnNlcnZlZCxudW1lcmF0b3I6cm93Lm9ic2VydmVkLm51bWVyYXRvcisxLGRlbm9taW5hdG9yOnJvdy5vYnNlcnZlZC5kZW5vbWluYXRvcisxfX07CisgICAgIHJldHVybiByb3c7CisgICB9KTsKKyAgIGxhdGUucmVzb2x2ZSh7Li4uZGF0YSxzdHVkaWVzfSk7YXdhaXQgd2FpdE91dGNvbWVSZWZyZXNoKHApOworIH0KKyBpZihtb2RlPT09ImN1cnJlbnQgd2l0aGRyYXduIilhc3NlcnQubWF0Y2goYXdhaXQgc3VtbWFyeS5pbm5lclRleHQoKSwvd2l0aGRyYXduL2kpOworIGNvbnN0IGFmdGVyPWF3YWl0IG9yaWdpbmFsLmV2YWx1YXRlKGU9Pih7Y29ubmVjdGVkOmUuaXNDb25uZWN0ZWQsZm9jdXM6ZT09PWRvY3VtZW50LmFjdGl2ZUVsZW1lbnR9KSk7CisgY29uc29sZS5sb2coIkxFQVJOSU5HX0hFTERfU1RVRFlfU1BBQ0UiLEpTT04uc3RyaW5naWZ5KHt3aWR0aCxwcmVzcyxtb2RlLGJlZm9yZSxhZnRlcn0pKTsKKyBjb25zdCBvcGVucz1bInN0YXRpb25hcnkiLCJvdGhlciBvYnNlcnZhdGlvbiJdLmluY2x1ZGVzKG1vZGUpOworIGFzc2VydC5lcXVhbChhd2FpdCBzdHVkeS5ldmFsdWF0ZShlPT5lLm9wZW4pLGZhbHNlKTsKKyBpZihwcmVzcz09PSJwb2ludGVyIil7CisgICBpZihvcGVucylhc3NlcnQub2soYXdhaXQgc3VtbWFyeS5ldmFsdWF0ZSgoZSxwb2ludCk9PmUuY29udGFpbnMoZG9jdW1lbnQuZWxlbWVudEZyb21Qb2ludChwb2ludC54LHBvaW50LnkpKSxwb2ludCkpOworICAgYXdhaXQgcC5tb3VzZS51cCgpOworIH1lbHNlIGF3YWl0IHAua2V5Ym9hcmQudXAoIlNwYWNlIik7CisgYXNzZXJ0LmVxdWFsKGF3YWl0IHN0dWR5LmV2YWx1YXRlKGU9PmUub3Blbiksb3BlbnMpOworIGlmKG9wZW5zKXthc3NlcnQub2soYWZ0ZXIuY29ubmVjdGVkJiZhZnRlci5mb2N1cyk7YXNzZXJ0Lm1hdGNoKGF3YWl0IHN0dWR5LmlubmVyVGV4dCgpLC9Ub28gZmV3IGF0dGVtcHRzLyk7fQorIGlmKG1vZGU9PT0iY3VycmVudCB3aXRoZHJhd24iKWFzc2VydC5vayghYWZ0ZXIuY29ubmVjdGVkKTsKKyBpZihtb2RlPT09Im5ld2VyIGZvY3VzIilhc3NlcnQub2soYXdhaXQgb3V0ZXIuZXZhbHVhdGUoZT0+ZT09PWRvY3VtZW50LmFjdGl2ZUVsZW1lbnQmJmUucGFyZW50RWxlbWVudC5vcGVuKSk7CisgYXNzZXJ0LmVxdWFsKHJlYWRzLmZpbHRlcihvcD0+b3A9PT0ibGVhcm5pbmciKS5sZW5ndGgsY291bnQrKGxhdGU/MTowKSk7YXNzZXJ0LmRlZXBFcXVhbChwb3N0cyxbXSk7Cit9KTsK' | base64 -d > "$work/team-combined.patch"
+          echo "11734ba3b5e56c212e01390438b67e4cb99efc91dbbc0c35cb5f3000f8f449d7  $work/team-combined.patch" | sha256sum -c -
+          git -C source apply --index --check "$work/team-combined.patch"
+          git -C source apply --index "$work/team-combined.patch"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          git -C source diff --quiet
+          test "$(git -C source diff --cached --name-only)" = "$(printf 'portal/learning.js\ntests/cloud_portal.cjs')"
+          test "$(git -C "$work/source" hash-object 'vercel.json')" = '973aae0c07c81889adc4e1235eed28a25384c69c'
+          test "$(git -C "$work/source" hash-object 'portal/team-board.css')" = 'c8f8e97bbad0b89ade4a69de0df931691fb138a8'
+          test "$(git -C "$work/source" hash-object 'portal/app.js')" = '23f24d97825d51e61f92b9ccc37efbfe71b939ce'
+          test "$(git -C "$work/source" hash-object 'portal/index.html')" = '0ade46c4a6d89edde0dd7e396ecfd0c40d9e9395'
+          test "$(git -C "$work/source" hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
+          test "$(git -C "$work/source" hash-object 'portal/style.css')" = '6bc8a965c863a5375bb3481cd57797b3959106bd'
+          test "$(git -C "$work/source" hash-object 'portal/ui.js')" = 'd60f0123c9e50ff0904f70714ee00c4dc114b0ce'
+          test "$(git -C "$work/source" hash-object 'portal/team-board.js')" = '82ea1f7bb632ae9cc7601753950a5389282a2bd9'
+          test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = '73eaa0a9c06cbc0912aee92034ab1a56dda3cf7e'
+          test "$(git -C "$work/source" hash-object 'portal/inbox.js')" = '4e04e1c59588a31b21e2e03c2b140e202657fe2e'
+          test "$(git -C "$work/source" hash-object 'portal/work.js')" = '283da9d8ae00784c19fa559106996090d5bdefc4'
+          test "$(git -C "$work/source" hash-object 'portal/worklog.js')" = 'fdc5998aa694ef8e0f2ec45f9e3ce4652c2bef30'
+          test "$(git -C "$work/source" hash-object 'portal/storyboard.js')" = '0ee6bc52e7eab53d654c49e8b2f29acb8cd4ac32'
+          test "$(git -C "$work/source" hash-object 'portal/learning.js')" = '4c68d7d9d1a03d1633e354466a9c8192203e49b8'
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 613d71184f74cdd145414da083f5aa4b6fffd44f
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test "$(git diff --cached --name-only)" = "$(printf 'portal/learning.js\ntests/cloud_portal.cjs')"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          case "$LANE" in
+            focal)
+              run_group held_study 16 '^Learning Study summary held native Space through current refresh · ' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 16 strict native tests"
+              ;;
+            selection_save)
+              run_group selected_outcomes 10 '^Pass20 passive Outcomes selection · ' tests/cloud_portal.cjs
+              run_group saved_reader 6 '^Learning observation save retains only the newer unchanged study reader · ' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 16 strict native tests"
+              ;;
+            parked)
+              run_group archived_held 12 '^Learning archived Study · held read respects ' tests/cloud_portal.cjs
+              run_group clipped 2 '^Pass17 passive Learning focus geometry · clipped study follows unchanged reading marker after growth at ' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 14 strict native tests"
+              ;;
+            *) exit 1 ;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 613d71184f74cdd145414da083f5aa4b6fffd44f
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test "$(git diff --cached --name-only)" = "$(printf 'portal/learning.js\ntests/cloud_portal.cjs')"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+

@@ -1,0 +1,75 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -1515,8 +1515,8 @@
+  assert.deepEqual(posts,[]);
+ });
+ 
+-async function decisionFixture(t,width){
+-  const page=await inboxFixture(t,width),{p,handlers}=page;
++async function decisionFixture(t,width,options={}){
++  const page=await inboxFixture(t,width,options),{p,handlers}=page;
+   const item={category:"Decision",id:13,revision:18,lead_id:"eng",status:"needs_decision",
+     title:"Release decision",question:"Can we release the build?",recommendation:"Keep it internal.",
+     updated_at:now,work_id:22,work_version:3};
+@@ -1890,7 +1890,7 @@
+ 
+ 
+ for(const [width,height] of [[320,340],[1180,340],[320,220],[320,240],[1180,220],[1180,240]])for(const mode of height===340?["prepend","changed","duplicate","changed first","duplicate first","top","newer viewport","count appears","count wraps","count removed","count unchanged","count at top","count newer viewport"]:["count removed"])test("Pass155 passive Inbox · outside focus wheel reader "+mode+" at "+(height===340?width:width+"x"+height),async t=>{
+- const {p,open,handlers,posts,reads}=await inboxFixture(t,width);await p.setViewportSize({width,height});
++ const {p,open,handlers,posts,reads}=await inboxFixture(t,width,{wheel:true});await p.setViewportSize({width,height});
+  const latest=Array.from({length:48},(_,i)=>({thread:"group:"+(i+1),id:150-i,title:"Public reference "+(i+1),sender:"eng",count:1,kind:"mention"}));
+  let extra=mode==="count removed"||mode==="count wraps"||mode==="count unchanged"?1:0;
+  handlers.inbox=()=>({unread:latest.reduce((sum,row)=>sum+row.count,extra),latest});
+@@ -16814,8 +16814,8 @@
+  assert.ok(await box.locator(":scope > summary").evaluate(el=>el===document.activeElement));
+ });
+ 
+-async function sharedUsePage(t,{width=390,fresh=300}={}){
+-  const f=await portal(t,{width}),{p,open,user,handlers}=f;
++async function sharedUsePage(t,{width=390,fresh=300,wheel=false}={}){
++  const f=await portal(t,{width,wheel}),{p,open,user,handlers}=f;
+   user.fresh_until=now+fresh;
+   const base={actor:"peer",name:"Ren",at:now-10,allowed:true,blocked:false,reason:"",state:"delivered",
+     reference:0,request:{signature:"hidden proof"},notes:"hidden note",query:"hidden query",code:"hidden source"};
+@@ -31545,7 +31545,7 @@
+ for(const width of [320,1180])test("Shared resource keyboard · approval expiry retains safe focus at "+width,async t=>{
+  const {p,cards,posts,queries}=await sharedUsePage(t,{width,fresh:14});await p.setViewportSize({width,height:340});
+  await cards.locator("summary").first().click();const action=cards.getByRole("button",{name:"Restrict",exact:true}),confirm=p.locator("#uses-confirm a");
+- await cards.locator("summary").first().focus();await p.keyboard.press("Tab");await action.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));const before=await receiptFocus(action);assert.ok(before.focus&&before.full&&before.hit&&(width!==320||before.height>=44),JSON.stringify(before));
++ await cards.locator("summary").first().focus();await p.keyboard.press("Tab");await focusReceipt(action);const before=await receiptFocus(action);assert.ok(before.focus&&before.full&&before.hit&&(width!==320||before.height>=44),JSON.stringify(before));
+  await p.clock.fastForward(15000);await confirm.waitFor();assert.ok(await action.isDisabled());
+  const after=await receiptFocus(confirm);
+  assert.deepEqual(posts,[]);assert.deepEqual(queries,[null]);assert.ok(after.focus&&after.full&&after.hit&&(width!==320||after.height>=44),JSON.stringify(after));assert.ok(await confirm.evaluate(el=>el.matches(":focus-visible")));
+@@ -31644,9 +31644,9 @@
+ });
+ 
+ for(const width of [320,1180])for(const newer of ["wheel","focus"])test("Shared resource keyboard guard · expiry respects newer "+newer+" at "+width,async t=>{
+- const {p,cards,posts,queries}=await sharedUsePage(t,{width,fresh:14});await p.setViewportSize({width,height:340});
++ const {p,cards,posts,queries}=await sharedUsePage(t,{width,fresh:14,wheel:newer==="wheel"});await p.setViewportSize({width,height:340});
+  await cards.locator("summary").first().click();const action=cards.getByRole("button",{name:"Restrict",exact:true}),confirm=p.locator("#uses-confirm a"),outside=p.locator("#work-back");
+- await cards.locator("summary").first().focus();await p.keyboard.press("Tab");await action.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
++ await cards.locator("summary").first().focus();await p.keyboard.press("Tab");await focusReceipt(action);
+  const before=await receiptFocus(action);assert.ok(before.focus&&before.full&&before.hit,JSON.stringify(before));
+  if(newer==="wheel"){
+   const r=await action.boundingBox();await p.mouse.move(r.x+r.width/2,r.y+r.height/2);await p.mouse.wheel(0,-4000);await p.waitForFunction(()=>scrollY===0);
+@@ -61480,7 +61480,7 @@
+ // without an Inbox dialog visit or any decision/action being activated.
+ for(const width of [320,1180])for(const mode of ["retired","no inbox","surviving","newer","parked","parked visible"])
+ test("Work passive · direct attention launcher "+width+" "+mode,async t=>{
+- const {p,open,handlers,posts,reads,items,dialog}=await decisionFixture(t,width);
++ const {p,open,handlers,posts,reads,items,dialog}=await decisionFixture(t,width,{wheel:mode.startsWith("parked")});
+  const question=items[0],other={...question,id:14,revision:19,title:"Fictional second question"};
+  items.push(other,...Array.from({length:8},(_,i)=>({id:30+i,category:"Case",title:"Fictional open report "+i,lead_id:"eng",status:"active",updated_at:now-i-100})));
+  let projection=true;const pending=()=>items.filter(row=>row.category==="Decision");
+@@ -61787,7 +61787,9 @@
+  await field.evaluate(el=>el.setCustomValidity(""));await save.evaluate(button=>button.form.dispatchEvent(new SubmitEvent("submit",{bubbles:true,cancelable:true,submitter:button})));
+  await p.waitForTimeout(100);assert.deepEqual(posts,[]);assert.equal(await field.inputValue()===raw,true);
+  await field.fill(core+"A");assert.equal(await field.inputValue().then(v=>v.length),1001);assert.ok(await field.evaluate(el=>!el.validity.valid));
+- await save.click();assert.deepEqual(posts,[]);
++ // The previous native validity prompt can cover Save while the field is invalid.
++ // A second native Enter attempts submission without dismissing or bypassing it.
++ await field.press("Enter");await p.waitForTimeout(100);assert.deepEqual(posts,[]);
+  await field.fill(raw);await field.focus();await p.keyboard.press("End");await p.keyboard.press("Backspace");
+  assert.equal(await field.inputValue()===value,true);assert.ok(await field.evaluate(el=>el.validity.valid));assert.equal(await field.getAttribute("aria-invalid"),null);
+  // Existing typed edge whitespace normalization stays unchanged.
