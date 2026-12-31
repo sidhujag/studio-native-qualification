@@ -1,0 +1,36 @@
+diff --git a/tests/apps_native_panel.cjs b/tests/apps_native_panel.cjs
+index 99a84ff..a19ac04 100644
+--- a/tests/apps_native_panel.cjs
++++ b/tests/apps_native_panel.cjs
+@@ -1590,17 +1590,29 @@
+  }
+  await p.waitForTimeout(150);const chosen=await geometry();
+  if(mode==="clipped"||mode==="wheel")assert.equal(chosen.y,0);else assert.equal(chosen.y,pending.y,JSON.stringify({pending,chosen}));
+- await pane.evaluate(el=>{window.updateFocusScroll={reveals:[],writes:[]};const native=Element.prototype.scrollIntoView;Element.prototype.scrollIntoView=function(...args){if(el.contains(this)&&this.matches(".ap-row,.ap-btn,.ap-search input"))updateFocusScroll.reveals.push(this.className);return native.apply(this,args);};const position=Object.getOwnPropertyDescriptor(Element.prototype,"scrollTop");Object.defineProperty(el,"scrollTop",{configurable:true,get(){return position.get.call(this);},set(value){updateFocusScroll.writes.push(value);return position.set.call(this,value);}});});
++ await pane.evaluate(el=>{window.updateFocusScroll={reveals:[],writes:[],restores:[]};const native=Element.prototype.scrollIntoView;Element.prototype.scrollIntoView=function(...args){if(el.contains(this)&&this.matches(".ap-row,.ap-btn,.ap-search input"))updateFocusScroll.reveals.push(this.className);return native.apply(this,args);};const position=Object.getOwnPropertyDescriptor(Element.prototype,"scrollTop");Object.defineProperty(el,"scrollTop",{configurable:true,get(){return position.get.call(this);},set(value){const before=position.get.call(this);updateFocusScroll.writes.push(value);const result=position.set.call(this,value);updateFocusScroll.restores.push({before,value,after:position.get.call(this),max:this.scrollHeight-this.clientHeight});return result;}});});
+  await p.evaluate(()=>fx.finish());const current=p.locator(".ap-list .ap-row").filter({hasText:"Current exact release"});await current.waitFor();
+  const after=await geometry(),motion=await p.evaluate(()=>updateFocusScroll);console.log("UPDATES_MOTION",JSON.stringify({width,mode,before,pending,chosen,after,motion}));
+  assert.ok(await current.evaluate(el=>el===document.activeElement));
+  if(mode==="boundary wheel"){
+    assert.ok(after.visible,JSON.stringify(after));
+    assert.equal(motion.reveals.length,1);
+    await settledUpdateVisible(current);
+  }else{
+    assert.equal(after.y,Math.min(chosen.y,after.max),JSON.stringify({chosen,after}));
+-   assert.deepEqual(motion.reveals,[]);assert.deepEqual(motion.writes,[]);
++   assert.deepEqual(motion.reveals,[]);
++   if(mode==="native return keys"){
++     // Native focus or content replacement may itself shift the viewport.
++     // Permit only a real correction to the reader’s chosen clamped offset.
++     const target=Math.min(chosen.y,after.max);
++     assert.ok(motion.writes.length<=1,JSON.stringify(motion));
++     assert.equal(motion.restores.length,motion.writes.length);
++     for(const restore of motion.restores){
++       assert.notEqual(restore.before,target);assert.equal(restore.value,target);
++       assert.equal(restore.after,target);assert.equal(restore.max,after.max);
++     }
++     if(motion.writes.length)assert.deepEqual(motion.writes,[target]);
++   }else assert.deepEqual(motion.writes,[]);
+  }
+  assert.equal(await filter.inputValue(),"release");
+  assert.deepEqual((await calls(p,"updates")).map(d=>d.after??0),[0,12,12]);assert.deepEqual(await calls(p,"changes"),[]);assert.deepEqual(await calls(p,"call"),[]);assert.deepEqual(await calls(p,"acknowledge"),[]);
