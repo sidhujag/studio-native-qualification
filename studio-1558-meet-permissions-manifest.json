@@ -1,0 +1,76 @@
+{
+  "test_meet_permissions": [
+    {
+      "module": "tests.test_meet_permissions",
+      "names": [
+        "MeetPermissions.test_worker_and_api_both_require_the_current_approval",
+        "MeetPermissions.test_owner_status_is_read_only_and_downgrade_removes_own_join",
+        "MeetPermissions.test_loss_of_voice_never_exposes_owner_actions_or_own_join",
+        "MeetPermissions.test_private_only_voice_cannot_clear_stay_out_or_trigger_a_handoff",
+        "MeetPermissions.test_approved_private_call_can_still_transfer"
+      ]
+    }
+  ],
+  "test_independent_voice": [
+    {
+      "module": "tests.test_independent_voice",
+      "names": [
+        "IndependentVoice.test_independent_calls_need_own_consent_and_current_paired_route",
+        "IndependentVoice.test_owner_call_presence_skips_expired_history",
+        "IndependentVoice.test_current_call_marker_skips_retired_history",
+        "IndependentVoice.test_call_presence_index_eager_read_and_atomic_writer_rollback",
+        "IndependentVoice.test_cli_defaults_to_status_and_first_placement_does_not_reset_a_withdrawal",
+        "IndependentVoice.test_lost_ack_and_withdrawal_while_operator_off_do_not_replay",
+        "IndependentVoice.test_no_transfer_to_another_placement_or_old_decision_after_a_move_back",
+        "IndependentVoice.test_private_call_and_owner_text_work_without_opening_shared_work",
+        "IndependentVoice.test_early_and_late_withdrawal_cannot_revive_a_ticket",
+        "IndependentVoice.test_private_speech_stays_local_while_deliberate_typed_request_reaches_same_call",
+        "IndependentVoice.test_withdrawing_during_a_late_transcript_cancels_the_pending_followup",
+        "IndependentVoice.test_signed_opt_in_review_is_bound_to_one_build_and_one_revision",
+        "IndependentVoice.test_poll_and_admission_require_the_same_signed_seat_and_invited_address",
+        "IndependentVoice.test_meet_owner_dm_and_receipt_survive_but_same_visit_revocation_stops_sends",
+        "IndependentVoice.test_a_move_without_withdrawal_stops_screen_and_delivery_before_next_poll",
+        "IndependentVoice.test_private_signed_worker_answer_is_context_for_its_original_meet_only"
+      ]
+    }
+  ],
+  "test_org_attendance": [
+    {
+      "module": "tests.test_org_attendance",
+      "names": [
+        "Attendance.test_another_watcher_shortens_admission_and_drops_all_transcript_uploads",
+        "Attendance.test_repeated_poll_and_actor_action_leave_the_current_schema_alone",
+        "Attendance.test_calendar_poll_order_including_empty_result_and_replacement",
+        "Attendance.test_unsent_creation_expires_but_an_uncertain_visit_blocks_new_event_id",
+        "Attendance.test_privacy_follows_overlapping_replacements_without_following_the_link_forever",
+        "Attendance.test_shortened_authorization_does_not_confirm_departure",
+        "Attendance.test_unknown_admission_blocks_changed_start_and_renamed_invitee_in_same_meeting",
+        "Attendance.test_mixed_cutoff_receipt_settles_without_any_stored_speech",
+        "Attendance.test_all_active_roles_have_the_same_choices_and_no_calendar_link",
+        "Attendance.test_closing_slot_protects_final_usage_during_redial_and_second_watcher",
+        "Attendance.test_cleanup_of_a_named_bot_after_early_calendar_end_cannot_readmit_it",
+        "Attendance.test_no_status_or_command_can_borrow_another_members_invitation",
+        "Attendance.test_no_return_if_address_link_or_invitation_changes_or_if_calendar_goes_stale",
+        "Attendance.test_legacy_ticket_never_opens_again_and_private_call_blocks_admission",
+        "Attendance.test_no_return_before_departure_confirmation_and_with_ambiguous_admission",
+        "Attendance.test_voice_reconnect_then_leave_holds_through_lost_receipt_and_removes_late_words",
+        "Attendance.test_withdrawal_drops_queued_work_without_losing_terminal_receipt",
+        "Attendance.test_private_voice_transfers_after_hangup_and_cannot_reuse_the_old_offer"
+      ]
+    }
+  ],
+  "test_app_meet_pages": [
+    {
+      "module": "tests.test_app_meet_pages",
+      "names": [
+        "Pages.test_headless_owner_follows_next_and_targets_last_without_guessing",
+        "Pages.test_removed_cursor_stays_usable_and_later_ambiguous_or_stale_rows_are_skipped",
+        "Pages.test_multiple_empty_raw_pages_preserve_visible_cursor_and_exact_current_identity",
+        "Pages.test_small_complete_page_and_exact_id_precedence",
+        "Pages.test_follow_tracks_connection_changes_and_ignores_ordinary_heartbeats",
+        "Pages.test_deep_visit_change_triggers_follow_and_rechecks_actions",
+        "Pages.test_large_seek_and_follow_do_not_expand_the_roster"
+      ]
+    }
+  ]
+}
