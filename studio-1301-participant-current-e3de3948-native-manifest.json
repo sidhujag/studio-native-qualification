@@ -1,0 +1,80 @@
+{
+  "base": "e3de3948fc446fe3742a817bcd6091eeafbcc650",
+  "tree": "95f9d58c89b5b1dda98f6afc93d2a72e546f441a",
+  "lanes": {
+    "activity": [
+      {
+        "module": "tests.test_org_activity",
+        "defined_ids": [
+          "tests.test_org_activity.Activity.test_unrelated_chat_and_private_drafts_do_not_infer_an_assignment",
+          "tests.test_org_activity.Activity.test_confirmed_submission_manager_outcome_and_reopening",
+          "tests.test_org_activity.Activity.test_owner_submission_is_not_ordinary_owner_chat",
+          "tests.test_org_activity.Activity.test_pages_skip_superseded_submitted_revisions",
+          "tests.test_org_activity.Activity.test_manager_change_preserves_the_actual_proposer_and_current_supervisor",
+          "tests.test_org_activity.Activity.test_tied_pages_and_current_lead_after_handoff",
+          "tests.test_org_activity.Activity.test_read_snapshot_batches_selected_owner_project_and_case_cards",
+          "tests.test_org_activity.Activity.test_history_cursor_and_read_only_snapshot",
+          "tests.test_org_activity.Activity.test_malformed_and_unknown_keys_do_not_fall_back_to_latest",
+          "tests.test_org_activity.Activity.test_private_simulation_stays_out",
+          "tests.test_org_activity.Activity.test_support_case_shows_only_recorded_outcomes"
+        ]
+      }
+    ],
+    "participant": [
+      {
+        "module": "tests.test_participant_work_project_pages",
+        "defined_ids": [
+          "tests.test_participant_work_project_pages.ParticipantProjectPages.test_project_pages_match_full_visible_history_without_reopening_archive"
+        ]
+      },
+      {
+        "module": "tests.test_worklog.Worklog.test_signed_candidate_pages_match_full_board_across_audiences_and_ties",
+        "defined_ids": [
+          "tests.test_worklog.Worklog.test_signed_candidate_pages_match_full_board_across_audiences_and_ties"
+        ]
+      },
+      {
+        "module": "tests.test_worklog.Worklog.test_title_search_pages_before_limit",
+        "defined_ids": [
+          "tests.test_worklog.Worklog.test_title_search_pages_before_limit"
+        ]
+      },
+      {
+        "module": "tests.test_worklog.Worklog.test_historical_member_title_search_matches_existing_list",
+        "defined_ids": [
+          "tests.test_worklog.Worklog.test_historical_member_title_search_matches_existing_list"
+        ]
+      },
+      {
+        "module": "tests.test_worklog.Worklog.test_exact_signed_worklog_projects_only_requested_branches",
+        "defined_ids": [
+          "tests.test_worklog.Worklog.test_exact_signed_worklog_projects_only_requested_branches"
+        ]
+      },
+      {
+        "module": "tests.test_worklog.Worklog.test_same_second_cursors_include_every_task_once",
+        "defined_ids": [
+          "tests.test_worklog.Worklog.test_same_second_cursors_include_every_task_once"
+        ]
+      },
+      {
+        "module": "tests.test_worklog.Worklog.test_bound_card_does_not_touch_unrelated_task_or_reused_id",
+        "defined_ids": [
+          "tests.test_worklog.Worklog.test_bound_card_does_not_touch_unrelated_task_or_reused_id"
+        ]
+      },
+      {
+        "module": "tests.test_worklog_pages.Pages.test_owner_chronology_matches_complete_board_and_preserves_detail_and_member_filter",
+        "defined_ids": [
+          "tests.test_worklog_pages.Pages.test_owner_chronology_matches_complete_board_and_preserves_detail_and_member_filter"
+        ]
+      },
+      {
+        "module": "tests.test_signed_task_discussion_scope.TaskDiscussion.test_exact_task_page_and_private_check",
+        "defined_ids": [
+          "tests.test_signed_task_discussion_scope.TaskDiscussion.test_exact_task_page_and_private_check"
+        ]
+      }
+    ]
+  }
+}
