@@ -1,0 +1,142 @@
+{
+  "base": "4f500ffd1fd283b13db4ad04bb4633dfdd53fc4d",
+  "lanes": {
+    "attention_adjacent": [
+      {
+        "defined_ids": [
+          "tests.test_agent_observation_attention.Attention.test_active_team_worker_considers_durable_replay_and_respects_privacy",
+          "tests.test_agent_observation_attention.Attention.test_attention_lane_not_starved_by_busy_shared_board",
+          "tests.test_agent_observation_attention.Attention.test_changed_page_before_attention_dispatch_gets_no_paid_replacement",
+          "tests.test_agent_observation_attention.Attention.test_changed_split_child_never_reserves_or_dispatches_replacement",
+          "tests.test_agent_observation_attention.Attention.test_current_actionable_receipt_keeps_original_observations",
+          "tests.test_agent_observation_attention.Attention.test_explicit_zero_charge_is_not_a_paid_failure_fence",
+          "tests.test_agent_observation_attention.Attention.test_indivisible_unfunded_item_does_not_block_short_later_observation",
+          "tests.test_agent_observation_attention.Attention.test_later_page_cannot_disclose_after_original_placement_leaves",
+          "tests.test_agent_observation_attention.Attention.test_lost_signed_reply_receipt_considers_only_exact_original_once",
+          "tests.test_agent_observation_attention.Attention.test_mixed_withheld_rows_have_safe_deliberate_disposition",
+          "tests.test_agent_observation_attention.Attention.test_new_attention_is_offered_after_older_pages_were_deliberately_left_pending",
+          "tests.test_agent_observation_attention.Attention.test_new_event_independent_idle_wake_and_private_lesson",
+          "tests.test_agent_observation_attention.Attention.test_new_observations_behind_deferred_page_are_independently_eligible",
+          "tests.test_agent_observation_attention.Attention.test_no_inference_for_idle_observations_or_agent_decline",
+          "tests.test_agent_observation_attention.Attention.test_ordinary_choice_recovery_does_not_apply_until_checkpoint",
+          "tests.test_agent_observation_attention.Attention.test_paid_failure_remains_fenced_after_original_page_is_repacked",
+          "tests.test_agent_observation_attention.Attention.test_retained_native_callback_and_authored_display_share_canonical_relevance",
+          "tests.test_agent_observation_attention.Attention.test_selected_later_page_does_not_dispatch_changed_page",
+          "tests.test_agent_observation_attention.Attention.test_split_pages_do_not_pay_again_for_unchanged_deferred_items_after_retention",
+          "tests.test_agent_observation_attention.Attention.test_typed_callback_private_awareness_and_unauthorized_other_placement",
+          "tests.test_agent_observation_attention.Attention.test_unfunded_full_page_splits_without_call_or_repeating_deferred_items",
+          "tests.test_agent_observation_attention.Attention.test_unknown_attention_receipt_has_no_disposition_or_automatic_retry",
+          "tests.test_agent_observation_attention.Attention.test_unknown_later_page_remains_single_unresolved_allocation",
+          "tests.test_agent_observation_attention.Attention.test_wake_approval_does_not_widen_on_legacy_or_revoked_grant",
+          "tests.test_agent_observation_attention.Attention.test_wake_stays_idle_after_exhausted_daily_calls",
+          "tests.test_agent_observation_attention.Attention.test_zero_tokens_without_actual_cost_remain_conservatively_fenced"
+        ],
+        "module": "tests.test_agent_observation_attention"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_attention_recovery.HostedAttentionRecovery.test_empty_pending_does_not_settle_or_replay_unknown_receipt",
+          "tests.test_agent_attention_recovery.HostedAttentionRecovery.test_empty_wake_skips_terminal_work_history_but_preserves_current_allocation",
+          "tests.test_agent_attention_recovery.HostedAttentionRecovery.test_reconciled_paid_failure_does_not_resurface_original_inputs",
+          "tests.test_agent_attention_recovery.HostedAttentionRecovery.test_reconciled_zero_charge_failure_allows_later_consideration",
+          "tests.test_agent_attention_recovery.LocalAttentionRecovery.test_empty_pending_does_not_settle_or_replay_unknown_receipt",
+          "tests.test_agent_attention_recovery.LocalAttentionRecovery.test_empty_wake_skips_terminal_work_history_but_preserves_current_allocation",
+          "tests.test_agent_attention_recovery.LocalAttentionRecovery.test_reconciled_paid_failure_does_not_resurface_original_inputs",
+          "tests.test_agent_attention_recovery.LocalAttentionRecovery.test_reconciled_zero_charge_failure_allows_later_consideration"
+        ],
+        "module": "tests.test_agent_attention_recovery"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_continuation.Standing.test_agent_can_pause_then_resume_on_next_eligible_poll",
+          "tests.test_agent_continuation.Standing.test_confirmed_one_call_failure_is_ranked_without_granting_work",
+          "tests.test_agent_continuation.Standing.test_legitimate_clarification_or_decline_is_not_a_ranked_failure",
+          "tests.test_agent_continuation.Standing.test_plain_goal_uses_standing_cap_and_model_can_finish_or_continue",
+          "tests.test_agent_continuation.Standing.test_reapproval_and_unarmed_worker_cannot_widen_or_claim",
+          "tests.test_agent_continuation.Standing.test_scope_and_smaller_allocations_without_widening_standing_grants",
+          "tests.test_agent_continuation.Standing.test_unknown_does_not_retry_or_become_ordinary_after_disable"
+        ],
+        "module": "tests.test_agent_continuation"
+      }
+    ],
+    "attention_cards": [
+      {
+        "defined_ids": [
+          "tests.test_agent_attention_cards.AttentionCards.test_active_button_is_data_not_response_authority",
+          "tests.test_agent_attention_cards.AttentionCards.test_combined_grants_preserve_read_only_attention_choices",
+          "tests.test_agent_attention_cards.AttentionCards.test_lacking_channel_grant_does_not_read",
+          "tests.test_agent_attention_cards.AttentionCards.test_revoked_local_capability_before_dispatch_spends_no_read",
+          "tests.test_agent_attention_cards.AttentionCards.test_same_stamp_expired_affordance_blocks_stale_projection",
+          "tests.test_agent_attention_cards.AttentionCards.test_selected_card_withdrawn_after_provider_connect_is_not_posted",
+          "tests.test_agent_attention_cards.AttentionCards.test_selected_current_card_gets_one_fresh_post",
+          "tests.test_agent_attention_cards.AttentionCards.test_selected_expired_display_card_uses_exact_signed_read",
+          "tests.test_agent_attention_cards.AttentionCards.test_signed_changed_revision_never_enters_model",
+          "tests.test_agent_attention_cards.AttentionCards.test_successful_read_then_changed_stamp_blocks_next_model",
+          "tests.test_agent_attention_cards.AttentionCards.test_successful_read_then_withdrawal_blocks_next_model",
+          "tests.test_agent_attention_cards.AttentionCards.test_unselected_card_does_not_read",
+          "tests.test_agent_attention_cards.AttentionCards.test_withdrawn_card_is_not_exposed_or_retried_as_new_operation"
+        ],
+        "module": "tests.test_agent_attention_cards"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_attention_offer_history.AttentionOfferHistory.test_current_exposure_and_unspent_split_retain_exact_behavior",
+          "tests.test_agent_attention_offer_history.AttentionOfferHistory.test_dense_completed_attention_history_does_not_reopen",
+          "tests.test_agent_attention_offer_history.AttentionOfferHistory.test_idle_wake_upgrades_existing_loops_without_retrying_an_unknown_call",
+          "tests.test_agent_attention_offer_history.AttentionOfferHistory.test_sparse_ordinary_completed_loop_history_does_not_reopen"
+        ],
+        "module": "tests.test_agent_attention_offer_history"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_native_attention.CompactObservationContract.test_all_native_providers_accept_only_current_exact_local_dispositions",
+          "tests.test_agent_native_attention.NativeAttention.test_chat_attention_uses_same_private_context_without_widening_selected_page",
+          "tests.test_agent_native_attention.NativeAttention.test_empty_provider_response_is_not_a_completed_consideration",
+          "tests.test_agent_native_attention.NativeAttention.test_local_attention_natural_text_and_optional_reflection_without_disposition",
+          "tests.test_agent_native_attention.NativeAttention.test_native_discard_is_explicit_and_never_resurrects_owned_thought",
+          "tests.test_agent_native_attention.NativeAttention.test_native_explicit_delivery_cue_settles_once_without_inventing_text",
+          "tests.test_agent_native_attention.NativeAttention.test_native_local_attention_can_recall_within_original_allowance",
+          "tests.test_agent_native_attention.NativeAttention.test_native_reminder_replacement_settles_once_after_local_disposition",
+          "tests.test_agent_native_attention.NativeAttention.test_native_study_management_and_resource_use_same_private_context",
+          "tests.test_agent_native_attention.NativeAttention.test_optional_defer_and_remember_can_accompany_actual_recall",
+          "tests.test_agent_native_attention.NativeAttention.test_optional_defer_preserves_pending_sources_without_repeated_wake",
+          "tests.test_agent_native_attention.NativeAttention.test_standalone_native_replacement_learns_once_without_blocking_its_own_review",
+          "tests.test_agent_native_attention.NativeAttention.test_valid_empty_words_local_consideration_completes_without_fabricated_answer"
+        ],
+        "module": "tests.test_agent_native_attention"
+      }
+    ],
+    "followthrough": [
+      {
+        "defined_ids": [
+          "tests.test_agent_followthrough.FollowThrough.test_accepted_offer_survives_another_volunteers_update",
+          "tests.test_agent_followthrough.FollowThrough.test_accepted_team_handoff_ends_continuation",
+          "tests.test_agent_followthrough.FollowThrough.test_continuation_does_not_extend_call_allowance",
+          "tests.test_agent_followthrough.FollowThrough.test_declined_public_handoff_cannot_use_revoked_model",
+          "tests.test_agent_followthrough.FollowThrough.test_declined_public_handoff_does_not_extend_exhausted_allowance",
+          "tests.test_agent_followthrough.FollowThrough.test_declined_public_handoff_does_not_reopen_considered_continuation",
+          "tests.test_agent_followthrough.FollowThrough.test_declined_public_handoff_restores_explicit_progress_continuation",
+          "tests.test_agent_followthrough.FollowThrough.test_declined_public_handoff_restores_unconsumed_continuation",
+          "tests.test_agent_followthrough.FollowThrough.test_declined_team_handoff_restores_unconsumed_continuation",
+          "tests.test_agent_followthrough.FollowThrough.test_dropped_commitment_does_not_wake",
+          "tests.test_agent_followthrough.FollowThrough.test_explicit_continuation_can_skip_or_be_replaced",
+          "tests.test_agent_followthrough.FollowThrough.test_explicit_progress_continuation_recovers_once_and_finishes",
+          "tests.test_agent_followthrough.FollowThrough.test_lost_volunteer_receipt_recovers_one_followup_only",
+          "tests.test_agent_followthrough.FollowThrough.test_manual_replacement_before_progress_wake_retires_original_event",
+          "tests.test_agent_followthrough.FollowThrough.test_no_authority_to_use_revoked_model",
+          "tests.test_agent_followthrough.FollowThrough.test_no_followup_beyond_personal_call_limit",
+          "tests.test_agent_followthrough.FollowThrough.test_no_new_approval_for_manual_or_preexisting_commitment",
+          "tests.test_agent_followthrough.FollowThrough.test_sending_a_handoff_consumes_the_followup",
+          "tests.test_agent_followthrough.FollowThrough.test_skip_consumes_only_one_followup_even_with_paid_authority",
+          "tests.test_agent_followthrough.FollowThrough.test_stopped_approval_cannot_wake",
+          "tests.test_agent_followthrough.FollowThrough.test_submission_from_another_worker_already_finished_the_commitment",
+          "tests.test_agent_followthrough.FollowThrough.test_submit_after_other_volunteer_without_any_new_post",
+          "tests.test_agent_followthrough.FollowThrough.test_unavailable_then_reopened_opportunity_allows_only_one_decision",
+          "tests.test_agent_followthrough.FollowThrough.test_update_from_another_worker_already_advanced_the_commitment"
+        ],
+        "module": "tests.test_agent_followthrough"
+      }
+    ]
+  },
+  "tree": "bc54049fe15735b89b419ff6c2793321639ed202"
+}
