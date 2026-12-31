@@ -73,7 +73,7 @@ jobs:
           test "$(git -C "$work/source" hash-object 'tests/call_stage.cjs')" = '2c353f5de279d2927ccfb5e867449c853149fe0b'
           test "$(git -C "$work/source" hash-object 'tests/stage_unicode_labels.cjs')" = 'adfca5603aee76faa8e9d44d72ba1935d915602c'
           test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = '6fb065d9a0fc8ac4f80053be038c14ddc7242c0a'
-          test "$(git -C "$work/source" hash-object 'studio/org_learning.py')" = '6a22b52485daaad6027a4e38ba6858e4cea021c0'
+          test "$(git -C "$work/source" hash-object 'studio/org_learning.py')" = '379c5570d1d9d6ce831422c861310a71b34ebf30'
           test "$(git -C "$work/source" hash-object 'portal/app.js')" = '23f24d97825d51e61f92b9ccc37efbfe71b939ce'
           # Existing direct native WebKit adapter. The only qualification fixture
           # overlay replaces inaccessible synthetic HTTPS origins with distinct
