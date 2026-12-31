@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/studio-signed-card-names-paired.yml']
+    paths: ['.github/workflows/studio-signed-card-names-paired-native.yml']
 permissions:
   contents: read
 env:
