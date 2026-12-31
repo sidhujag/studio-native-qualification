@@ -1,0 +1,109 @@
+{
+  "base": "394ef3f852790e74202e87283ce9df2b31e4506b",
+  "tree": "7a6524c5466c658948fdd226dcb4b40eeb1c57a1",
+  "lanes": {
+    "community": [
+      {
+        "module": "tests.test_org_community",
+        "defined_ids": [
+          "tests.test_org_community.Community.test_disabled_roles_decline_and_individual_authority",
+          "tests.test_org_community.Community.test_project_posts_are_grouped_only_for_authorized_invitations",
+          "tests.test_org_community.Community.test_repeatable_evidence_preserves_windows_with_bounded_project_reads",
+          "tests.test_org_community.Community.test_viewer_membership_reads_do_not_scale_with_unrelated_projects",
+          "tests.test_org_community.Community.test_general_project_accepts_exact_external_github_source",
+          "tests.test_org_community.Community.test_signed_in_public_question_is_real_and_confirmation_is_requester_only",
+          "tests.test_org_community.Community.test_earlier_window_and_actual_return_withdrawal_and_missing",
+          "tests.test_org_community.Community.test_no_credit_for_an_invite_a_login_or_an_early_return",
+          "tests.test_org_community.Community.test_retired_domain_presets_and_actions_do_not_create_receipts",
+          "tests.test_org_community.Community.test_proposals_owner_feedback_removed_access_and_retry",
+          "tests.test_org_community.Community.test_withdraw_during_prepared_reply_does_not_match_next_case",
+          "tests.test_org_community.Community.test_same_person_cannot_fill_sample_and_late_confirmations_do_not_change_results",
+          "tests.test_org_community.Community.test_return_is_voluntary_and_aggregate_is_replaceable_after_full_withdrawal",
+          "tests.test_org_community.Community.test_scope_is_fixed_and_only_human_confirmations_count",
+          "tests.test_org_community.Community.test_private_confirmation_cannot_resolve_or_erase_public_support",
+          "tests.test_org_community.Community.test_signed_in_api_scope_with_no_external_network_and_native_pg",
+          "tests.test_org_community.PostgresCommunityReference.test_general_project_uses_same_exact_reference_and_scope"
+        ]
+      },
+      {
+        "module": "tests.test_community_fresh",
+        "defined_ids": [
+          "tests.test_community_fresh.PostgresFreshCommunity.test_invite_freshness_expires_after_preflight",
+          "tests.test_community_fresh.PostgresFreshCommunity.test_historical_replay_rechecks_current_login_not_freshness",
+          "tests.test_community_fresh.PostgresFreshCommunity.test_answer_freshness_expires_before_commit",
+          "tests.test_community_fresh.PostgresFreshCommunity.test_fresh_confirmation_must_be_the_original_owner_session",
+          "tests.test_community_fresh.PostgresFreshCommunity.test_first_invite_rolls_back_after_native_write",
+          "tests.test_community_fresh.PostgresFreshCommunity.test_reply_rolls_back_after_native_write"
+        ]
+      }
+    ],
+    "learning": [
+      {
+        "module": "tests.test_org_learning",
+        "defined_ids": [
+          "tests.test_org_learning.Learning.test_read_snapshot_reuses_direct_control_ancestors_without_hiding_withdrawal",
+          "tests.test_org_learning.Learning.test_empty_get_and_replay_never_write_or_award",
+          "tests.test_org_learning.Learning.test_all_42_members_can_initiate_and_only_authorized_role_can_start",
+          "tests.test_org_learning.Learning.test_simultaneous_distinct_metrics_conflict_requires_aster",
+          "tests.test_org_learning.Learning.test_independent_reviews_rejection_and_challenge_preserve_history",
+          "tests.test_org_learning.Learning.test_reviewers_retiring_before_adoption_require_a_fresh_check",
+          "tests.test_org_learning.Learning.test_owner_source_dedup_missing_cost_and_controls",
+          "tests.test_org_learning.Learning.test_negative_result_disproves_hypothesis_and_can_inform_next_method",
+          "tests.test_org_learning.Learning.test_simulations_are_rehearsals_only",
+          "tests.test_org_learning.Learning.test_both_periods_need_known_denominators_and_a_complete_window",
+          "tests.test_org_learning.Learning.test_boundaries_direction_and_hard_stops",
+          "tests.test_org_learning.Learning.test_validation_and_failed_actions_are_atomic",
+          "tests.test_org_learning.Learning.test_stopping_an_open_review_prevents_stale_verification",
+          "tests.test_org_learning.Learning.test_no_lesson_distribution_by_default_and_no_bounded_budget_claim_on_missing_cost",
+          "tests.test_org_learning.Learning.test_prior_window_and_method_are_fixed_by_version",
+          "tests.test_org_learning.Learning.test_threshold_uses_exact_counts_even_when_display_rounds_up",
+          "tests.test_org_learning.Learning.test_cannot_reroute_evidence_or_override_identity_by_payload",
+          "tests.test_org_learning.Onboarding.test_two_week_improvement_and_trial_withdrawal",
+          "tests.test_org_learning.Onboarding.test_two_week_improvement_and_control_withdrawal",
+          "tests.test_org_learning.Onboarding.test_small_unpaired_cohort_has_no_claim_and_cannot_be_backdated",
+          "tests.test_org_learning.Onboarding.test_after_the_fact_registration_is_descriptive_only",
+          "tests.test_org_learning.ConcurrentStudies.test_simultaneous_aster_choices_and_aggregate_uploads_have_one_winner"
+        ]
+      },
+      {
+        "module": "tests.test_org_subject_learning",
+        "defined_ids": [
+          "tests.test_org_subject_learning.OwnerSubjects.test_exact_older_negative_remains_readable_without_starting_a_trial",
+          "tests.test_org_subject_learning.OwnerSubjects.test_same_subject_repeated_by_a_second_member_requires_a_new_result",
+          "tests.test_org_subject_learning.OwnerSubjects.test_cold_readers_choose_distinct_exact_evidence_without_starting_work",
+          "tests.test_org_subject_learning.OwnerSubjects.test_private_findings_do_not_enter_shared_lessons",
+          "tests.test_org_subject_learning.OwnerSubjects.test_private_repeat_retires_recommendation_but_preserves_study_history",
+          "tests.test_org_subject_learning.OwnerSubjects.test_temporary_reader_role_cannot_read_or_act_on_exact_study",
+          "tests.test_org_subject_learning.CommunitySubjects.test_independent_controls_with_the_same_kind_and_metric"
+        ]
+      },
+      {
+        "module": "tests.test_cloud_learning",
+        "defined_ids": [
+          "tests.test_cloud_learning.Permissions.test_cold_read_is_private_local_metadata_and_never_grants_authority",
+          "tests.test_cloud_learning.Permissions.test_retired_central_draft_registration_never_offers_new_authority",
+          "tests.test_cloud_learning.Permissions.test_grant_requires_exact_confirmation_and_finite_limits",
+          "tests.test_cloud_learning.Permissions.test_concurrent_retries_leave_one_receipt_and_do_not_reinstate_revoked_access",
+          "tests.test_cloud_learning.Permissions.test_previously_displayed_team_cannot_change_before_or_after_confirmation",
+          "tests.test_cloud_learning.Permissions.test_simulated_reader_is_ineligible_even_under_a_team_permission",
+          "tests.test_cloud_learning.Permissions.test_gone_target_can_be_paused_then_revoked_and_late_cost_is_preserved",
+          "tests.test_cloud_learning.Integrations.test_retired_central_social_and_rpc_targets_never_grant_authority",
+          "tests.test_cloud_learning.Integrations.test_registered_healthy_servers_do_not_offer_old_rollout_but_real_service_targets_remain",
+          "tests.test_cloud_learning.Studies.test_owner_desk_reuses_bounded_study_page_without_changing_costs",
+          "tests.test_cloud_learning.Studies.test_outcome_labels_follow_unconfirmed_study_costs",
+          "tests.test_cloud_learning.Studies.test_only_distinct_owner_aggregate_reports_are_recorded",
+          "tests.test_cloud_learning.Studies.test_simulation_has_no_measured_results_or_owner_observations",
+          "tests.test_cloud_learning.Studies.test_stop_after_cold_review_projection_checks_revision_and_deduplicates",
+          "tests.test_cloud_learning.Studies.test_community_rollup_never_takes_owner_counts_or_keeps_a_withdrawn_result",
+          "tests.test_cloud_learning.OwnerRoute.test_older_studies_remain_reachable_with_full_desk_totals",
+          "tests.test_cloud_learning.OwnerRoute.test_owner_read_only_and_fresh_write_gate_without_dispatch",
+          "tests.test_cloud_learning.OwnerRoute.test_authorization_rechecked_after_workspace_lock",
+          "tests.test_cloud_learning.OwnerRoute.test_cold_receipt_replay_needs_fresh_auth_and_returns_current_board",
+          "tests.test_cloud_learning.OwnerRoute.test_refresh_failure_cannot_roll_back_a_revocation",
+          "tests.test_cloud_learning.OwnerRoute.test_withdraw_closed_result_and_replay_after_restart",
+          "tests.test_cloud_learning.OwnerRoute.test_study_only_owner_actions_and_exact_response_contract"
+        ]
+      }
+    ]
+  }
+}

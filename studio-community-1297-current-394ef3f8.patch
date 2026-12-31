@@ -1,0 +1,161 @@
+diff --git a/studio/org_community.py b/studio/org_community.py
+index 02b5204..859c228 100644
+--- a/studio/org_community.py
++++ b/studio/org_community.py
+@@ -6,6 +6,7 @@ worker. Only an explicit, separate exchange can reach the assigned lead.
+ 
+ from . import org_roster
+ from hashlib import sha256
++from itertools import islice
+ import json
+ import re
+ from psycopg import IntegrityError
+@@ -316,9 +317,51 @@ def evidence(db, now):
+     return result
+ 
+ 
+-def _view(db, now, user, owner, viewers):
+-    result = dict(owner=owner,can_invite=owner and bool(viewers),now=now,projects=[])
+-    projects = db.execute("SELECT * FROM org_community_projects ORDER BY started DESC,id")
++def _batches(rows,size):
++    rows=iter(rows)
++    return iter(lambda:list(islice(rows,size)),[])
++
++
++def _posts(db, members, *, questions=None, now=None):
++    posts={}
++    if members:
++        # The owner already reads these exact authors' posts. Keep aggregate
++        # question facts separate from the visible post projection.
++        fields=("decided","confirmed","repeated")
++        extra=","+",".join(fields) if questions is not None else ""
++        active={m["id"]:m["project"] for m in members if m["state"]=="active" and m["updated"]<=now} if questions is not None else {}
++        # The owner's cross-project author vector is bounded too; the
++        # ordinary per-project reader/writer keeps its existing single read.
++        batches=_batches(members,256) if questions is not None else (members,)
++        for batch in batches:
++            for row in db.execute(f"""SELECT author,id,kind,body,source,state,reply,ticket,created{extra}
++                    FROM org_community_posts WHERE author=ANY(%s::bigint[])
++                    ORDER BY author,id DESC""",([m["id"] for m in batch],)):
++                post=dict(row)
++                author=post.pop("author")
++                if questions is not None:
++                    facts={key:post.pop(key) for key in fields}
++                    if post["kind"]=="question" and author in active:
++                        questions[active[author]].append(dict(author=author,**facts))
++                posts.setdefault(author,[]).append(post)
++    return posts
++
++
++def _project_rows(db, now, projects, user, owner):
++    if owner and db.repeatable_snapshot:
++        # Bound the current owner projection by batches of selected projects.
++        # Every author's post and current aggregate stays in the same snapshot.
++        for batch in _batches(projects,128):
++            members={p["id"]:[] for p in batch}
++            for row in db.execute("""SELECT * FROM org_community_members
++                WHERE project=ANY(%s::text[]) ORDER BY project,id""",(list(members),)):
++                members[row["project"]].append(row)
++            questions={p["id"]:[] for p in batch}
++            posts=_posts(db,[m for group in members.values() for m in group],questions=questions,now=now)
++            for p in batch:
++                people=members.pop(p["id"])
++                yield p,people,{m["id"]:posts.pop(m["id"],[]) for m in people},questions.pop(p["id"])
++        return
+     visible_members = {}
+     if not owner:
+         projects = list(projects)
+@@ -333,18 +376,16 @@ def _view(db, now, user, owner, viewers):
+                 (keys,[_hash(key,user.email) for key in keys])):
+                 visible_members.setdefault(member["project"],[]).append(member)
+     for p in projects:
+-        people = []
+         members = list(db.execute("""SELECT * FROM org_community_members WHERE project=%s AND (%s OR identity=%s)
+                                ORDER BY id""", (p["id"],owner,_hash(p["id"],user.email)))) if owner else visible_members.get(p["id"],[])
+-        posts = {}
+-        if members:
+-            # Each already visible invitation has its own bounded post list.
+-            # Read these together, without reopening another project's authors.
+-            for row in db.execute("""SELECT author,id,kind,body,source,state,reply,ticket,created
+-                    FROM org_community_posts WHERE author = ANY(%s::bigint[])
+-                    ORDER BY author,id DESC""",([member["id"] for member in members],)):
+-                post=dict(row)
+-                posts.setdefault(post.pop("author"),[]).append(post)
++        yield p,members,_posts(db,members),None
++
++
++def _view(db, now, user, owner, viewers):
++    result = dict(owner=owner,can_invite=owner and bool(viewers),now=now,projects=[])
++    projects = db.execute("SELECT * FROM org_community_projects ORDER BY started DESC,id")
++    for p,members,posts,questions in _project_rows(db,now,projects,user,owner):
++        people = []
+         for row in members:
+             item = {k:row[k] for k in ("id","revision","state","credit","first_action","returned")}
+             item["posts"] = posts.get(row["id"],[])
+@@ -353,7 +394,7 @@ def _view(db, now, user, owner, viewers):
+             project = dict(id=p["id"],label=p["label"],brief=p["brief"],kind=p["kind"],members=people,
+                            start=p["started"],initial_end=p["started"]+WEEK,end=p["started"]+2*WEEK)
+             if owner:
+-                project.update(evidence=list(_observations(db,p,now,members=members)),baseline=p["baseline"])
++                project.update(evidence=list(_observations(db,p,now,members=members,questions=questions)),baseline=p["baseline"])
+             result["projects"].append(project)
+     return result
+ 
+diff --git a/tests/test_org_community.py b/tests/test_org_community.py
+index baa797f..7a776d0 100644
+--- a/tests/test_org_community.py
++++ b/tests/test_org_community.py
+@@ -117,14 +117,14 @@ class Community(TestCase):
+             self.assertEqual(len(posts),count)
+             member_reads=[q for q in statements if "FROM org_community_members" in q]
+             if user.role=="owner":
+-                self.assertEqual(len(member_reads),2,"Each owner project member list is read once")
+-                self.assertTrue(all("AND (%s OR identity=%s)" in q for q in member_reads))
++                self.assertEqual(len(member_reads),1,"The current owner projects share a member read")
++                self.assertIn("project=ANY(%s::text[])",member_reads[0])
+             else:
+                 self.assertEqual(len(member_reads),1,"One exact viewer membership lookup")
+                 self.assertIn("m.project=wanted.project AND m.identity=wanted.identity",member_reads[0])
+                 self.assertIn("m.state IN ('active','invited')",member_reads[0])
+             return result
+-        report={p["id"]:p for p in read(self.a,2)}
++        report={p["id"]:p for p in read(self.a,1)}
+         self.assertEqual(set(report),{project,other})
+         # Standalone evidence batches exact aggregate fields in its snapshot.
+         with trace_statements() as statements, store.database(self.path) as db:
+@@ -188,6 +188,11 @@ class Community(TestCase):
+             with trace_statements() as old_queries:
+                 expected=human.evidence(db,self.now)
+             self.assertGreater(len(expected),128)
++            # The existing live writer path projects each selected project
++            # independently. It is also an exact complete owner read oracle.
++            viewers=frozenset(self.s.config.viewers)
++            with trace_statements() as writer_query:
++                owner=human._view(db,self.now,self.a,True,viewers)
+         with trace_statements() as statements, store.database(self.path) as db:
+             self.assertTrue(db.repeatable_snapshot)
+             self.assertEqual(human.evidence(db,self.now),expected)
+@@ -199,6 +204,23 @@ class Community(TestCase):
+         self.assertTrue(all("project=ANY(%s::text[])" in q for q in members+questions))
+         self.assertTrue(all("SELECT m.project,q.author,q.decided,q.confirmed,q.repeated" in q for q in questions))
+         self.assertGreater(len(old_queries),250)
++        with trace_statements() as owner_query:
++            current=human.route(self.s,self.a,now=self.now)
++        assert_read_only(writer_query);assert_read_only(owner_query)
++        self.assertEqual(current,owner)
++        self.assertEqual(len(current["projects"]),130)
++        self.assertEqual(sum("FROM org_community_members" in q for q in writer_query),130)
++        self.assertEqual(sum("FROM org_community_members" in q for q in owner_query),2)
++        self.assertEqual(sum("FROM org_community_posts WHERE author" in q for q in writer_query),130)
++        self.assertEqual(sum("FROM org_community_posts WHERE author" in q for q in owner_query),4)
++        self.assertGreater(sum("FROM org_community_posts q JOIN" in q for q in writer_query),120)
++        self.assertFalse(any("FROM org_community_posts q JOIN" in q for q in owner_query))
++        self.assertEqual(sum("FROM org_community_projects" in q for q in owner_query),1)
++        for project in current["projects"]:
++            for member in project["members"]:
++                self.assertNotIn("identity",member)
++                for post in member["posts"]:
++                    self.assertEqual(set(post),{"id","kind","body","source","state","reply","ticket","created"})
+ 
+     def test_viewer_membership_reads_do_not_scale_with_unrelated_projects(self):
+         from tests.native_pg_metrics import trace_statements
