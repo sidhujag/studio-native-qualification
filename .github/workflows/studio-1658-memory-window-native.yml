@@ -1,0 +1,120 @@
+name: "Studio exact recent work and reflection window"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1658-memory-window-native.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: baseline
+            head: 0d02cb3c8849957dd3389fe91a77cbe9dbc80363
+            tree: 8900d72ace0d53a61539369f9dab728a0dd4fb11
+          - lane: candidate
+            head: f82807915983367dc022ab08275687935405acd0
+            tree: 8b4993b9d7e86adfa3fb9ad1d0eee870ab99fff0
+    env:
+      LANE: ${{ matrix.lane }}
+      STUDIO_QUAL_HEAD: ${{ matrix.head }}
+      STUDIO_QUAL_TREE: ${{ matrix.tree }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-1602.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          while read -r path sha; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          studio/agent.py a0510eaa4621f946d7a5df338a4e5b52e7c50628
+          studio/agent_context.py 45ca0b48fe979b8aa588af5894e9f1b0084f49d2
+          studio/agent_memory.py 6e1cba61b30e86a1e0a549897ca7a74c09ed492a
+          studio/agent_recall.py 434dd4ca54b9701f78b78b97c7a3ca85cd14aad6
+          studio/agent_reflection.py 1c62476c713eb779be806c58c11c47d853aed272
+          studio/agent_iterative.py 3eee95dc0b1802529f5c7f2b8bbb3e05fc387894
+          studio/agent_inference.py c94064672b0f4ad54ccb142e11a90f48b050dd7a
+          tests/test_agent_recent_unpresented.py f08b86ec99207837d7a1697cba0e0e638fff904d
+          tests/native_work_fixture.py 3f47f29cda7fece7b14acfb11d9e8ff3b3c1beef
+          tests/test_agent_iterative.py cfd6531b18c1e80c45b236c68732cf4847f0c099
+          tests/test_agent_personal_reflections.py ab30eaf23d97bffc684ee102c32187a687da7549
+          PINS
+          if [ "$LANE" = baseline ]; then fixture=c1f65b1f2635a3d65351e27f63279ffb872f35a3; else fixture=e826b4e47066eaab4fc80237b847ec45fe4f160e; fi
+          test "$(git -C source hash-object tests/test_agent_iterative_memory.py)" = "$fixture"
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          export PATH="$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os,unittest
+          focal="tests.test_agent_iterative_memory.IterativeMemory.test_mixed_learning_and_responses_keep_direct_provenance_bounded"
+          if os.environ["LANE"]=="baseline":
+              suite=unittest.defaultTestLoader.loadTestsFromName(focal)
+              assert suite.countTestCases()==1
+              r=unittest.TextTestRunner(verbosity=2).run(suite)
+              assert r.testsRun==1 and len(r.failures)==1 and not r.errors and not r.skipped
+              assert r.failures[0][0].id()==focal and "6 != 4" in r.failures[0][1]
+              print("BASELINE_EXPECTED_FAILURE",focal,"6 != 4",flush=True)
+          else:
+              cases=[("tests.test_agent_iterative_memory.IterativeMemory",30),("tests.test_agent_recent_unpresented.RecentUnpresented",3)]
+              for name,n in cases:
+                  suite=unittest.defaultTestLoader.loadTestsFromName(name)
+                  assert suite.countTestCases()==n,(name,suite.countTestCases(),n)
+                  r=unittest.TextTestRunner(verbosity=2).run(suite)
+                  assert r.testsRun==n and not r.skipped and not r.expectedFailures and not r.unexpectedSuccesses
+                  assert r.wasSuccessful(),(r.failures,r.errors)
+                  print("QUAL_PASS",name,n,flush=True)
+              print("QUAL_TOTAL",33,0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-local.sh"
