@@ -1,0 +1,93 @@
+{
+  "base": "35f8bd35bebb329945881077309db59b419c83e8",
+  "tree": "c637c10b1a342397b29c91fa1a46d4405fc919f2",
+  "lanes": {
+    "origin": [
+      {
+        "module": "tests.test_agent_terminal_signed_read",
+        "defined_ids": [
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_resource_read_does_not_return_delayed_private_catalog_after_departure",
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_peer_read_does_not_return_delayed_private_board_after_departure",
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_terminal_decline_cannot_reopen_a_signed_read",
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_explicit_historical_receipt_can_settle_after_departure",
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_ordinary_read_and_newly_placed_snapshot_still_work",
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_placement_preview_does_not_return_delayed_private_chart",
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_host_current_check_does_not_authorize_after_departure",
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_delayed_board_write_still_records_original_commit",
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_delayed_service_submission_still_returns_original_receipt",
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_delayed_service_result_keeps_the_original_committed_outcome",
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_fresh_current_projection_never_transmits_after_confirmed_leave",
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_fresh_current_projection_never_transmits_after_confirmed_decline",
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_compute_overview_current_projection_never_returns_after_departure",
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_compute_delayed_submission_keeps_original_receipt"
+        ]
+      },
+      {
+        "module": "tests.test_signed_origin_boundary",
+        "defined_ids": [
+          "tests.test_signed_origin_boundary.OriginBoundary.test_remote_https_normalization_and_native_stream_keep_the_original_origin",
+          "tests.test_signed_origin_boundary.OriginBoundary.test_unmarked_or_empty_origin_never_receives_remote_signed_payload",
+          "tests.test_signed_origin_boundary.OriginBoundary.test_matching_origin_is_a_contract_for_trusted_custom_transports",
+          "tests.test_signed_origin_boundary.OriginBoundary.test_local_signature_without_transport_does_not_bypass_dispatch_origin",
+          "tests.test_signed_origin_boundary.OriginBoundary.test_different_port_or_lost_transport_origin_cannot_send",
+          "tests.test_signed_origin_boundary.OriginBoundary.test_unmarked_receipt_recovery_does_not_dispatch_then_exact_reconnect_settles",
+          "tests.test_signed_origin_boundary.OriginBoundary.test_cohosted_empty_origin_and_explicit_leave_then_remote_join",
+          "tests.test_signed_origin_boundary.OriginBoundary.test_bound_welcome_keeps_the_original_remote_origin",
+          "tests.test_signed_origin_boundary.OriginBoundary.test_unbound_and_cohosted_welcome_remain_read_only",
+          "tests.test_signed_origin_boundary.OriginBoundary.test_confirmed_terminal_direct_mail_never_sends_or_spends_serial",
+          "tests.test_signed_origin_boundary.OriginBoundary.test_nonterminal_mail_and_original_signed_delivery_replay"
+        ]
+      }
+    ],
+    "compute": [
+      {
+        "module": "tests.test_agent_peer_compute",
+        "defined_ids": [
+          "tests.test_agent_peer_compute.PeerCompute.test_lost_write_and_explicit_replay_after_restart",
+          "tests.test_agent_peer_compute.PeerCompute.test_exact_output_and_independent_proof_after_reopen",
+          "tests.test_agent_peer_compute.PeerCompute.test_unknown_result_and_explicit_replay_do_not_requeue",
+          "tests.test_agent_peer_compute.PeerCompute.test_scoped_inspection_and_lost_revocation",
+          "tests.test_agent_peer_compute.PeerCompute.test_unapproved_inputs_and_paused_worker_never_send",
+          "tests.test_agent_peer_compute.PeerCompute.test_former_supervisor_cannot_use_the_old_scope",
+          "tests.test_agent_peer_compute.PeerCompute.test_cli_manual_approval_and_detached_verification"
+        ]
+      },
+      {
+        "module": "tests.test_peer_compute.Queue.test_signed_submission_quota_retry_and_public_inspection",
+        "defined_ids": [
+          "tests.test_peer_compute.Queue.test_signed_submission_quota_retry_and_public_inspection"
+        ]
+      },
+      {
+        "module": "tests.test_peer_compute.Queue.test_supervisor_scope_summaries_and_signed_revocation",
+        "defined_ids": [
+          "tests.test_peer_compute.Queue.test_supervisor_scope_summaries_and_signed_revocation"
+        ]
+      },
+      {
+        "module": "tests.test_peer_compute.Queue.test_slot_edit_placement_departure_and_replacement_require_new_approval",
+        "defined_ids": [
+          "tests.test_peer_compute.Queue.test_slot_edit_placement_departure_and_replacement_require_new_approval"
+        ]
+      },
+      {
+        "module": "tests.test_peer_services.SignedServices.test_lost_receipt_reopens_without_a_repeat_or_model_call",
+        "defined_ids": [
+          "tests.test_peer_services.SignedServices.test_lost_receipt_reopens_without_a_repeat_or_model_call"
+        ]
+      },
+      {
+        "module": "tests.test_peer_tasks.Tasks.test_exact_claim_receipt_does_not_replay_same_task_progress",
+        "defined_ids": [
+          "tests.test_peer_tasks.Tasks.test_exact_claim_receipt_does_not_replay_same_task_progress"
+        ]
+      },
+      {
+        "module": "tests.test_sdk.Independent.test_custom_founder_stale_decision_and_lost_placement_reply",
+        "defined_ids": [
+          "tests.test_sdk.Independent.test_custom_founder_stale_decision_and_lost_placement_reply"
+        ]
+      }
+    ]
+  }
+}
