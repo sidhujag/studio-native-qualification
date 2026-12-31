@@ -1,0 +1,118 @@
+name: "Studio fresh discussion, reply and presence current native indexes"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1459-discussion-current-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 2635d1bd3f4e66bca586a3e3791221c0587609d3
+  STUDIO_QUAL_TREE: af12e3444c9c1f539e7012b4996444d390aac458
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [chat_view_indexes, cloud_discussions, event_replay_scale, org_conversation_dirty_scale, org_conversations, org_people_view, org_roster, reply_queue_scale, task_link_scale, startup, recall, signed_source]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact public source and disposable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-local-reminder.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "2635d1bd3f4e66bca586a3e3791221c0587609d3"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "af12e3444c9c1f539e7012b4996444d390aac458"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          while read -r hash path; do
+            test "$(git -C source hash-object "$path")" = "$hash"
+          done <<'PINS'
+          c90b1896b3efb91c2c762196ef75631923b31c2d studio/org_arrival_mail.py
+          9e47e01a3d181df0f004075ad583f1c569662ea1 studio/org_conversations.py
+          54cab9ac1af3792ba41096d296e9db7d1f3b60ec studio/org_discussions.py
+          a1d25270a1eec0e0a8438f0dcbe19da5bcdf94c4 studio/org_people_view.py
+          6bb6e4d8f169ce9b75ef204eaacddfce50de31ea studio/org_replies.py
+          73c35515fa3ea51a20318eeae39dc6a44e53e861 studio/org_spoken.py
+          54a5ac5051b2258912c79e95a0d372950610d207 studio/org_store.py
+          e3d05c3fe6291c9b381cc8fb14388d7ec495439e tests/native_signed_checks.py
+          9288395711cfa2e6d9dedffc0233e442eaa6737d tests/test_chat_view_indexes.py
+          c8bcd7b899c5fde295ffa8571f70732c90e15a79 tests/test_cloud_discussions.py
+          1554c6c1e975cd5bacec6dfcb35e0bbd99ad2f18 tests/test_event_replay_scale.py
+          e2ea6a735465a3fa38cee7ba7edc475111b2aacb tests/test_org_conversation_dirty_scale.py
+          203a3128815655e12de4ecf3583ad1143ae05cde tests/test_org_conversations.py
+          fc4cd75359802e6f647e792ac2283c58a2dbcc33 tests/test_org_people_view.py
+          2a9a5d6b02a4e40a1b29c21fb547593fc094bc0e tests/test_org_roster.py
+          325191aaf0eb4fa093f58043a971d18f36c07237 tests/test_reply_queue_scale.py
+          90045d3d77bfdd0d4925772a244ebc013b85b9eb tests/test_task_link_scale.py
+          090c07e1230e3d4f7da656c817dedce067a881e1 tests/test_native_pg_workspace.py
+          206cdb1531ebdfab65f7945de6a3e5a86c563168 tests/test_org_arrival_recall.py
+          e3aac2135cc12ab2a534766721d4079bd7b80ad3 tests/test_agent_chat.py
+          c34c9b42162824d3e93a2ff8a4fd6bec7cc0a69b studio/pg_workspace.py
+          fc693e8c760c9a039910169516db4874c5902ef2 tests/native_pg_fixture.py
+          adc0b575bd8906efa9782f8023256431e308cbdc tests/native_pg_metrics.py
+          PINS
+          manifest="$ci/studio-1459-discussion-current-native-manifest.json"
+          test "$(git hash-object "$manifest")" = "22bed20b74bfd97025690eac459f534b4ef4b7f4"
+          printf '%s  %s\n' '46f529f12de6438f4d1232279ff8d196b0c15077edf4be9957145ac938a3f57b' "$manifest" | sha256sum -c -
+          cp "$manifest" "$work/manifest.json"
+          # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          harness="$ci/studio-1459-discussion-current-native-run-local.sh"
+          test "$(git hash-object "$harness")" = 'd3b40580b9e0c1c957c7598b687654dc19457336'
+          printf '%s  %s\n' '3077450cea0ff273f8e749847b76550b0a136a82b5c9c89b2be929491c571c67' "$harness" | sha256sum -c -
+          cp "$harness" "$work/run-local.sh"
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-local.sh"

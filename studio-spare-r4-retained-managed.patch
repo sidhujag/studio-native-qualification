@@ -1,0 +1,29 @@
+diff --git a/tests/test_agent_online_spare.py b/tests/test_agent_online_spare.py
+index 19d28b8..242c34b 100644
+--- a/tests/test_agent_online_spare.py
++++ b/tests/test_agent_online_spare.py
+@@ -257,9 +257,21 @@ class ManagedSpare(TestCase):
+         self.assertEqual(outcomes,[["completed"]])
+         self.assertEqual(len(packets),1)
+         self.assertTrue(packets[0][2])
+-        self.assertIn(event,[row["id"] for row in agent_messages.observations(child)["items"]])
+-        self.assertEqual([(p["data"]["event"],p["data"]["body"]) for p in t.f.sent
+-                          if p["action"]=="deliver"],[(event,"")])
++        delivery,=[p["data"] for p in t.f.sent if p["action"]=="deliver"]
++        self.assertEqual((delivery["event"],delivery["body"]),(event,""))
++        cold=Agent(child.path)
++        self.assertFalse(agent_messages.observations(cold)["items"])
++        remembered,=[row for row in agent_messages.observations(cold,pending=False)["items"]
++                     if row["id"]==event]
++        self.assertEqual((remembered["kind"],remembered["thread"],remembered["sender"],
++                          remembered["text"],remembered["source"],remembered["pending"]),
++                         ("group",f"group:{room}","owner",MESSAGE,delivery["source"],False))
++        from studio import agent_observation_turn, agent_recall
++        with cold.store() as db:
++            ident=agent_observation_turn.qualify("studio_chat",event,agent_messages._scope(db),remembered)
++            recalled,=agent_recall.model_page(db,cold,dict(query="",cursor="",open=[ident]))["items"]
++        self.assertEqual((recalled["id"],recalled["source"],recalled["text"],recalled["pending"]),
++                         (ident,"studio_chat",MESSAGE,False))
+         with child.store() as db:
+             self.assertEqual(db.execute("SELECT state FROM goals WHERE id=?",(goal,)).fetchone()[0],"completed")
+             self.assertFalse(db.execute("SELECT 1 FROM goal_operations WHERE operation LIKE 'attention:%'").fetchone())
