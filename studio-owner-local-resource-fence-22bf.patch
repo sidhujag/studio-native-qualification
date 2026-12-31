@@ -1,0 +1,114 @@
+diff --git a/studio/cloud.py b/studio/cloud.py
+--- a/studio/cloud.py
++++ b/studio/cloud.py
+@@ -174,7 +174,7 @@
+                     version=ctl["version"],goal=ctl["goal"],staffing=bool(ctl["staffing"]),
+                     shared_work=shared_work,independent=True,founder_pending=founder_pending)
+ 
+-    def owner_action(self, op, data, member, *, session_end=None, session_scope=None, authorize=None):
++    def owner_action(self, op, data, member, *, session_end=None, session_scope=None, authorize=None, authorize_commit=None):
+         if op=="thread_files":
+             from . import cloud_thread_files
+             before=organization._cursor(data,"before") or 0
+@@ -261,7 +261,7 @@
+         if op in ("resources","resource"):
+             from . import cloud_resources
+             return response(cloud_resources.read(self) if op=="resources" else
+-                            cloud_resources.edit(self,data,authorize=authorize))
++                            cloud_resources.edit(self,data,authorize=authorize,authorize_commit=authorize_commit))
+         if op == "messages":
+             if not org_chat.ID.fullmatch(member):
+                 return error(400, "Choose one member.")
+@@ -598,7 +598,9 @@
+             try:
+                 if not authorize():
+                     raise PermissionError()
+-                return self.owner_action(op,data,member,authorize=authorize)
++                commit = (lambda pg: auth.confirm_owner_commit(session,user,pg)) if isinstance(
++                    self.swarm.db_path, Workspace) else None
++                return self.owner_action(op,data,member,authorize=authorize,authorize_commit=commit)
+             except PermissionError:
+                 return error(428, "You’re signed in. Confirm with Google for this change.")
+         if op=="storyboard" and data.get("action") in ("approve","release"):
+diff --git a/studio/cloud_resources.py b/studio/cloud_resources.py
+--- a/studio/cloud_resources.py
++++ b/studio/cloud_resources.py
+@@ -209,7 +209,7 @@
+         raise PermissionError("Confirm your current owner session.")
+ 
+ 
+-def edit(service, data, *, authorize=None):
++def edit(service, data, *, authorize=None, authorize_commit=None):
+     """Recheck the exact fresh owner at the lock and dispatch boundaries."""
+     slot, action, revision = (data.get(k) for k in ("slot", "action", "revision"))
+     _authorize(authorize)
+@@ -291,6 +291,8 @@
+                 org_fleet.configure(org,slot,revision+1,hosts.profile(slot,value)["label"] if value else "",updated)
+         result={**_report(service, db, cipher), **extra}
+         _authorize(authorize)
++        if authorize_commit is not None and not authorize_commit(db):
++            raise PermissionError("Confirm your current owner session.")
+         return result
+ 
+ 
+diff --git a/tests/test_cloud_resources.py b/tests/test_cloud_resources.py
+--- a/tests/test_cloud_resources.py
++++ b/tests/test_cloud_resources.py
+@@ -124,6 +124,57 @@
+         self.assertEqual(self.inventory().json()["providers"]["runpod"]["revision"],1)
+         self.assertEqual(self.edit("reveal","runpod",1).json()["value"],self.code)
+ 
++    def test_local_resource_save_cannot_commit_after_final_fresh_read(self):
++        from psycopg.pq import TransactionStatus
++
++        self.login()
++        self.assertEqual(self.edit("save","runpod",value=self.code).status_code,200)
++        token=self.client.cookies[cloud.SESSION]
++        replacement=self.code+"replacement"
++        def saved():
++            with self.pool.connection() as pg:
++                return tuple(pg.execute("SELECT * FROM studio_resources WHERE slot='runpod'").fetchone())
++        before=saved()
++        report,authorize=resources._report,resources._authorize
++        observed=[]
++        revoked=[]
++        def inspect(service,db,cipher):
++            value=report(service,db,cipher)
++            row=db.execute("SELECT slot,revision,updated_at,nonce,sealed FROM studio_resources WHERE slot='runpod'").fetchone()
++            self.assertEqual(row[1],2)
++            self.assertEqual(resources._open(cipher,row),replacement.encode("ascii"))
++            self.assertIs(self.pool.local.connection,db)
++            self.assertFalse(db.autocommit)
++            self.assertEqual(db.info.transaction_status,TransactionStatus.INTRANS)
++            observed.append(tuple(db.execute("SELECT * FROM studio_resources WHERE slot='runpod'").fetchone()))
++            return value
++        def revoke_after_read(current):
++            authorize(current)
++            if observed and not revoked:
++                with ThreadPoolExecutor(1) as worker:
++                    worker.submit(self.service.identity.logout,token).result(timeout=5)
++                self.assertIsNone(self.service.identity.validate(token))
++                revoked.append(True)
++        with patch.object(resources,"_report",side_effect=inspect), \
++                patch.object(resources,"_authorize",side_effect=revoke_after_read):
++            reply=self.edit("save","runpod",1,value=replacement)
++        self.assertEqual(len(observed),1)
++        self.assertEqual(revoked,[True])
++        self.assertIsNone(self.service.identity.validate(token))
++        if reply.status_code==200:
++            self.assertEqual(saved(),observed[0])
++            self.assertNotEqual(saved(),before)
++            self.fail("Local resource mutation committed after the exact owner session was revoked.")
++        self.assertEqual(reply.status_code,428,reply.text)
++        self.assertEqual(saved(),before)
++        self.assertNotIn(replacement,reply.text)
++        self.login()
++        self.assertEqual(self.edit("reveal","runpod",1).json()["value"],self.code)
++        result=self.edit("save","runpod",1,value=replacement)
++        self.assertEqual(result.status_code,200,result.text)
++        self.assertEqual(result.json()["providers"]["runpod"]["revision"],2)
++        self.assertEqual(self.edit("reveal","runpod",2).json()["value"],replacement)
++
+     def test_resource_check_revoked_after_key_lookup_never_calls_provider(self):
+         self.login()
+         self.assertEqual(self.edit("save","runpod",value=self.code).status_code,200)
