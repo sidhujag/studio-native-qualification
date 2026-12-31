@@ -1,0 +1,190 @@
+name: Studio owner hierarchy held action and current replacement paired
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-owner-hierarchy-held-R2-paired.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 1f67019680349fb5eede7dc5edaaad62e968a8a2
+  STUDIO_QUAL_TREE: 6a0a1dc6a0fd5ecc423234a4fc4bc7ea9c2e6759
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        mode: [baseline, candidate]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      MODE: ${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-channel-resource-media.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact isolated exact published candidate only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 6a0a1dc6a0fd5ecc423234a4fc4bc7ea9c2e6759
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/ui.js')" = bcf9ee7eccccd55a503eaf73f37676336cfa5e04
+          test "$(git -C source hash-object 'portal/app.js')" = 0403b0ba3e148478045bcad40335105cacc5d7af
+          test "$(git -C source hash-object 'portal/index.html')" = 81110925f21a1c230b366da00ca728d741becfa5
+          test "$(git -C source hash-object 'portal/thread-files.js')" = 192478b5d381906f223f6dfb77549ca33c8bdf73
+          test "$(git -C source hash-object 'portal/media.js')" = 4bec2271d90bffca6bea02c83d1c2291277b7c09
+          test "$(git -C source hash-object 'portal/chat.js')" = 478687ae266b0fe4710beca35f99c2b5ba9dcc25
+          test "$(git -C source hash-object 'portal/chat-nav.js')" = 93626ff996e4868126c5b19850fc2b8db8edd94a
+          test "$(git -C source hash-object 'portal/worklog.js')" = 90012add86dc9694e30046729c7c1cbf8e62d073
+          test "$(git -C source hash-object 'portal/knowledge.js')" = b84b26b511a602ef431b68d8e056be83d2b62146
+          test "$(git -C source hash-object 'portal/knowledge.css')" = 24ad3d0dd0c2d8b8eafc6a4671f7f5e63c14dca1
+          test "$(git -C source hash-object 'portal/apps-shell.js')" = 6ad5c1219880c9efd31c046a9f86dd2bf641c268
+          test "$(git -C source hash-object 'portal/apps.js')" = e4ca53de6666cba4a4f07eabfdb7ce1857977e31
+          test "$(git -C source hash-object 'portal/apps.css')" = ee8a031142cb4d5cf603e7da494ca0cd1a795304
+          test "$(git -C source hash-object 'tests/support/static_raster.cjs')" = 85fca9fc0c0b16ecac74cf586baf497d571a8216
+          test "$(git -C source hash-object 'tests/support/draft_reader.cjs')" = 9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = c09cd8f4803cfc937df2dee38041bc63ac7f8a26
+          test "$(git -C source hash-object 'tests/apps_shell.cjs')" = 4f1c6be7e4d39129a72a516a4de312ea513c049e
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = 4ea40e9482f1191c2470ac00cf52d5dcf3f473b3
+          test "$(git -C source hash-object 'portal/style.css')" = 2db2eb4cdd5576a09385ac5f035b77c53b1c9393
+          test "$(git -C source hash-object 'tests/apps_native_panel.cjs')" = f6557a5c01a193d18606be5b26c5cb619192304a
+          test "$(git -C source hash-object 'tests/apps_panel.cjs')" = c4fa8bd993d785bbccb5b3c40af5bde89f41f412
+          test "$(git -C source hash-object 'portal/portraits.css')" = 66f660023eb869adb2e914c38f162a2f4ca92682
+          test "$(git -C source hash-object 'portal/portraits.js')" = 0a213b2c622eec82d757d15cfa382ba9ede6854d
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 6a0a1dc6a0fd5ecc423234a4fc4bc7ea9c2e6759
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          node --check portal/apps.js
+          node --check tests/apps_shell.cjs
+          node --check portal/apps-shell.js
+          node --check tests/cloud_portal.cjs
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          node <<'NODE'
+          const fs=require("node:fs"),app="portal/app.js",test="tests/cloud_portal.cjs";
+          const [old,next]=["    const replace=(id,rows)=>{\n      const target=$(id);\n      // Keep equivalent visible viewer hierarchy controls attached. A\n      // collapsed branch reads its current reports when it is opened.\n      if(owner()||hasRail()||rows.length!==target.childNodes.length||\n         rows.some((row,i)=>!row.isEqualNode(target.childNodes[i])))target.replaceChildren(...rows);\n    };","    const sameRoot=$(\"root\").querySelector(\"[data-member]\")?.dataset.member===first.id;\n    const replace=(id,rows)=>{\n      const target=$(id);\n      // The exact current member and task keys own these actions. Keep\n      // equivalent branches attached when another branch changes; a\n      // different coordinator must rebuild the captured ancestor paths.\n      if(!sameRoot){target.replaceChildren(...rows);return;}\n      for(const [i,row] of rows.entries()){\n        const prior=target.childNodes[i];\n        if(!prior)target.append(row);\n        else if(!row.isEqualNode(prior))prior.replaceWith(row);\n      }\n      while(target.childNodes.length>rows.length)target.lastChild.remove();\n    };"];
+          if(process.env.MODE==="candidate"){
+            let s=fs.readFileSync(app,"utf8");
+            if(s.split(old).length!==2)throw Error("Nonunique hierarchy preimage");
+            fs.writeFileSync(app,s.replace(old,()=>next));
+          }
+          let fixture=fs.readFileSync(test,"utf8");
+          for(const [old,next] of [["  // A fresh roster can replace the card while its conversation opens.\n  const original=await member(\"deeper\").elementHandle();\n  roster[1].name=\"Updated lead\";","  // A changed visible branch can replace the card while its conversation opens.\n  const original=await member(\"deeper\").elementHandle();\n  roster.find(p=>p.id===\"lead-0\").role=\"Updated lead role\";"],["  await p.waitForSelector('#person:text-is(\"Senior individual contributor\")');\n  await p.waitForFunction(el=>!el.isConnected,original);","  await p.waitForSelector('#person:text-is(\"Senior individual contributor\")');\n  await p.waitForFunction(()=>document.querySelector('#branches [data-member=\"lead-0\"] .copy small')?.textContent.includes(\"Updated lead role\"));\n  await p.waitForFunction(el=>!el.isConnected,original);"]]){if(fixture.split(old).length!==2)throw Error("Nonunique fixture preimage");fixture=fixture.replace(old,()=>next);}
+          fs.writeFileSync(test,fixture+"\nfor(const width of [320,1180])test(\"Owner hierarchy · unchanged held task survives an unrelated branch update \"+width,async t=>{\n const {p,open,handlers,posts,reads}=await chatDesk(t,width);\n const members=handlers.snapshot().members;\n for(let i=0;i<32;i++)members.push({id:\"lead-\"+i,manager_id:\"coordinator\",sector:\"engineering\",name:\"Fictional manager \"+i,role:\"Lead\",independent:true,working:false});\n await open();\n const target=p.getByRole(\"button\",{name:\"Assigned to Sam · Check the wallet upgrade\",exact:true});\n const changed=p.locator('#branches [data-member=\"lead-31\"] .time');\n await target.waitFor();await changed.waitFor();\n const original=await target.elementHandle();\n await target.scrollIntoViewIfNeeded();await target.focus();\n const before=await p.evaluate(()=>{\n   const root=document.getElementById(\"branches\"),active=document.activeElement;\n   window.hierarchyProbe={added:0,removed:0,clicks:[]};\n   const observer=new MutationObserver(records=>{for(const r of records){hierarchyProbe.added+=r.addedNodes.length;hierarchyProbe.removed+=r.removedNodes.length;}});\n   observer.observe(root,{childList:true});\n   document.addEventListener(\"click\",e=>{const b=e.target.closest?.(\"[data-task-key]\");if(b)hierarchyProbe.clicks.push({key:b.dataset.taskKey,trusted:e.isTrusted});},true);\n   return {rows:root.childNodes.length,full:active.contains(document.elementFromPoint(active.getBoundingClientRect().x+active.clientWidth/2,active.getBoundingClientRect().y+active.clientHeight/2))};\n });\n assert.ok(before.rows>=33&&before.full);\n await p.keyboard.down(\"Space\");\n members.find(m=>m.id===\"lead-31\").working=true;\n await p.clock.fastForward(5200);\n await p.waitForFunction(()=>document.querySelector('#branches [data-member=\"lead-31\"] .time')?.dataset.state===\"working\");\n const held=await original.evaluate(el=>({connected:el.isConnected,focused:el===document.activeElement}));\n const changes=await p.evaluate(()=>({added:hierarchyProbe.added,removed:hierarchyProbe.removed}));\n await p.keyboard.up(\"Space\");await p.clock.runFor(120);\n const clicks=await p.evaluate(()=>hierarchyProbe.clicks);\n console.log(\"HIERARCHY_HELD_CURRENT\",JSON.stringify({width,before,held,changes,clicks}));\n assert.deepEqual({held,changes,clicks},{held:{connected:true,focused:true},changes:{added:1,removed:1},clicks:[{key:\"peer:31\",trusted:true}]});\n await p.waitForSelector(\"#team-task .task-title:has-text('Check the wallet upgrade')\");\n assert.ok(!reads.includes(\"messages\")&&!reads.includes(\"conversation\"));assert.deepEqual(posts,[]);\n});\n\nfor(const width of [320,1180])test(\"Owner hierarchy · held retired assignment does not activate its replacement \"+width,async t=>{\n const {p,open,handlers,posts,reads}=await chatDesk(t,width);\n const member=handlers.snapshot().members.find(m=>m.id===\"eng\"),work=handlers.worklog;\n handlers.worklog=(...args)=>{\n   const data=work(...args);\n   return args[3].get(\"item\")===\"peer:32\"?{...data,card:{...data.card,key:\"peer:32\",title:\"Read the new assignment\"}}:data;\n };\n await open();\n const prior=p.locator('#branches [data-task-key=\"peer:31\"]'),next=p.locator('#branches [data-task-key=\"peer:32\"]');\n await prior.waitFor();await prior.scrollIntoViewIfNeeded();await prior.focus();\n const original=await prior.elementHandle(),before=reads.filter(op=>op===\"worklog\").length;\n await p.evaluate(()=>{\n  window.hierarchyClicks=[];\n  document.addEventListener(\"click\",e=>{const b=e.target.closest?.(\"[data-task-key]\");if(b)hierarchyClicks.push({key:b.dataset.taskKey,trusted:e.isTrusted});},true);\n });\n await p.keyboard.down(\"Space\");member.assignment={...member.assignment,key:\"peer:32\",title:\"Read the new assignment\"};\n await p.clock.fastForward(5200);await next.waitFor();\n assert.equal(await original.evaluate(el=>el.isConnected),false);\n await p.keyboard.up(\"Space\");await p.clock.runFor(120);\n assert.deepEqual(await p.evaluate(()=>hierarchyClicks),[]);\n assert.equal(reads.filter(op=>op===\"worklog\").length,before);assert.equal(await p.locator(\"#team-task\").isVisible(),false);\n await next.press(\"Enter\");await p.waitForSelector(\"#team-task .task-title:has-text('Read the new assignment')\");\n assert.deepEqual(await p.evaluate(()=>hierarchyClicks),[{key:\"peer:32\",trusted:true}]);assert.deepEqual(posts,[]);\n});\n");
+          NODE
+          test "$(git hash-object tests/cloud_portal.cjs)" = 930c355fec37858a3327eb20ba441ccab56b88cd
+          if [ "$MODE" = candidate ]; then
+            test "$(git hash-object portal/app.js)" = 7aaf1ba08c32ef4a5f23837ced6d136af58a7faf
+            run_group pressure2 2 '^Owner hierarchy · unchanged held task survives an unrelated branch update ' tests/cloud_portal.cjs
+            run_group replaced2 2 '^Team hierarchy · wide and deep reporting without losing activity or focus at ' tests/cloud_portal.cjs
+            run_group retired2 2 '^Owner hierarchy · held retired assignment does not activate its replacement ' tests/cloud_portal.cjs
+          else
+            test "$(git hash-object portal/app.js)" = 0403b0ba3e148478045bcad40335105cacc5d7af
+            run_group replaced2 2 '^Team hierarchy · wide and deep reporting without losing activity or focus at ' tests/cloud_portal.cjs
+            run_group retired2 2 '^Owner hierarchy · held retired assignment does not activate its replacement ' tests/cloud_portal.cjs
+            set +e
+            node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern='^Owner hierarchy · unchanged held task survives an unrelated branch update ' tests/cloud_portal.cjs | tee "$WORK/baseline.tap"
+            rc=${PIPESTATUS[0]}
+            set -e
+            test "$rc" = 1
+            grep -Fx '# tests 2' "$WORK/baseline.tap"
+            grep -Fx '# fail 2' "$WORK/baseline.tap"
+            grep -Fx '# pass 0' "$WORK/baseline.tap"
+            grep -Fx '# cancelled 0' "$WORK/baseline.tap"
+            grep -Fx '# skipped 0' "$WORK/baseline.tap"
+            node - "$WORK/baseline.tap" <<'NODE'
+          const fs=require("node:fs"),rows=fs.readFileSync(process.argv[2],"utf8").split("\n")
+            .filter(l=>l.startsWith("# HIERARCHY_HELD_CURRENT ")).map(l=>JSON.parse(l.slice("# HIERARCHY_HELD_CURRENT ".length)));
+          if(rows.length!==2||rows.some(r=>r.held.connected||r.changes.removed<33))throw Error("Baseline did not reproduce the exact detach: "+JSON.stringify(rows));
+          console.log("BASELINE_EXACT_HIERARCHY_DETACH",JSON.stringify(rows));
+          NODE
+          fi
+          git restore --worktree portal/app.js tests/cloud_portal.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 6a0a1dc6a0fd5ecc423234a4fc4bc7ea9c2e6759
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" MODE="$MODE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
