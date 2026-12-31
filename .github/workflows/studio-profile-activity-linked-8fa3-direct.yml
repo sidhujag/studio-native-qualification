@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: 6edc41d765da47692ac955714445f14cab576b7e
-  STUDIO_QUAL_TREE: 0c09ceac1d516b7622135c78fc882ac4ec7795ef
+  STUDIO_QUAL_HEAD: dd38456598dee18938dc0b8014038c62ce9c5f13
+  STUDIO_QUAL_TREE: 3cb4acbba60c21f67cbcc584ca913553282adff3
 jobs:
   exact-native:
     strategy:
@@ -57,7 +57,7 @@ jobs:
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git -C source rev-parse 'HEAD^{tree}')" = 0c09ceac1d516b7622135c78fc882ac4ec7795ef
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 3cb4acbba60c21f67cbcc584ca913553282adff3
           test -z "$(git -C source status --porcelain)"
           test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
           EXPECTED_TREE="$STUDIO_QUAL_TREE"
@@ -65,7 +65,7 @@ jobs:
           portal/app.js d307e8a0b97829f42904c6179dd0010b86404702
           portal/index.html 7c1a3aa001b49dbdd4aa8354a19abc5bfeb7621d
           portal/style.css e2e7685ebf86dec1f407165cb773b7e23c74ace5
-          portal/ui.js 1ca254be4d7772565b05c14dd50bc87fad52ff34
+          portal/ui.js d569b2397c1309279138f4bdf4473077711b7f5a
           portal/chat.js cc870c4fc23dd9daf32562a148a7d8e81a2f74c6
           portal/worklog.js 88a75d43836dc3a7bf76e450a77dc3feed9b5825
           portal/participants.js 34a8a76efb139dde5ed116d15cf01938955d171e
@@ -107,7 +107,7 @@ jobs:
           set -euo pipefail
           cd "$WORK/source"
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 0c09ceac1d516b7622135c78fc882ac4ec7795ef
+          test "$(git rev-parse 'HEAD^{tree}')" = 3cb4acbba60c21f67cbcc584ca913553282adff3
           test "$(git write-tree)" = "$EXPECTED_TREE"
           git diff --quiet
           test -z "$(git status --porcelain)"
@@ -173,7 +173,7 @@ jobs:
           esac
           test "$failed" = 0
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 0c09ceac1d516b7622135c78fc882ac4ec7795ef
+          test "$(git rev-parse 'HEAD^{tree}')" = 3cb4acbba60c21f67cbcc584ca913553282adff3
           test "$(git write-tree)" = "$EXPECTED_TREE"
           git diff --quiet
           test -z "$(git ls-files --others --exclude-standard)"
