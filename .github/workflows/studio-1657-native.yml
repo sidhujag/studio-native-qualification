@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: 0d02cb3c8849957dd3389fe91a77cbe9dbc80363
-  STUDIO_QUAL_TREE: 8900d72ace0d53a61539369f9dab728a0dd4fb11
+  STUDIO_QUAL_HEAD: 7f99af67cb61e115a592802752bfaaa5c7a15618
+  STUDIO_QUAL_TREE: af6f182cfc5239d84d43cd250ab6ab1a156aa9a8
 jobs:
   exact-native:
     strategy:
@@ -38,14 +38,14 @@ jobs:
           git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
-          test "$(git -C source rev-parse HEAD)" = "0d02cb3c8849957dd3389fe91a77cbe9dbc80363"
-          test "$(git -C source rev-parse 'HEAD^{tree}')" = "8900d72ace0d53a61539369f9dab728a0dd4fb11"
+          test "$(git -C source rev-parse HEAD)" = "7f99af67cb61e115a592802752bfaaa5c7a15618"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "af6f182cfc5239d84d43cd250ab6ab1a156aa9a8"
           test -z "$(git -C source status --porcelain)"
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin 6b73e9ac9cfae7a1d9a134cf54442a4291d9e89f
           test "$(git -C source rev-parse FETCH_HEAD)" = 6b73e9ac9cfae7a1d9a134cf54442a4291d9e89f
           test "$(git -C source rev-parse 'FETCH_HEAD^{tree}')" = a17d77166a536108e9a431de0cebbce98a894b62
           git -C source checkout FETCH_HEAD -- studio/org_agent_chat.py studio/org_agent_history.py studio/org_chat.py studio/org_chat_cleanup.py studio/org_conversations.py studio/org_empty_archives.py studio/org_groups.py studio/org_peer_dialogue.py studio/org_task_threads.py studio/org_updates.py tests/test_agent_chat.py tests/test_org_conversation_dirty_scale.py tests/test_peer_dialogue_scale.py
-          EXPECTED_TREE=b9c9d4912d91d619f4109fa60fe94dce150b0bce
+          EXPECTED_TREE=af77d3f20e8f432351ab80ab4147b01bc03c8a76
           echo "EXACT_OVERLAY_TREE=$EXPECTED_TREE"
           test "$(git -C source hash-object 'tests/test_agent_chat.py')" = dd83e761843d5f290be95ba73ce409d685cdb86f
           test "$(git -C source hash-object 'tests/test_org_conversation_dirty_scale.py')" = 0c52b5da4d8a190e54be2db26e3a291a329d4392
@@ -171,7 +171,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
           test "$(git write-tree)" = "$EXPECTED_TREE"
           git diff --exit-code
-          test -z "$(git status --porcelain)"
+          test -z "$(git ls-files --others --exclude-standard)"
+          echo FINAL_EXACT_OVERLAY_TREE="$(git write-tree)"
           SH
           sudo chown -R studio_qual:studio_qual "$work"
           sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh"
