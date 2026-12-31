@@ -1,0 +1,194 @@
+name: Studio exact Stage, Learning objective reuse and missing observation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-combined-nocal-34b8-learning-browser.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 87a54fc0f5436ba29fae635dec09b3e4d0840460
+  STUDIO_QUAL_TREE: 822464c6849652ed2efc7bd820dbc20a2e57849b
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    env:
+      ENGINE: ${{ matrix.engine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. No product or fixture overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C "$work/source" hash-object 'vercel.json')" = '973aae0c07c81889adc4e1235eed28a25384c69c'
+          test "$(git -C "$work/source" hash-object 'portal/learning.js')" = '2128e0959f9ec9e80721bc072da22075de6d499c'
+          test "$(git -C "$work/source" hash-object 'portal/stage.js')" = '234f50f6a6e00056caf746496edd3ddfc4b3b2a7'
+          test "$(git -C "$work/source" hash-object 'portal/stage.css')" = 'd321eb5e179b5821972b76ec50a2cf40ba8d23d5'
+          test "$(git -C "$work/source" hash-object 'portal/style.css')" = 'a5d9e5db6901cdd393b2e56a3c2b8943fe02414e'
+          test "$(git -C "$work/source" hash-object 'portal/ui.js')" = 'c3a9ab2010a72a4362c273407ed9a970b850ce18'
+          test "$(git -C "$work/source" hash-object 'portal/call-media.js')" = 'd9eece59e2859ec6ce6b62e1e7fd86d448cb7c52'
+          test "$(git -C "$work/source" hash-object 'portal/index.html')" = 'cb7d1ec51e1c16e60db9ddffcbef862ce0f5e04c'
+          test "$(git -C "$work/source" hash-object 'studio/call_media.py')" = '65c8926bd10c4ffeec626c5f622239e5c87f20a4'
+          test "$(git -C "$work/source" hash-object 'tests/learning_cost_reuse.cjs')" = '360d50a77df38891e9ac07274a3e8d5d7535006f'
+          test "$(git -C "$work/source" hash-object 'tests/learning_objective_reuse_projection.cjs')" = '620fe57a6e4186419597fa3a9b10a8ce843e545c'
+          test "$(git -C "$work/source" hash-object 'tests/call_stage.cjs')" = '2c353f5de279d2927ccfb5e867449c853149fe0b'
+          test "$(git -C "$work/source" hash-object 'tests/stage_unicode_labels.cjs')" = 'adfca5603aee76faa8e9d44d72ba1935d915602c'
+          test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = '1c3ce06679d846f10a0f6eef80cb6685530ebfba'
+          test "$(git -C "$work/source" hash-object 'studio/org_learning.py')" = '6a22b52485daaad6027a4e38ba6858e4cea021c0'
+          test "$(git -C "$work/source" hash-object 'portal/app.js')" = 'e8b5f52cb3b40a6eeb8cdecae83783a9e07ca2e0'
+          # Existing direct native WebKit adapter. The only qualification fixture
+          # overlay replaces inaccessible synthetic HTTPS origins with distinct
+          # trusted loopback origins; route assertions remain exact and no servers.
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel.cjs"
+          cat > "$work/find-loopback.patch" <<'PATCH'
+          diff --git a/tests/call_stage.cjs b/tests/call_stage.cjs
+          index 2c353f5de279d2927ccfb5e867449c853149fe0b..d2681bded3bcfaa5ae2c22e1c2c865e0e5f24ae3 100644
+          --- a/tests/call_stage.cjs
+          +++ b/tests/call_stage.cjs
+          @@ -6,7 +6,7 @@
+           const {readFileSync}=require("node:fs");
+           const {chromium}=require("playwright-core");
+           const {headers}=require("../vercel.json");
+          -const site="https://stage.example.invalid",shots=process.env.STUDIO_TEST_SHOTS;
+          +const site="http://127.0.0.1:18482",shots=process.env.STUDIO_TEST_SHOTS;
+           const owner=readFileSync(path.join(__dirname,"../portal/call-media.js"),"utf8");
+           const ownerFocus=["refresh","options"].map(name=>owner.match(new RegExp("  function "+name+"\\([^\\n]*\\)\\{[\\s\\S]*?\\n  \\}"))?.[0]);
+           assert.ok(ownerFocus.every(Boolean),"Exact production focus callbacks");
+          diff --git a/tests/learning_cost_reuse.cjs b/tests/learning_cost_reuse.cjs
+          index 360d50a77df38891e9ac07274a3e8d5d7535006f..903d122254798efdeb3c454d50f22e76b068b635 100644
+          --- a/tests/learning_cost_reuse.cjs
+          +++ b/tests/learning_cost_reuse.cjs
+          @@ -2,7 +2,7 @@
+           // No real charges, service operations, editor submits or external requests.
+           const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
+           const {before,after,test}=require("node:test"),{chromium}=require("playwright-core");
+          -const portal=path.resolve(__dirname,"../portal"),site="https://report.example.invalid";
+          +const portal=path.resolve(__dirname,"../portal"),site="http://127.0.0.1:18483";
+           let browser;
+           before(async()=>browser=await chromium.launch({executablePath:process.env.CHROME_PATH}));
+           after(()=>browser?.close());
+          PATCH
+          echo '45f468a87b6452f2f8b4bfff269449122604c7dca2d0258174d16ca2892bc191  find-loopback.patch' | sha256sum -c -
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = 822464c6849652ed2efc7bd820dbc20a2e57849b
+          test -z "$(git diff --cached --name-only)"
+          test -z "$(git diff --name-only)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$ENGINE" = webkit ]; then
+          run_group objective_pure 3 '^(Unchanged read-only objective reports allocate no detached nodes|Objective reuse preserves exact rendered mutations, locality and editor exclusions|Common input cache keeps cost and objective singleton identities disjoint)' tests/learning_objective_reuse_projection.cjs
+          run_group stage_pure 1 '^Text-only deck labels match exact server Unicode contract and preserve raw fields' tests/stage_unicode_labels.cjs
+            git apply --index "$WORK/find-loopback.patch"
+            test "$(git write-tree)" = 5112902f38ddfc6a2c2a7371b4cdb6a5c568b0d2
+          test "$(git diff --cached --name-only)" = "$(printf '%s\n' tests/call_stage.cjs tests/learning_cost_reuse.cjs)"
+            test "$(git hash-object tests/call_stage.cjs)" = d2681bded3bcfaa5ae2c22e1c2c865e0e5f24ae3
+            test "$(git hash-object tests/learning_cost_reuse.cjs)" = 903d122254798efdeb3c454d50f22e76b068b635
+            test -z "$(git diff --name-only)"
+            echo "Native WebKit synthetic origin overlay 5112902f38ddfc6a2c2a7371b4cdb6a5c568b0d2"
+          run_group cost_objective 7 '^(Unchanged cost report avoids detached rendering for |Unchanged objective report avoids detached rendering for |Objective reuse preserves reader and refreshes exact names, amounts, references and local dates)' tests/learning_cost_reuse.cjs
+          run_group stage_labels 2 '^(Shared renderer accepts bounded steps and sends no data, markup or actions|Text-only accepted Unicode labels keep the entire meaningful deck visible)' tests/call_stage.cjs
+            git apply -R --index "$WORK/find-loopback.patch"
+            test "$(git write-tree)" = 822464c6849652ed2efc7bd820dbc20a2e57849b
+          test -z "$(git diff --cached --name-only)"
+          test -z "$(git diff --name-only)"
+            export NODE_OPTIONS="--require=$WORK/wheel.cjs"
+          fi
+          run_group observation_missing 10 '^Learning owner (can explicitly report missing outcomes|observation missing count exact receipt and bounds|missing count readable at enlarged text)' tests/cloud_portal.cjs
+          if [ "$ENGINE" = webkit ]; then
+          run_group observation_adjacent 23 '^Learning (timed observation reader expiry|allocation · missing and inconsistent invoice fields recover|allocation · observation expiry respects focus|· observation window and reference checked before confirmation|· fresh approval after a lost observation keeps one pending request)' tests/cloud_portal.cjs
+          else
+            run_group observation_composing 2 '^Learning observation · composing Enter never opens confirmation' tests/cloud_portal.cjs
+          fi
+          run_group reviewed_receipt 10 '^Learning reviewed service receipt · exact passive evidence selection ' tests/cloud_portal.cjs
+          run_group receipt_adjacent 12 '^Learning service request reader during refresh · (same|changed|removed|all removed|list|failure) at ' tests/cloud_portal.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = 822464c6849652ed2efc7bd820dbc20a2e57849b
+          test -z "$(git diff --cached --name-only)"
+          test -z "$(git diff --name-only)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+

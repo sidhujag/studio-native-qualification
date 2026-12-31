@@ -1,0 +1,198 @@
+name: Studio exact invitation recipients, Community controls, Work and Inbox native readers
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-agent1-invitations-community-work-inbox-after-34b8-overlay-browser.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 34b8f208c060bbaebf404b38be1aa99fe183f242
+  STUDIO_QUAL_TREE: 38d3b71fc402de51ac5cfb2f7a62a750311ab229
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [community, invitations, work, inbox, storyboard]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-old-five.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. No product or fixture overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          patch="$ci/studio-agent1-invitations-community-work-inbox-after-34b8.patch"
+          echo "56c2d76ae74af416f65cd8a9434eb1ef67303e6f5e5c2eaee2924572a5c8a479  $patch" | sha256sum -c -
+          git -C source apply --check --index "$patch"
+          git -C source apply --index "$patch"
+          test "$(git -C source write-tree)" = 'c6edbc20038735fdc3233c83c7383e59b1a6964e'
+          git -C source diff --quiet
+          test -z "$(git -C source ls-files --others --exclude-standard)"
+          test "$(git -C "$work/source" hash-object 'portal/community.js')" = '9212dde7873cd56b27391c62efe080fd684771b7'
+          test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = 'd0f18767086c35ef3a98115e46a7195554d6080c'
+          test "$(git -C "$work/source" hash-object 'portal/worklog.js')" = 'fdc5998aa694ef8e0f2ec45f9e3ce4652c2bef30'
+          test "$(git -C "$work/source" hash-object 'tests/work_held_task.cjs')" = '4b7a00eab04f2693e5954134ed2fe5b2177233df'
+          test "$(git -C "$work/source" hash-object 'portal/ui.js')" = '1c2c4ae9fc212af4d2e762a8a60999132d746c81'
+          test "$(git -C "$work/source" hash-object 'portal/hosting.js')" = 'da373f367a4416b768d16e3378111ae19d9a976c'
+          test "$(git -C "$work/source" hash-object 'portal/groups.js')" = 'dec3adcd7a142a8c6a0e43baf05e5f0e5f0ac43d'
+          test "$(git -C "$work/source" hash-object 'tests/work_description_selection.cjs')" = '05fb37832b7ad6f991c11da61445c71ba873d039'
+          test "$(git -C "$work/source" hash-object 'portal/inbox.js')" = '4e04e1c59588a31b21e2e03c2b140e202657fe2e'
+          test "$(git -C "$work/source" hash-object 'portal/work.js')" = '283da9d8ae00784c19fa559106996090d5bdefc4'
+          test "$(git -C "$work/source" hash-object 'portal/style.css')" = 'a5d9e5db6901cdd393b2e56a3c2b8943fe02414e'
+          test "$(git -C "$work/source" hash-object 'portal/index.html')" = '0ade46c4a6d89edde0dd7e396ecfd0c40d9e9395'
+          test "$(git -C "$work/source" hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = 'c6edbc20038735fdc3233c83c7383e59b1a6964e'
+          git diff --quiet
+          test -z "$(git ls-files --others --exclude-standard)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          case "$LANE" in
+            community)
+              run_group community_warning 8 '^Community repeat identical warning · ' tests/cloud_portal.cjs
+              run_group community_warning_adjacent 2 '^Community focus · repeated read warning and deliberate focus move during recovery at ' tests/cloud_portal.cjs
+              if [ "$ENGINE" = webkit ]; then export NODE_OPTIONS="--require=$WORK/direct.cjs"; fi
+              run_group community_control_identity 10 '^Community (repeated question control identity|question and reviewed proposal control identity|owner reply exact keyboard names|owner singleton reply keeps its original name) ' tests/cloud_portal.cjs
+              run_group community_proposal_adjacent 4 '^Community repeated proposal exact identity ' tests/cloud_portal.cjs
+              run_group linear_redraw 1 '^Community historical owner redraw uses bounded exact project lookups$' tests/cloud_portal.cjs
+              run_group selection_adjacent 16 '^Community passive selection · ' tests/cloud_portal.cjs
+              run_group exact_identity_adjacent 8 '^Community passive reading · ' tests/cloud_portal.cjs
+              run_group disclosure_adjacent 6 '^Community manual Refresh respects the known read-only project disclosure · ' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 55 strict tests"
+              ;;
+            invitations)
+              run_group confirmation_renewal 18 '^Settings passive confirmation (retirement focus|local) ' tests/cloud_portal.cjs
+              run_group confirmation_expiry 2 '^Settings keyboard · Grant reaches confirmation when authentication expires at ' tests/cloud_portal.cjs
+              run_group launcher_adjacent 1 '^Agent2 shared work launcher transition · Team paused current at 320$' tests/cloud_portal.cjs
+              if [ "$ENGINE" = webkit ]; then export NODE_OPTIONS="--require=$WORK/direct.cjs"; fi
+              run_group community_recipient_raw 4 '^Community invite email preserves oversize raw address ' tests/cloud_portal.cjs
+              run_group community_recipient_adjacent 7 '^Community (owner confirms one invitation without exposing Studio management to the viewer|invitations · generic purpose and draft at |read recovery clears stale error without disturbing draft at |focus · invalidated cohort selection leaves keyboard focus on invitation brief at )' tests/cloud_portal.cjs
+              run_group community_unicode_adjacent 8 '^Community authored Unicode (drafts preserve valid text|validation retains invalid text and exact corrected submission) ' tests/cloud_portal.cjs
+              run_group static_recipient_raw 4 '^Static invite email preserves exact oversize draft ' tests/cloud_portal.cjs
+              run_group agent_recipient_passive 2 '^Agent invite invalid raw email survives passive delivery refresh ' tests/cloud_portal.cjs
+              run_group static_agent_invite_adjacent 7 '^Email invitation · (one address, queued to sent at |review a note with the recipient at |a changed recipient or note invalidates confirmation|no blind replay on )' tests/cloud_portal.cjs
+              run_group static_person_invite_adjacent 6 '^(Workspace renewal keeps channel access fields until one intentional confirmation|Owner chats · a paused team still creates a channel just for a person|Channel People receipt identifies the exact )' tests/cloud_portal.cjs
+              run_group shared_unicode_pure 2 '^(Shared Unicode trim preserves meaningful text|Interior whitespace is neither altered)' tests/unicode_whitespace_static.cjs
+              echo "Exact target $ENGINE $LANE: 61 strict tests"
+              ;;
+            work)
+              run_group work_residual 4 '^Work parked evidence reader successive passive prepends · ' tests/cloud_portal.cjs
+              if [ "$ENGINE" = webkit ]; then export NODE_OPTIONS="--require=$WORK/direct.cjs"; fi
+              run_group work_passage 20 '^Work task description (native selection|trusted double-click selection) ' tests/work_description_selection.cjs
+              run_group work_held 24 '^Work held exact task activation ' tests/work_held_task.cjs
+              run_group work_cross_output 14 '^Work passive · exact cross-output native selection ' tests/cloud_portal.cjs
+              run_group work_identity 6 '^Work passive · passive evidence focus ' tests/cloud_portal.cjs
+              run_group work_task_focus 6 '^(Work passive · (focused read-only task card failure returns to Retry|same ordinary task key still retains focus on changed display)|Team Work · stable focus, moving tasks, reports and live removal)' tests/cloud_portal.cjs
+              run_group work_task_search 9 '^Work task search · (successful Refresh keeps|restored .* after resize preserves|holding .* through a .* link choice)' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 83 strict tests"
+              ;;
+            inbox)
+              run_group attention 8 '^Work attention Inbox exact return ' tests/cloud_portal.cjs
+              run_group projection 8 '^Work Inbox · passive projection retirement ' tests/cloud_portal.cjs
+              run_group rail 8 '^Chats Inbox · returns focus after passive decision change ' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 24 strict tests"
+              ;;
+            storyboard)
+              run_group caption 10 '^Work passive · storyboard caption chooser ' tests/cloud_portal.cjs
+              run_group format 12 '^Work passive · storyboard format chooser ' tests/cloud_portal.cjs
+              run_group summary 4 '^Work passive · (same|removed) passive initiative summary focus at ' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 26 strict tests"
+              ;;
+            *) exit 2;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = 'c6edbc20038735fdc3233c83c7383e59b1a6964e'
+          git diff --quiet
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
