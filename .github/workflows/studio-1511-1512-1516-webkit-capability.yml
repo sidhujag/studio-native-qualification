@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/studio-channel-resource-community-1511-1512-1516-webkit-capability.yml']
+    paths: ['.github/workflows/studio-1511-1512-1516-webkit-capability.yml']
 permissions:
   contents: read
 env:
