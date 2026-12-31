@@ -81,7 +81,7 @@ jobs:
           test "$(git hash-object studio/cloud_servers.py)" = 91dea90e047a63ef3290af28f4646d3552e22c7b
           test "$(git hash-object tests/test_server_label_feedback_static.py)" = 34c310585def5f95ed88f8b9a859df007f5248a5
           test "$(git hash-object portal/resources.js)" = b3489ecb42aef3ad1feddc65be4a1efcbcc90b84
-          test "$(git hash-object portal/ui.js)" = bcf5140d8717153bd5ec8e7e164741c1d23d2c70
+          test "$(git hash-object portal/ui.js)" = 4635c26bf5291f1b33bd5d950dee75a53dccd0ae
           if [ "$ENGINE" = webkit ]; then
             export NODE_OPTIONS="--require=$WORK/engine.cjs"
           else
