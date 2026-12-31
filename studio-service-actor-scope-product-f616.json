@@ -1,0 +1,32 @@
+{
+  "base": "f61655adfb6013b810a460a69d5aa549924fc803",
+  "tree": "a5b499cbf7da2540f48b29159aea01fb74cd8dec",
+  "files": [
+    {
+      "path": "studio/org_peer_services.py",
+      "pre": "fdc958d5954e69d2d6ef51d39da6960b6c828537",
+      "post": "c2d4605eabb6646ae929a75b8a3bbd1d45762389",
+      "edits": [
+        {
+          "old": "[deployment,[(actor,binding(uses._scope(db,now,actor),deployment))]])",
+          "new": "[deployment,[(actor,binding(uses._scope(db,now,actor,actor_only=True),deployment))]])"
+        },
+        {
+          "old": "return _available(uses._scope(db, now, row[\"actor\"]), deployment, item)",
+          "new": "return _available(uses._scope(db, now, row[\"actor\"], actor_only=True), deployment, item)"
+        }
+      ]
+    },
+    {
+      "path": "tests/test_peer_services.py",
+      "pre": "d666e728e844e36619af31631eb1bafe530c58d8",
+      "post": "22458f8e78c1252a3f8ddd522c1a7df60bf7d66b",
+      "edits": [
+        {
+          "old": "    def test_owner_service_approval_reuses_limits_for_current_placements(self):\n",
+          "new": "    def test_current_service_and_profile_only_read_the_actor_lineage(self):\n        from studio import org_peer_access, org_roster\n        f=self.case()\n        w=f.w\n        queued=f.call(f.request)\n        with w.db(write=True) as db:\n            row=db.execute(\"SELECT * FROM org_service_requests WHERE id=%s\",(queued[\"id\"],)).fetchone()\n            lineage={r[\"id\"] for r in org_roster._lineage(db,f.actor)}\n            projection=org_peer_access._roster_projection\n            with patch.object(org_peer_access,\"_roster_projection\",wraps=projection) as read:\n                self.assertTrue(org_peer_services.current(db,w.now,row,f.deployment))\n                self.assertEqual(org_peer_services.stale_approvals(db,w.now,f.deployment,[f.approved[\"id\"]],\n                                                                  actor=f.actor),set())\n                self.assertEqual(read.call_count,2)\n                for call in read.call_args_list:\n                    self.assertEqual(len(call.args),2,\"Current service opened the whole roster\")\n                    self.assertEqual(set(call.args[1]),lineage)\n            with patch.object(org_peer_access,\"_roster_projection\",wraps=projection) as read:\n                approval=org_peer_services.approval(db,w.now,f.deployment)\n                self.assertEqual(dict(approval[1])[f.actor],f.request[\"grant\"])\n                self.assertEqual(read.call_count,1)\n                self.assertEqual(len(read.call_args.args),1)\n        f.transport.assert_not_called()\n\n    def test_owner_service_approval_reuses_limits_for_current_placements(self):\n"
+        }
+      ]
+    }
+  ]
+}
