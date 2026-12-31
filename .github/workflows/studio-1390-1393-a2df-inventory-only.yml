@@ -1,0 +1,61 @@
+name: Studio exact current Vercel ignore inventory parity only
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1390-1393-a2df-inventory-only.yml']
+permissions:
+  contents: read
+jobs:
+  exact-inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Compare exact tracked inventory without product build
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          work=$(mktemp -d /tmp/studio-ignore-parity.XXXXXX)
+          cd "$work"
+          git init -q source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          candidate=9258ce88b675f154ec4012687a9b5a44d65e1a90
+          prior=a2df7ffb01b1889e745c899657a63ae155b30e8b
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$candidate"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$candidate"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 7cd30d6d29d8fb22db35d5055ce5e8f1b80ff4a3
+          test "$(git -C source hash-object .vercelignore)" = 47c382feba29378b9fa74fd5dc749078ce55c259
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$prior"
+          test "$(git -C source rev-parse 'FETCH_HEAD^{tree}')" = 75580d09bd0e6fe0abf960326900fd4353e17f5c
+          git -C source ls-tree -r --name-only -z "$prior" >prior-paths
+          git -C source ls-tree -r --name-only -z "$candidate" >current-paths
+          git -C source show "$prior:.vercelignore" >prior-ignore
+          test "$(git hash-object prior-ignore)" = c485c049eedc7a93483569149bb163d90a899188
+          mkdir ignore-prior ignore-current
+          git -C ignore-prior init -q
+          git -C ignore-current init -q
+          cp prior-ignore ignore-prior/.gitignore
+          cp source/.vercelignore ignore-current/.gitignore
+          git -C ignore-prior -c core.excludesFile=/dev/null check-ignore --no-index -z --stdin <prior-paths >prior-ignored
+          git -C ignore-current -c core.excludesFile=/dev/null check-ignore --no-index -z --stdin <prior-paths >current-ignored
+          cmp prior-ignored current-ignored
+          git -C ignore-current -c core.excludesFile=/dev/null check-ignore --no-index -z --stdin <current-paths >all-current-ignored
+          python3 - <<'PY'
+          from pathlib import Path
+          def read(name):
+              return set(Path(name).read_bytes().split(b'\0'))-{b''}
+          prior,ignored=read('prior-paths'),read('prior-ignored')
+          current,all_ignored=read('current-paths'),read('all-current-ignored')
+          assert len(prior)==1563 and len(ignored)==1175 and len(prior-ignored)==388,(len(prior),len(ignored),len(prior-ignored))
+          assert ignored<=prior and read('current-ignored')==ignored
+          added={b'tests/apps_cancel_status_static.cjs',b'tests/filter_horizontal_reader_static.cjs'}
+          assert current-prior==added and not prior-current
+          assert all_ignored==ignored|added and current-all_ignored==prior-ignored
+          print('INVENTORY_PARITY 1563 original paths, 388 kept, 1175 ignored; exact same kept set after only two new ignored static fixtures')
+          PY
+          test "$(git -C source rev-parse HEAD)" = "$candidate"
+          test "$(git -C source write-tree)" = 7cd30d6d29d8fb22db35d5055ce5e8f1b80ff4a3
+          git -C source diff --quiet
+          test -z "$(git -C source status --porcelain)"
