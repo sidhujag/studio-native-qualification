@@ -1,0 +1,486 @@
+diff --git a/portal/learning.js b/portal/learning.js
+index 85a2e280fdad5f92eceafcdd374ca52a9812f7bc..eb212438354c66ad755fda875913b483c3992cfd 100644
+--- a/portal/learning.js
++++ b/portal/learning.js
+@@ -209,15 +209,25 @@ function observe(item,commit,now){
+   return editor("Add observation","Record observation",commit,(area,submit)=>{
+     area.append(note("One aggregate report for "+item.subject+". Use a unique reference. Leave out names, links and raw records."));
+     const pair=node("div","learn-fields");area.append(pair);
+-    const n=field(pair,"numerator","Matching outcomes","number"),d=field(pair,"denominator","Total observed","number");
+-    d.min="1";n.max=d.max=String(1e9-item.observed.denominator-item.observed.missing);
++    const n=field(pair,"numerator","Matching outcomes","number"),d=field(pair,"denominator","Total observed","number"),
++      missing=field(pair,"missing","Missing outcomes (optional)","number");
++    const remaining=1e9-item.observed.denominator-item.observed.missing;
++    missing.required=false;n.max=d.max=missing.max=String(remaining);
++    area.append(note("Count unavailable outcomes separately, not as unsuccessful outcomes."));
++    const countWarning=note("");countWarning.setAttribute("role","status");countWarning.hidden=true;area.append(countWarning);
+     const reference=referenceField(area);
+     const cost=field(area,"cost","Cost in USD (optional)","usd");cost.required=false;cost.placeholder="Unknown";
+     const invoice=expenseFields(area);
+     const warning=note("");warning.setAttribute("role","status");warning.tabIndex=-1;area.append(warning);
+     return parked=>{
+-      const numerator=n.valueAsNumber,denominator=d.valueAsNumber,source_ref=reference(),cost_micros=micros(cost);
++      const numerator=n.valueAsNumber,denominator=d.valueAsNumber,missingCount=missing.value===""?0:missing.valueAsNumber,
++        source_ref=reference(),cost_micros=micros(cost);
+       n.setCustomValidity(numerator>denominator?"Outcomes cannot exceed the total.":"");
++      const countProblem=remaining<=0?"The experiment has reached its maximum sample size.":
++        denominator+missingCount>remaining?"Observed and missing outcomes exceed the remaining sample size.":
++        denominator===0&&missingCount===0?"Record a known denominator or a missing outcome.":"";
++      missing.setCustomValidity(countProblem);
++      if(countWarning.textContent!==countProblem){countWarning.textContent=countProblem;countWarning.hidden=!countProblem;}
+       const fields=invoice(cost_micros),time=now();
+       if(time<item.start||time>=item.end){
+         if(!warning.textContent){
+@@ -228,10 +238,12 @@ function observe(item,commit,now){
+         return;
+       }
+       if(warning.textContent)warning.textContent="";
+-      if(!source_ref||!n.validity.valid||!d.validity.valid||Number.isNaN(cost_micros)||!fields)return;
+-      return [{action:"observe",id:item.id,revision:item.revision,numerator,denominator,source_ref,cost_micros,...fields},
+-        "Record "+numerator+" of "+denominator+" for #"+item.id+" · "+item.title+"?\n"+
+-        item.subject+" · "+item.metric+"\nReport "+source_ref+" · Cost "+dollars(cost_micros)+allocationText(fields)];
++      if(!source_ref||!n.validity.valid||!d.validity.valid||!missing.validity.valid||Number.isNaN(cost_micros)||!fields)return;
++      const absent=missingCount+" missing outcome"+(missingCount===1?"":"s"),observed=numerator+" of "+denominator;
++      return [{action:"observe",id:item.id,revision:item.revision,numerator,denominator,...(missingCount?{missing:missingCount}:{}),source_ref,cost_micros,...fields},
++        "Record "+(denominator?observed:absent+" (no observed outcomes)")+" for #"+item.id+" · "+item.title+"?\n"+
++        item.subject+" · "+item.metric+"\n"+(denominator&&missingCount?absent+"\n":"")+
++        "Report "+source_ref+" · Cost "+dollars(cost_micros)+allocationText(fields)];
+     };
+   },item);
+ }
+@@ -462,37 +474,42 @@ function renderedReport(row,kind){
+   reportKeys.set(row,kind+":"+row.outerHTML);
+   return row;
+ }
+-// Cost reports contain only deterministic text from the current authorized
+-// response and roster names; keep a conservative exact input key on the
+-// rendered report, not on a reusable row identity or across sessions.
+-const costInputs=new WeakMap();
+-const costInputKey=(data,people)=>JSON.stringify([data.scope,data.costs,
++// Read-only reports have deterministic text from the current projection.
++// Include exact inputs and formatted local receipt dates; never cache
++// interactive editors or carry input keys across sessions.
++const reportInputs=new WeakMap();
++const costInputKey=(data,people)=>"cost:"+JSON.stringify([data.scope,data.costs,
+   [...people].map(([id,person])=>[id,person.name])]);
++const objectiveInputKey=(data,people)=>data.objectives?.length&&!data.unpriced_studies?.length&&!data.unpriced?.length?
++  "objective:"+JSON.stringify([data.scope,data.objectives,(data.confirmed_usage??[]).map(row=>
++    [row,receiptMember(people,row),date(row.started)])]):null;
++function inputReport(row,kind,input){
++  reportInputs.set(row,input);
++  return renderedReport(row,kind);
++}
+ function costReport(data,people,input){
+   if(!data.costs||!Object.keys(data.costs).length)return null;
+-  const row=renderedReport(costView(data.costs,people),"cost");
+-  costInputs.set(row,input??costInputKey(data,people));
+-  return row;
++  return inputReport(costView(data.costs,people),"cost",input??costInputKey(data,people));
+ }
+-function objectiveReport(data,people){
+-  return data.objectives?.length&&!data.unpriced_studies?.length&&!data.unpriced?.length?
+-    renderedReport(objectiveView(data,people),"objective"):null;
++function objectiveReport(data,people,input=objectiveInputKey(data,people)){
++  return input?inputReport(objectiveView(data,people),"objective",input):null;
+ }
+ function reportPlan(body,data,people){
+   const prior=[...body.children].filter(row=>reportKeys.has(row));
+   // Singleton reports are separate from the Outcome list identity.
+   // Their updates must not make unchanged duplicate Outcomes ambiguous.
+   const input=data.costs&&Object.keys(data.costs).length?costInputKey(data,people):null;
+-  const cached=input&&prior.find(row=>costInputs.get(row)===input);
+-  const cost=cached||costReport(data,people,input),objective=objectiveReport(data,people),first=[];
++  const objectiveInput=objectiveInputKey(data,people);
++  const reuse=(key,build)=>key&&prior.find(row=>reportInputs.get(row)===key)||build(data,people,key);
++  const cost=reuse(input,costReport),objective=reuse(objectiveInput,objectiveReport),first=[];
+   const plan=(same,rows)=>({same,objective,cost,rows});
+   let sameReports=true;
+-  for(const [prefix,key] of [["progress:",progressKey(progressProjection(data))],
+-      ["objective:",objective&&reportKeys.get(objective)],["cost:",cost&&reportKeys.get(cost)]]){
++  for(const [prefix,key,inputKey] of [["progress:",progressKey(progressProjection(data))],
++      ["objective:",objective&&reportKeys.get(objective),objectiveInput],["cost:",cost&&reportKeys.get(cost),input]]){
+     const previous=prior[0]&&reportKeys.get(prior[0]).startsWith(prefix)?prior.shift():null;
+     const kept=previous&&reportKeys.get(previous)===key?previous:null;
+     if(key)first.push(kept);
+-    if(prefix==="cost:"&&kept)costInputs.set(kept,input);
++    if(inputKey&&kept)reportInputs.set(kept,inputKey);
+     sameReports&&=key?!!kept:!previous;
+   }
+   const keys=(Array.isArray(data.outcomes)?data.outcomes:[]).map(outcomeKey);
+diff --git a/portal/stage.js b/portal/stage.js
+index c933b554e579142b0bf66fd2a3f131222946189b..234f50f6a6e00056caf746496edd3ddfc4b3b2a7 100644
+--- a/portal/stage.js
++++ b/portal/stage.js
+@@ -1,3 +1,5 @@
++import {trimUnicodeWhitespace} from "./ui.js";
++
+ // A static host can serve a complete WebM with no HTTP range support.
+ // Make the approved local asset seekable on every browser. Keep one copy
+ // for this call only. A failed or cancelled download leaves audio alone.
+@@ -36,7 +38,7 @@ export function parsePresentation(raw){
+ 
+ function label(value,limit){
+   return typeof value==="string"&&value.length<=2*limit&&[...value].length<=limit&&
+-    !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)&&value.trim();
++    !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ud800-\udfff]/u.test(value)&&trimUnicodeWhitespace(value);
+ }
+ 
+ export function parseDeck(raw){
+diff --git a/tests/call_stage.cjs b/tests/call_stage.cjs
+index d06f73365a5d8909a85fc33b0cca81c084bd5f37..2c353f5de279d2927ccfb5e867449c853149fe0b 100644
+--- a/tests/call_stage.cjs
++++ b/tests/call_stage.cjs
+@@ -36,7 +36,7 @@ async function mount(t,width=390){
+   });
+   await p.route("**/*",route=>{
+     const req=route.request(),u=new URL(req.url());
+-    if(req.method()!=="GET"||u.origin!==site||!["/","/stage.js","/presence.js","/stage.css","/style.css","/owner-focus.js"].includes(u.pathname)){
++    if(req.method()!=="GET"||u.origin!==site||!["/","/stage.js","/ui.js","/presence.js","/stage.css","/style.css","/owner-focus.js"].includes(u.pathname)){
+       requests.push(req.url());return route.abort();
+     }
+     const policy=Object.fromEntries(headers.filter(r=>new RegExp("^"+r.source+"$").test(u.pathname))
+@@ -779,3 +779,42 @@ test("Passive stage offer · "+origin+" · "+mode+" at "+width,async t=>{
+  await p.waitForTimeout(250);
+  assert.equal(origin==="zoom"?await p.evaluate(()=>screenReads):clipReads,reads);
+ });
++
++test("Text-only accepted Unicode labels keep the entire meaningful deck visible",async t=>{
++  const p=await mount(t,390);
++  const result=await p.evaluate(()=>{
++    const base={title:"Fictional workshop",steps:[{title:"Read evidence",text:"Compare these fictional results.",items:["First","Second"]}]};
++    const checks=[];
++    for(const field of ["deck title","step title","step text","item"]){
++      const data=structuredClone(base),s=data.steps[0];
++      if(field==="deck title")data.title="\ufeff";
++      else if(field==="step title")s.title="\ufeff";
++      else if(field==="step text")s.text="\ufeff";
++      else s.items[0]="\ufeff";
++      const parsed=parseDeck(data);
++      if(!parsed){checks.push({field,accepted:false});continue;}
++      const canvas=document.createElement("canvas");canvas.width=1280;canvas.height=720;
++      const ctx=canvas.getContext("2d");drawStep(ctx,parsed,0,0);
++      const r=field==="step text"?[54,166,550,165]:[54,196,550,408];
++      const before=ctx.getImageData(...r).data;
++      // Test-only independent blank visible paragraph reference. Keep all
++      // other title, item and chrome painting unchanged.
++      const blank=structuredClone(parsed);blank.steps[0][field==="step text"?"title":"text"]="";
++      drawStep(ctx,blank,0,0);const after=ctx.getImageData(...r).data;
++      let positive=0;for(let i=0;i<before.length;i+=4)if(Math.max(...[0,1,2].map(k=>Math.abs(before[i+k]-after[i+k])))>16)positive++;
++      player.offer(parsed);
++      const caption=document.querySelector("article.stage-text"),heading=caption.querySelector("strong"),body=caption.querySelector("p");
++      checks.push({field,accepted:true,positive,deck:caption.querySelector("small").textContent,heading:heading.textContent,body:body.textContent,
++        items:[...caption.querySelectorAll("li")].map(e=>e.textContent)});
++    }
++    return checks;
++  });
++  assert.equal(result.length,4);
++  for(const item of result){
++    assert.ok(item.accepted&&item.positive>0,JSON.stringify(item));
++    assert.equal(item.deck,item.field==="deck title"?"\ufeff":"Fictional workshop");
++    assert.equal(item.heading,item.field==="step title"?"\ufeff":"Read evidence");
++    assert.equal(item.body,item.field==="step text"?"\ufeff":"Compare these fictional results.");
++    assert.deepEqual(item.items,[item.field==="item"?"\ufeff":"First","Second"]);
++  }
++});
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+index 55ebd8c183986f2f39b23626e19aee96a1beeb6f..efb6872a19b0c6aa7d4d314af7af378f41753d3a 100644
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -60142,3 +60142,85 @@ test("Member inspection · fresh read retains current expanded sections "+width+
+  assert.ok(actor);assert.equal(reads.filter(op=>op==="member-inspection").length,mode==="failure"?4:3);
+  assert.equal(await p.inputValue("#draft"),"Keep this fictional private draft");assert.deepEqual(posts,[]);
+ });
++
++for(const width of [320,1180])test("Learning owner can explicitly report missing outcomes "+width,async t=>{
++ const {p,inspect,posts}=await learningPage(t,width,"activity");
++ await inspect("Faster first transfer");await inspect("Add observation");
++ const form=p.locator("#experiments form").filter({has:p.locator('[name="numerator"]')});
++ const n=form.locator('[name="numerator"]'),d=form.locator('[name="denominator"]'),missing=form.locator('[name="missing"]');
++ const submit=form.getByRole("button",{name:"Record observation",exact:true});
++ await n.fill("3");await d.fill("10");await form.locator('[name="source_ref"]').fill("fictional-observation");
++ assert.ok(await submit.isEnabled());
++ let question;p.once("dialog",dialog=>{question=dialog.message();return dialog.dismiss();});
++ await submit.click();assert.match(question,/Record 3 of 10 for #7/);assert.deepEqual(posts,[]);
++ await n.fill("0");await d.fill("0");assert.ok(await submit.isDisabled());
++ assert.deepEqual(posts,[]);
++ assert.equal(await missing.count(),1,"Expected an explicit missing outcome count for a legal owner report");
++ assert.ok(await missing.isVisible());
++ assert.equal(await missing.inputValue(),"");
++ await missing.fill("4");assert.ok(await submit.isEnabled());
++ p.once("dialog",dialog=>{question=dialog.message();return dialog.dismiss();});
++ await submit.click();assert.match(question,/4 missing outcomes \(no observed outcomes\)/);assert.deepEqual(posts,[]);
++ await n.fill("3");await d.fill("10");await missing.fill("2");assert.ok(await submit.isEnabled());
++ p.once("dialog",dialog=>{question=dialog.message();return dialog.dismiss();});
++ await submit.click();assert.match(question,/Record 3 of 10/);assert.match(question,/2 missing outcomes/);assert.deepEqual(posts,[]);
++ await missing.fill("0");p.once("dialog",dialog=>{question=dialog.message();return dialog.dismiss();});
++ await submit.click();assert.doesNotMatch(question,/missing outcomes/);assert.deepEqual(posts,[]);
++});
++
++for(const width of [320,1180])for(const mode of ["missing only","mixed","ordinary"])test("Learning owner observation missing count exact receipt and bounds "+width+" "+mode,async t=>{
++ const {p,inspect,posts,handlers,data,response}=await learningPage(t,width,"activity",board=>{
++   board.studies[0].observed={numerator:6,denominator:999999994,missing:1};
++ });
++ await inspect("Faster first transfer");await inspect("Add observation");
++ const form=p.locator("#experiments form").filter({has:p.locator('[name="numerator"]')});
++ const n=form.locator('[name="numerator"]'),d=form.locator('[name="denominator"]'),missing=form.locator('[name="missing"]');
++ const submit=form.getByRole("button",{name:"Record observation",exact:true});
++ assert.equal(await missing.count(),1);assert.equal(await d.getAttribute("min"),"0");
++ assert.equal(await missing.getAttribute("max"),"5");assert.equal(await missing.getAttribute("min"),"0");
++ await form.locator('[name="source_ref"]').fill("fictional-report-42");
++ const fill=async(a,b,c)=>{await n.fill(String(a));await d.fill(String(b));await missing.fill(String(c));};
++ const blocked=async(a,b,c)=>{
++   await fill(a,b,c);assert.ok(await submit.isDisabled(),JSON.stringify({a,b,c}));
++   await submit.evaluate(button=>button.form.dispatchEvent(new SubmitEvent("submit",{bubbles:true,cancelable:true,submitter:button})));
++   assert.deepEqual(posts,[]);
++ };
++ await blocked(0,0,0);assert.ok(await form.getByText("Record a known denominator or a missing outcome.",{exact:true}).isVisible());
++ await blocked(1,0,4);await blocked(3,2,2);await blocked(1,4,2);
++ assert.ok(await form.getByText("Observed and missing outcomes exceed the remaining sample size.",{exact:true}).isVisible());
++ await blocked(0,0,-1);await blocked(0,0,1.5);await blocked(0,0,6);await blocked(1,2,.5);
++ const values=mode==="missing only"?[0,0,5]:mode==="mixed"?[2,3,2]:[2,5,""];
++ await fill(...values);assert.ok(await submit.isEnabled());assert.deepEqual(posts,[]);
++ handlers.learning_action=body=>{
++   const next=response(body),study=next.studies.find(r=>r.id===7),old=data.studies[0].observed;
++   study.observed={numerator:old.numerator+body.numerator,denominator:old.denominator+body.denominator,missing:old.missing+(body.missing||0)};
++   return next;
++ };
++ let question;p.once("dialog",dialog=>{question=dialog.message();return dialog.accept();});
++ await submit.click();await p.getByText(/Observation recorded/).waitFor();
++ assert.equal(posts.length,1);const body=posts[0].body;
++ assert.deepEqual(body,{action:"observe",id:7,revision:2,numerator:values[0],denominator:values[1],
++   ...(values[2]?{missing:values[2]}:{}),source_ref:"fictional-report-42",cost_micros:null,request_id:body.request_id});
++ assert.ok(body.request_id);
++ if(mode==="missing only")assert.match(question,/Record 5 missing outcomes \(no observed outcomes\)/);
++ else if(mode==="mixed")assert.match(question,/2 missing outcomes/);
++ else assert.doesNotMatch(question,/missing outcomes/);
++ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
++});
++
++for(const width of [320,390])test("Learning owner missing count readable at enlarged text "+width,async t=>{
++ const {p,inspect,posts}=await learningPage(t,width,"activity");
++ await p.setViewportSize({width,height:340});
++ await inspect("Faster first transfer");await inspect("Add observation");
++ const form=p.locator("#experiments form").filter({has:p.locator('[name="numerator"]')}),field=name=>form.locator('[name="'+name+'"]');
++ await form.evaluate(el=>{const nodes=[el,...el.querySelectorAll("*")],sizes=nodes.map(n=>parseFloat(getComputedStyle(n).fontSize));nodes.forEach((n,i)=>n.style.setProperty("font-size",sizes[i]*2+"px","important"));});
++ await field("numerator").fill("3");await field("denominator").fill("20000000");await field("missing").fill("12345678");
++ await field("source_ref").fill("fictional-enlarged-report");
++ await field("denominator").focus();await p.keyboard.press("Tab");
++ assert.ok(await field("missing").evaluate(el=>el===document.activeElement&&el.matches(":focus-visible")));
++ await completeNumericField(p,field("missing"),"missing","12345678");
++ const submit=form.getByRole("button",{name:"Record observation",exact:true});assert.ok(await submit.isEnabled());
++ const ask=p.waitForEvent("dialog");p.once("dialog",d=>d.dismiss());await submit.press("Enter");
++ assert.match((await ask).message(),/12345678 missing outcomes/);assert.equal(await field("missing").inputValue(),"12345678");
++ assert.deepEqual(posts,[]);
++});
+diff --git a/tests/learning_cost_reuse.cjs b/tests/learning_cost_reuse.cjs
+index e36b743849a542ba9b2cff6a614be0dc083eae39..360d50a77df38891e9ac07274a3e8d5d7535006f 100644
+--- a/tests/learning_cost_reuse.cjs
++++ b/tests/learning_cost_reuse.cjs
+@@ -171,3 +171,89 @@ for(const width of [320,1180])test("Learning reuses cost rows while neighboring
+   assert.equal(await p.evaluate(()=>oldReport.isConnected),false);
+   assert.match(await cost.textContent(),/\$0\.223456/);
+ });
++
++// Fictional read-only objective and invoice-reference presentation; never
++// submit an editor. Count actual native report element construction.
++async function objectiveFixture(p,count){
++  await p.evaluate(count=>{
++    board.objectives=Array.from({length:count},(_,i)=>({objective:"fictional-objective-"+i,current:i===0,
++      attempts:i+1,failed:0,pending:0,charges:1,reported_micros:100000+i,unknown:0,held_micros:0,
++      outcomes:1,per_outcome_micros:100000+i,inputs:10,outputs:20,seconds:0,missing_usage:0,kinds:{studies:1,ordinary:2}}));
++    board.confirmed_usage=Array.from({length:20},(_,i)=>({usage_ref:"fictional-ref-"+i,cost_micros:100000,
++      member:"fiction-"+i,started:1700000000+i,objective:"fictional-objective-"+i}));
++    board.unpriced=[];board.unpriced_studies=[];
++    window.reportCreates=0;
++    const native=document.createElement;
++    document.createElement=function(tag,...args){
++      if(["details","summary","dl","dt","dd"].includes(tag))reportCreates++;
++      return native.call(this,tag,...args);
++    };
++  },count);
++}
++async function keepObjective(row){
++  return row.evaluate(e=>{
++    window.oldObjective=e;e.open=true;
++    const first=e.querySelector(":scope > details");first.open=true;
++    const summary=first.querySelector("summary");summary.focus({preventScroll:true});window.objectiveFocus=summary;
++    getSelection().selectAllChildren(first.querySelector("dd"));
++    return {markup:e.innerHTML,created:reportCreates,details:detailCreates,selected:getSelection().toString()};
++  });
++}
++const currentObjective=row=>row.evaluate(e=>({same:e===oldObjective&&e.isConnected,oldConnected:oldObjective.isConnected,
++  markup:e.innerHTML,text:e.textContent,created:reportCreates,details:detailCreates,
++  selected:getSelection().toString(),focus:document.activeElement===objectiveFocus,reads}));
++for(const count of [20,100,300])test("Unchanged objective report avoids detached rendering for "+count+" objectives",async t=>{
++  const {p,scope,update}=await fixture(t,20,1180);
++  await objectiveFixture(p,count);await update();
++  const row=scope.getByText("Cost by objective",{exact:true}).locator("xpath=../..");await row.waitFor();
++  const initial=await keepObjective(row);assert.ok(initial.selected.length);
++  assert.equal(await row.locator("details").count(),count+1);
++  const oldReads=await p.evaluate(()=>reads);
++  for(let i=0;i<3;i++)await update();
++  const actual=await currentObjective(row);
++  console.log("OBJECTIVE_NATIVE_ALLOCATIONS",JSON.stringify({count,created:actual.created-initial.created,details:actual.details-initial.details}));
++  assert.equal(actual.created,initial.created,"Unchanged fresh reads must not construct detached objective report elements");
++  assert.equal(actual.details,initial.details);
++  assert.deepEqual({same:actual.same,markup:actual.markup,selected:actual.selected,focus:actual.focus,reads:actual.reads},
++    {same:true,markup:initial.markup,selected:initial.selected,focus:true,reads:oldReads+3});
++});
++test("Objective reuse preserves reader and refreshes exact names, amounts, references and local dates",async t=>{
++  const {p,scope,refresh,update}=await fixture(t,20,320);
++  await objectiveFixture(p,20);await update();
++  const row=scope.getByText("Cost by objective",{exact:true}).locator("xpath=../..");await row.waitFor();
++  await p.evaluate(()=>hold=true);await refresh.press("Enter");await p.waitForFunction(()=>typeof release==="function");
++  let before=await keepObjective(row);await p.evaluate(()=>{hold=false;release();delete window.release;});
++  await p.waitForFunction(()=>!Array.from(document.querySelectorAll("#experiments button")).find(b=>b.textContent==="Refresh").disabled);
++  await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
++  let actual=await currentObjective(row);
++  assert.ok(actual.same&&actual.focus&&actual.selected===before.selected&&actual.created===before.created);
++  await update(()=>board.outcomes=[{title:"Fictional neighboring result",status:"kept",source:"owner",detail:"Changed adjacent read"}]);
++  actual=await currentObjective(row);assert.ok(actual.same&&actual.focus&&actual.selected===before.selected);
++  await update(()=>board.scope="different-fictional-scope");actual=await currentObjective(row);
++  assert.ok(actual.same&&actual.markup===before.markup&&actual.created>before.created);const scoped=actual.created;
++  await update();assert.equal((await currentObjective(row)).created,scoped);
++  const mutate=async(change,expected)=>{
++    await keepObjective(row);await update(change);const after=await currentObjective(row);
++    assert.ok(!after.same&&!after.oldConnected&&after.text.includes(expected),JSON.stringify({expected,found:after.text}));
++  };
++  await mutate(()=>{board.objectives[0].reported_micros=123456;board.objectives[0].per_outcome_micros=123456;},"$0.123456");
++  await mutate(()=>board.confirmed_usage[0].usage_ref="new-fictional-ref","usage:new-fictional-ref");
++  await mutate(()=>board.roster[0].name="Renamed example","Renamed example (fiction-0)");
++  // Chromium alone exposes live locale/timezone override through CDP.
++  // The pure projection test checks timezone invalidation independently.
++  if(browser.browserType().name()==="chromium"){
++    const cdp=await p.context().newCDPSession(p);
++    await cdp.send("Emulation.setTimezoneOverride",{timezoneId:"UTC"});await cdp.send("Emulation.setLocaleOverride",{locale:""});
++    await update();await keepObjective(row);
++    await cdp.send("Emulation.setTimezoneOverride",{timezoneId:"Pacific/Honolulu"});
++    await cdp.send("Emulation.setLocaleOverride",{locale:"fr-FR"});
++    assert.deepEqual(await p.evaluate(()=>{const x=Intl.DateTimeFormat().resolvedOptions();return [x.locale,x.timeZone]}),["fr-FR","Pacific/Honolulu"]);
++    const date=await p.evaluate(()=>new Date(board.confirmed_usage[0].started*1000).toLocaleString());
++    await update();actual=await currentObjective(row);assert.ok(!actual.same&&!actual.oldConnected&&actual.text.includes(date));
++  }
++  before=await keepObjective(row);await update();actual=await currentObjective(row);
++  assert.ok(actual.same&&actual.focus&&actual.selected===before.selected&&actual.created===before.created);
++  await update(()=>{board.unpriced=[{usage_ref:"fictional-unpriced",member:"fiction-0",kind:"ordinary"}]});
++  await scope.getByText("Record a missing price",{exact:true}).waitFor({state:"attached"});
++  await update(()=>board.unpriced=[]);assert.equal(await scope.getByText("Record a missing price",{exact:true}).count(),0);
++});
+diff --git a/tests/learning_objective_reuse_projection.cjs b/tests/learning_objective_reuse_projection.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..620fe57a6e4186419597fa3a9b10a8ce843e545c
+--- /dev/null
++++ b/tests/learning_objective_reuse_projection.cjs
+@@ -0,0 +1,60 @@
++// Pure exact source comparison, fictional labels/values and detached element model only.
++const fs=require('node:fs'),path=require('node:path'),a=require('node:assert/strict'),{test}=require('node:test');
++const source=fs.readFileSync(process.env.STUDIO_LEARNING_PARENT||path.join(__dirname,'../portal/learning.js'),'utf8'),uiSource=fs.readFileSync(path.join(__dirname,'../portal/ui.js'),'utf8');
++const between=(s,x,y)=>{const i=s.indexOf(x),j=s.indexOf(y,i);a.ok(i>=0&&j>i,[x,y]);return s.slice(i,j)};
++let creates=0,serializations=0;
++class El{
++ constructor(tag){this.tagName=tag;this.children=[];this.className='';this._text='';creates++;this.classList={add:name=>this.className+=(this.className?' ':'')+name};}
++ set textContent(v){this._text=String(v);this.children=[];}
++ get textContent(){return this._text+this.children.map(c=>c instanceof El?c.textContent:String(c)).join('')}
++ append(...nodes){this.children.push(...nodes)}
++ get childElementCount(){return this.children.filter(c=>c instanceof El).length}
++ get outerHTML(){serializations++;return '<'+this.tagName+' class='+JSON.stringify(this.className)+'>'+this._text+this.children.map(c=>c instanceof El?c.outerHTML:String(c)).join('')+'</'+this.tagName+'>'}
++}
++globalThis.document={createElement:tag=>new El(tag),addEventListener(){}};globalThis.Node=El;
++async function build(s){
++ const ui=await import('data:text/javascript;base64,'+Buffer.from(uiSource).toString('base64'));
++ const helpers=between(s,'export function dollars(','function quantityFormatter(').replace(/^export /gm,'');
++ const reports=between(s,'function progressProjection(','function staticReport(');
++ return Function('node','facts','waitTime','date','identitySuffixes',helpers+'\n'+reports+'\nreturn {objectiveReport,costReport,reportPlan,reportKeys};')(ui.node,ui.facts,ui.waitTime,ui.localTimestamp,ui.identitySuffixes);
++}
++function fixture(n){
++ const people=new Map(Array.from({length:20},(_,i)=>['m'+i,{name:'Example '+i}]));
++ const data={scope:'synthetic-scope',studies:[],outcomes:[],objectives:Array.from({length:n},(_,i)=>({objective:'fiction-'+i,current:i===0,attempts:i+1,failed:0,pending:0,charges:1,reported_micros:123+i,unknown:0,held_micros:0,outcomes:1,per_outcome_micros:123+i,inputs:10,outputs:20,seconds:0,missing_usage:0,kinds:{studies:1,ordinary:2}})),
++  confirmed_usage:Array.from({length:20},(_,i)=>({usage_ref:'ref-'+i,cost_micros:123,member:'m'+i,started:1700000000+i,objective:'fiction-'+i})),unpriced:[],unpriced_studies:[]};
++ return {data,people};
++}
++function metrics(api,data,people){
++ const initial=api.objectiveReport(data,people),body={children:[initial]};const key=api.reportKeys.get(initial);creates=serializations=0;
++ for(let i=0;i<3;i++){const plan=api.reportPlan(body,structuredClone(data),new Map(people));a.ok(plan.same&&plan.rows[0]===initial);a.equal(api.reportKeys.get(plan.objective),key)}
++ return {creates,serializations,key};
++}
++test('Unchanged read-only objective reports allocate no detached nodes',async()=>{
++ const next=await build(source);
++ for(const n of [1,20,100,300]){const {data,people}=fixture(n),q=metrics(next,data,people);console.log('OBJECTIVE_REUSE',n,q.creates,q.serializations);a.equal(q.creates,0);a.equal(q.serializations,0)}
++});
++test('Objective reuse preserves exact rendered mutations, locality and editor exclusions',async()=>{
++ const parent=await build(source),next=await build(source);
++ const {data,people}=fixture(20);const initial=next.objectiveReport(data,people),body={children:[initial]},k=next.reportKeys.get(initial);
++ for(const [name,change] of [['cost',d=>d.objectives[1].reported_micros++],['objective order',d=>d.objectives.reverse()],['receipt date',d=>d.confirmed_usage[0].started+=86400],['receipt ref',d=>d.confirmed_usage[0].usage_ref+='-new'],['receipt name',(d,p)=>p.set('m0',{name:'Changed example'})]]){
++  const d=structuredClone(data),p=new Map(people);change(d,p);creates=0;const old=parent.reportPlan({children:[parent.objectiveReport(data,people)]},d,p),plan=next.reportPlan(body,d,p);a.ok(creates>0&&!plan.same&&plan.rows[0]==null&&plan.objective!==initial,name);a.equal(next.reportKeys.get(plan.objective),parent.reportKeys.get(old.objective),name);a.notEqual(next.reportKeys.get(plan.objective),k,name);
++ }
++ // Extra raw fields or a new scope can change the conservative input key
++ // without changing the rendered report. Keep the same node and update key.
++ const extra=structuredClone(data);extra.objectives[0].unused='ignored';creates=0;let plan=next.reportPlan(body,extra,people);a.ok(creates>0&&plan.same&&plan.rows[0]===initial);creates=0;plan=next.reportPlan(body,extra,people);a.equal(creates,0);a.ok(plan.same&&plan.rows[0]===initial);
++ const scope=structuredClone(extra);scope.scope='synthetic-new';creates=0;plan=next.reportPlan(body,scope,people);a.ok(creates>0&&plan.same&&plan.rows[0]===initial);creates=0;plan=next.reportPlan(body,scope,people);a.equal(creates,0);
++ for(const field of ['unpriced','unpriced_studies']){const unavailable=structuredClone(data);unavailable[field]=[field==='unpriced'?{usage_ref:'fictional'}:17];a.equal(next.objectiveReport(unavailable,people),null);a.equal(next.reportPlan(body,unavailable,people).objective,null);}
++ const former=process.env.TZ;try{process.env.TZ='UTC';const old=next.objectiveReport(data,people);process.env.TZ='Pacific/Honolulu';creates=0;const plan=next.reportPlan({children:[old]},data,people);a.ok(creates>0&&!plan.same&&plan.objective!==old);a.equal(next.reportKeys.get(plan.objective),parent.reportKeys.get(parent.objectiveReport(data,people)))}finally{if(former===undefined)delete process.env.TZ;else process.env.TZ=former}
++});
++test('Common input cache keeps cost and objective singleton identities disjoint',async()=>{
++ const api=await build(source),{data,people}=fixture(20);
++ const row={attempts:1,outcomes:1,failed:0,pending:0,unknown:0,reported_micros:123,charges:1,inputs:10,outputs:20,per_outcome_micros:123};
++ data.costs={tasks:{...row,members:[{...row,member:'m0'}]}};
++ const objective=api.objectiveReport(data,people),cost=api.costReport(data,people),body={children:[objective,cost]};
++ creates=serializations=0;let plan=api.reportPlan(body,structuredClone(data),new Map(people));
++ a.ok(plan.same&&plan.objective===objective&&plan.cost===cost);a.deepEqual(plan.rows,[objective,cost]);a.equal(creates,0);a.equal(serializations,0);
++ const changedObjective=structuredClone(data);changedObjective.objectives[0].reported_micros++;
++ plan=api.reportPlan(body,changedObjective,people);a.ok(plan.objective!==objective&&plan.cost===cost);a.deepEqual(plan.rows,[null,cost]);
++ const changedCost=structuredClone(data);changedCost.costs.tasks.reported_micros++;
++ plan=api.reportPlan(body,changedCost,people);a.ok(plan.objective===objective&&plan.cost!==cost);a.deepEqual(plan.rows,[objective,null]);
++});
+diff --git a/tests/stage_unicode_labels.cjs b/tests/stage_unicode_labels.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..adfca5603aee76faa8e9d44d72ba1935d915602c
+--- /dev/null
++++ b/tests/stage_unicode_labels.cjs
+@@ -0,0 +1,46 @@
++// Pure exact backend/portal validation of fictional text-only decks.
++// Import no backend runtime and execute no presentation/media operations.
++const {test}=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
++const {spawnSync}=require("node:child_process"),{pathToFileURL}=require("node:url");
++const root=path.resolve(__dirname,"..");
++const backend=String.raw`
++import ast,json,re,sys
++with open(sys.argv[1],encoding='utf-8') as f: tree=ast.parse(f.read())
++funcs=[node for node in tree.body if isinstance(node,ast.FunctionDef) and node.name in ('_text','_valid')]
++assert len(funcs)==2
++ns={'re':re};exec(compile(ast.Module(body=funcs,type_ignores=[]),'exact_labels','exec'),ns)
++presentation=next(node for node in tree.body if isinstance(node,ast.FunctionDef) and node.name=='presentation')
++valid=next(node for node in ast.walk(presentation) if isinstance(node,ast.Assign) and isinstance(node.targets[0],ast.Name) and node.targets[0].id=='valid')
++expr=compile(ast.Expression(valid.value),'exact_deck_predicate','eval')
++print(json.dumps([bool(eval(expr,{**ns,'camera':False,'live':False,'clip':False,'deck':d})) for d in json.load(sys.stdin)]))
++`;
++const fixture=()=>({title:"Fictional workshop",steps:[{title:"Read evidence",text:"Compare these fictional results.",items:["First","Second"]}]});
++const builders=[d=>v=>d.title=v,d=>v=>d.steps[0].title=v,d=>v=>d.steps[0].text=v,d=>v=>d.steps[0].items[0]=v];
++function cases(){
++  const results=[];
++  for(const [i,build] of builders.entries())for(const [label,valid] of [["\ufeff",true],["\ufeffMeaningful",true],["Meaningful\ufeff",true],
++    ["\u0085",false],["\u00a0",false],["\ud800",false],["Ordinary",true]]){
++    const d=fixture();build(d)(label);results.push({name:"label "+i+" "+JSON.stringify(label),d,valid});
++  }
++  for(const [i,limit] of [80,64,240,36].entries()){
++    for(const [label,valid] of [["😀".repeat(limit),true],["😀".repeat(limit+1),false],["a".repeat(limit),true],["a".repeat(limit+1),false],
++      ["abc\u0000",false],["abc\u001f",false],["abc\u007f",false],["abc\u000b",false],["abc\u000c",false],
++      ["abc\udfff",false],["\u0085abc\u0085",true],["\u2003\u2028",false],["\t\n\r",false],["abc\nxyz",true]]){
++      const d=fixture();builders[i](d)(label);results.push({name:"cap/control "+i+" "+JSON.stringify(label),d,valid});
++    }
++  }
++  for(const count of [0,1,10,11]){const d=fixture();d.steps=Array.from({length:count},()=>fixture().steps[0]);results.push({name:"step count "+count,d,valid:count>=1&&count<=10});}
++  for(const count of [0,4,5]){const d=fixture();d.steps[0].items=Array.from({length:count},()=>"Item");results.push({name:"item count "+count,d,valid:count<=4});}
++  return results;
++}
++test("Text-only deck labels match exact server Unicode contract and preserve raw fields",async()=>{
++  const {parseDeck}=await import(pathToFileURL(process.env.STUDIO_STAGE_PARENT||path.join(root,"portal/stage.js")));
++  const rows=cases(),python=spawnSync(process.env.PYTHON||"python3",["-c",backend,path.join(root,"studio/call_media.py")],{
++    input:JSON.stringify(rows.map(x=>x.d)),encoding:"utf8"});
++  assert.equal(python.status,0,python.stderr);const accepted=JSON.parse(python.stdout);
++  assert.deepEqual(accepted,rows.map(x=>x.valid));
++  for(const [i,{d,name,valid}] of rows.entries()){
++    const parsed=parseDeck(d);assert.equal(!!parsed,valid,name);
++    if(valid)assert.deepEqual(parsed,{title:d.title,steps:d.steps.map(s=>({title:s.title,text:s.text,visual:s.visual??"steps",items:s.items??[]}))},name);
++  }
++});
