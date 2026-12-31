@@ -1,0 +1,28 @@
+{
+  "base": "505ae5c7dd264f3355a6b610b499813372220bfd",
+  "tree": "b8e322c98c645929dba84e1d112d06ad08cac2e3",
+  "files": [
+    {
+      "path": "studio/org_worklog.py",
+      "pre": "ec742f696cd5e0b40f53763aef1c9e59f4520650",
+      "post": "f07f0a4c88e2aa9c2704b083eaeda6bf77ec7ca3",
+      "edits": [
+        {
+          "old": "    if not access.installed(db) or not access.active(db):\n        return {}\n    view = View(db,now,\"owner\")",
+          "new": "    view = View(db,now,\"owner\")\n    if not view._scope:\n        return {}"
+        }
+      ]
+    },
+    {
+      "path": "tests/test_team_board.py",
+      "pre": "54f783221e67e63b1b5570a3d72b69241e234526",
+      "post": "0395367237e2dc4e04f18914f89e5318280aded4",
+      "edits": [
+        {
+          "old": "    def test_owner_headlines_keep_personal_receipts_and_show_current_work(self):",
+          "new": "    def test_owner_headlines_reuses_current_view_admission(self):\n        from tests.native_pg_metrics import trace_statements\n        t=self.t\n        t.act(t.dan,\"volunteer\")\n        def read(state):\n            with store.database(self.p.path) as db:\n                self.assertEqual(db.execute(\"SHOW transaction_read_only\").fetchone()[0],\"on\")\n                with trace_statements() as statements:\n                    rows=org_worklog.headlines(db,self.p.now)\n            start=statements.index(\"SELECT * FROM org_control WHERE id=1\")\n            self.assertEqual(start,3,statements[:start])\n            self.assertIn(\"pg_catalog.pg_class\",statements[0])\n            self.assertEqual(statements[1],\"SELECT * FROM org_assembly ORDER BY created DESC,ordinal DESC LIMIT 1\")\n            self.assertIn(\"pg_catalog.pg_class\",statements[2])\n            headline=rows[self.dan]\n            self.assertEqual((headline[\"key\"],headline[\"state\"],headline[\"active\"],headline[\"work_state\"]),\n                             (f\"peer:{t.key}\",\"working\",True,state))\n            return {m:{k:v for k,v in row.items() if k!=\"work_state\"} for m,row in rows.items()}\n        active=read(\"accepted\")\n        self.p.share(False)\n        self.assertEqual(read(\"paused\"),active)\n        self.p.share(True)\n        self.assertEqual(read(\"accepted\"),active)\n\n    def test_owner_headlines_without_current_assembly_uses_only_view_guard(self):\n        from studio import cloud_assembly\n        from tests.native_pg_fixture import native_workspace\n        from tests.native_pg_metrics import trace_statements\n        with native_workspace(\"demo\") as workspace, workspace.org_database() as db:\n            self.assertIsNone(cloud_assembly.current(db))\n            with trace_statements() as statements:\n                self.assertEqual(org_worklog.headlines(db,self.p.now),{})\n            self.assertEqual(len(statements),2,statements)\n            self.assertIn(\"pg_catalog.pg_class\",statements[0])\n            self.assertEqual(statements[1],\"SELECT * FROM org_assembly ORDER BY created DESC,ordinal DESC LIMIT 1\")\n\n    def test_owner_headlines_keep_personal_receipts_and_show_current_work(self):"
+        }
+      ]
+    }
+  ]
+}
