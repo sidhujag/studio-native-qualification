@@ -1,0 +1,26 @@
+{
+  "base": "3b748fbe89695059e621683665b01723e40edc39",
+  "lanes": {
+    "consent_follow": [
+      {
+        "defined_ids": [
+          "tests.test_app_meet_consent_follow.ConsentFollow.test_current_consent_follow",
+          "tests.test_app_meet_consent_follow.ConsentFollow.test_prior_departure",
+          "tests.test_app_meet_consent_follow.ConsentFollow.test_retired_positions",
+          "tests.test_app_meet_consent_follow.ConsentFollow.test_role_invalidation",
+          "tests.test_app_meet_consent_follow.ConsentFollow.test_route_invalidation"
+        ],
+        "module": "tests.test_app_meet_consent_follow"
+      }
+    ],
+    "exported_continuity": [
+      {
+        "defined_ids": [
+          "tests.test_exported_autonomy_continuity.ExportedAutonomyContinuity.test_worker_wheel_timer_signed_meet_stale_leave_and_cold_recall"
+        ],
+        "module": "tests.test_exported_autonomy_continuity.ExportedAutonomyContinuity.test_worker_wheel_timer_signed_meet_stale_leave_and_cold_recall"
+      }
+    ]
+  },
+  "tree": "c71d66665f2d5822f2e710b6ab784c916eb06e7a"
+}
