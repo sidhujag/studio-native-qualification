@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/studio-app-commit-overlay.yml']
+    paths: ['.github/workflows/studio-app-commit-2f25-overlay-native.yml']
 permissions:
   contents: read
 env:
