@@ -1,0 +1,31 @@
+name: Studio 1588 exact source tree diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1588-exact-tree-diagnostic.yml']
+permissions:
+  contents: read
+jobs:
+  exact-tree:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Immutable checkout diagnosis
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          source=$(mktemp -d /tmp/studio-1588-tree.XXXXXX)
+          git -C "$source" init
+          git -C "$source" remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C "$source" fetch --no-tags --depth=1 origin ce38302cd05441fdfe2dc11d80201e0b7106a354
+          git -C "$source" checkout --detach FETCH_HEAD
+          echo "ACTUAL_HEAD $(git -C "$source" rev-parse HEAD)"
+          echo "ACTUAL_TREE $(git -C "$source" rev-parse 'HEAD^{tree}')"
+          test "$(git -C "$source" rev-parse HEAD)" = ce38302cd05441fdfe2dc11d80201e0b7106a354
+          test -z "$(git -C "$source" status --porcelain)"
+          for path in portal/ui.js portal/style.css portal/index.html portal/inbox.js tests/inbox_row_projection_static.cjs tests/inbox_reader_motion_static.cjs tests/inbox_reconnect_marker_static.cjs; do
+            echo "ACTUAL_BLOB $path $(git -C "$source" hash-object "$path")"
+          done
+          git -C "$source" log -1 --format='COMMIT %H TREE %T PARENTS %P'
