@@ -1,0 +1,389 @@
+diff --git a/studio/agent_arrival.py b/studio/agent_arrival.py
+index 4fe5f5c..511e65c 100644
+--- a/studio/agent_arrival.py
++++ b/studio/agent_arrival.py
+@@ -185,6 +185,22 @@ def host_probe(action, data):
+             and data["action"] == "host_idle" and bool(_hex(data["host"], 64)))
+ 
+ 
++# These replies project current data or admission authority, not the
++# durable outcome of a committed operation. Unknown actions default to
++# the original receipt semantics.
++_CURRENT_READS = {
++    "board": ("sync", "fetch", "review_source", "task_history"),
++    "resource": ("catalog", "knowledge", "guides", "guide_check", "services", "preview",
++                 "worklog", "conversations", "overview", "notice", "inspect", "hosts",
++                 "host_idle", "host_pull", "host_check"),
++    "placement": ("preview", "chart", "notices", "profile"),
++}
++
++
++def current_projection(channel, request):
++    return isinstance(request, dict) and request.get("action") in _CURRENT_READS.get(channel, ())
++
++
+ def _request(agent, action, data, invitation, origin=None, *, observe=False, introduction=None):
+     if (not isinstance(action, str) or not re.fullmatch("[a-z][a-z_-]{0,31}", action)
+             or not isinstance(data, dict) or action in ("status", "leave") and data
+@@ -220,6 +236,10 @@ def _request(agent, action, data, invitation, origin=None, *, observe=False, int
+         # cohosted application. None is reserved for local packet construction.
+         if origin is not None and (type(origin) is not str or origin != row["origin"]):
+             raise ValueError("Use the original Studio HTTPS origin.")
++        # Already confirmed departure is not an uncertain receipt or pending placement.
++        if row["state"] in ("left", "declined") and (action in ("post", "deliver")
++                or current_projection(action, data)):
++            raise ValueError("Check the current Studio placement.")
+         key = _signer(db, row)
+         # Status, host readiness and separately ordered presence reports
+         # reuse the serial without invalidating work already on the wire.
+@@ -407,7 +427,7 @@ class Connection:
+             self._check_placement(seat, paused)
+         return seat
+ 
+-    def _exchange(self, channel, request, *, settle=False, before_submit=None, before_apply=None):
++    def _exchange(self, channel, request, *, settle=False, before_submit=None, before_apply=None, current_read=False):
+         def check():
+             # Recheck the owner's approval after acquiring the serial, even on retry.
+             with self.agent.store() as db:
+@@ -427,7 +447,14 @@ class Connection:
+         answer = call(self.agent, channel, request, _bound(self.transport, destination, before_send=check),
+                       **({"received": received} if before_apply is not None else {}))
+         with self.agent.store() as db:
+-            self._guard(db, settle=settle)
++            seat = self._guard(db, settle=settle)
++            # Status observations do not consume an operation serial. A
++            # delayed read must not expose a projection after departure.
++            # A committed effect or explicit settlement keeps its receipt.
++            if current_read and not settle and (seat["state"] != "placed"
++                    or not seat["member"] or (seat["id"],seat["member"],seat["origin"]) !=
++                    (answer["id"],answer["member"],self.origin)):
++                raise ValueError("Recheck the signed placement.")
+         if (not settle and answer["state"] != "placed") or not isinstance(answer["result"], dict):
+             raise ValueError("Recheck the signed placement.")
+         return answer["result"]
+diff --git a/studio/agent_peers.py b/studio/agent_peers.py
+index 2549cd8..e1f1662 100644
+--- a/studio/agent_peers.py
++++ b/studio/agent_peers.py
+@@ -123,7 +123,8 @@ class Client(arrival.Connection):
+         # Only these decision receipts can settle after a pause or departure.
+         settle = channel in ("board", "placement", "resource") and request.get("action") == "receipt"
+         payload = dict(request, operator=self._tag) if channel == "board" else request
+-        return self._exchange(channel, payload, settle=settle)
++        return self._exchange(channel, payload, settle=settle,
++                              current_read=arrival.current_projection(channel, request))
+ 
+     def placements(self, *, standing: bool = False) -> PlacementView:
+         """Founder only. Read one current bounded chart and optional visible notices."""
+diff --git a/tests/test_agent_terminal_signed_read.py b/tests/test_agent_terminal_signed_read.py
+new file mode 100644
+index 0000000..802e1c7
+--- /dev/null
++++ b/tests/test_agent_terminal_signed_read.py
+@@ -0,0 +1,197 @@
++"""A same-serial terminal status fences an earlier signed private read."""
++from pathlib import Path
++from tempfile import TemporaryDirectory
++from unittest import TestCase
++from unittest.mock import patch
++
++from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
++from studio.agent import Agent
++from studio import agent_arrival as wire, agent_peers, agent_resources, agent_store
++
++
++class TerminalSignedRead(TestCase):
++    def setUp(self):
++        for method in ("socket.socket.connect", "socket.getaddrinfo"):
++            self.enterContext(patch(method, side_effect=AssertionError("Offline only.")))
++        directory = self.enterContext(TemporaryDirectory())
++        self.agent = Agent.create(Path(directory)/"worker", "Fictional worker")
++        self.signer = Ed25519PrivateKey.generate()
++        with self.agent.store(write=True) as db:
++            wire.seed(db)
++            db.execute("""UPDATE arrival_link SET workspace=?,reference=?,origin='',
++                          serial=10,id=1,state='placed',member='worker'""",
++                       (wire._public(self.signer),"a"*32))
++            self.epoch = db.execute("SELECT epoch FROM person").fetchone()[0]
++        self.calls = []
++
++    def reply(self, message, state, result):
++        return wire._signed(self.signer,b"reply",dict(request=agent_store.digest(message),
++            id=1,state=state,member="worker" if state=="placed" else "",result=result))
++
++    def terminal(self, state):
++        def status(message):
++            self.assertEqual(message["action"],"status")
++            self.calls.append((message["action"],message["serial"]))
++            return self.reply(message,state,None)
++        return status
++
++    def delayed(self, terminal, result):
++        def transport(message):
++            self.calls.append((message["action"],message["serial"]))
++            answer = self.reply(message,"placed",result)
++            # The server may retire a placement after the original read
++            # completed, but before its signed reply reaches this worker.
++            # Status observes that actual retirement on the same serial.
++            retired=wire.call(self.agent,"status",{},self.terminal(terminal))
++            self.assertEqual(retired["state"],terminal)
++            self.assertEqual(wire.receipt(self.agent)["state"],terminal)
++            return answer
++        return transport
++
++    def assert_terminal(self, state, channel):
++        self.assertEqual(self.calls,[(channel,11),("status",11)])
++        with self.agent.store() as db:
++            self.assertEqual(wire._link(db)["state"],state)
++            self.assertEqual(wire._link(db)["member"],"")
++            self.assertEqual(wire._link(db)["serial"],11)
++            self.assertEqual(db.execute("SELECT epoch FROM person").fetchone()[0],self.epoch)
++
++    def test_resource_read_does_not_return_delayed_private_catalog_after_departure(self):
++        client=agent_resources.Client(self.agent,self.delayed("left",dict(resources={"fictional":"old private catalog"})))
++        with self.assertRaises(ValueError):
++            client.catalog()
++        self.assert_terminal("left","resource")
++
++    def test_peer_read_does_not_return_delayed_private_board_after_departure(self):
++        client=agent_peers.Client(self.agent,self.delayed("left",dict(records=[],grant="old-private-grant",before=0)))
++        with self.assertRaises(ValueError):
++            client.sync()
++        self.assert_terminal("left","board")
++
++    def test_terminal_decline_cannot_reopen_a_signed_read(self):
++        # The same terminal receipt rule applies even to an inconsistent
++        # delayed placed receipt after a verified decline.
++        client=agent_resources.Client(self.agent,self.delayed("declined",dict(resources={"fictional":"old"})))
++        with self.assertRaises(ValueError):
++            client.catalog()
++        self.assert_terminal("declined","resource")
++
++    def test_explicit_historical_receipt_can_settle_after_departure(self):
++        saved={"fictional":"original settled receipt"}
++        result=dict(committed=True,result=saved)
++        client=agent_peers.Client(self.agent,self.delayed("left",result))
++        request=dict(action="close",operation="historical",target=1,grant="fictional-grant")
++        with self.agent.store(write=True) as db:
++            agent_peers._outbox(db)
++            db.execute("INSERT INTO peer_outbox VALUES(?,?,?,?,?,?,NULL)",
++                       (client.workspace,client.reference,"historical",self.epoch,
++                        agent_store.digest(request),agent_store.encode(request)))
++        self.assertEqual(client.reconcile("historical"),saved)
++        self.assert_terminal("left","board")
++        # The exact local acknowledgement is now durable and a later
++        # retry returns it without another signed read or write.
++        self.assertEqual(client.reconcile("historical"),saved)
++        self.assert_terminal("left","board")
++
++    def test_ordinary_read_and_newly_placed_snapshot_still_work(self):
++        result=dict(resources={"fictional":"current authorized catalog"})
++        def transport(message):
++            self.calls.append((message["action"],message["serial"]))
++            return self.reply(message,"placed",result)
++        self.assertEqual(agent_resources.Client(self.agent,transport).catalog(),result)
++        with self.agent.store(write=True) as db:
++            db.execute("UPDATE arrival_link SET state='submitted',member=''")
++        self.assertEqual(agent_resources.Client(self.agent,transport).catalog(),result)
++        self.assertEqual(wire.receipt(self.agent)["state"],"placed")
++        self.assertEqual(self.calls,[("resource",11),("resource",12)])
++
++    def test_placement_preview_does_not_return_delayed_private_chart(self):
++        chart=dict(stamp="fictional",goal="old-private-chart",grant="old-grant")
++        client=agent_peers.Client(self.agent,self.delayed("left",chart))
++        with self.assertRaises(ValueError):
++            client.placements()
++        self.assert_terminal("left","placement")
++
++    def test_host_current_check_does_not_authorize_after_departure(self):
++        # This check may record admission progress, but its result is
++        # current authorization to start work, never a final effect receipt.
++        client=agent_resources.Client(self.agent,self.delayed("left",dict(current=True)))
++        with self.assertRaises(ValueError):
++            client.resource(dict(action="host_check",host="a"*64,id=1))
++        self.assert_terminal("left","resource")
++
++    def test_delayed_board_write_still_records_original_commit(self):
++        result=dict(id=9,state="closed")
++        client=agent_peers.Client(self.agent,self.delayed("left",result))
++        self.assertEqual(client.close(9,grant="fictional-grant",operation="close-once"),result)
++        self.assert_terminal("left","board")
++        self.assertEqual(client.reconcile("close-once"),result)
++        self.assert_terminal("left","board")
++
++    def test_delayed_service_submission_still_returns_original_receipt(self):
++        # The old signed queue acknowledgement is not a fresh admission
++        # after retirement. It is the original accepted operation.
++        result=dict(state="queued",id=17,grant_id=4,method="fictional")
++        client=agent_resources.Client(self.agent,self.delayed("left",result))
++        preview=dict(request=dict(grant="fictional-grant",grant_id=4,revision=1,
++                     target="fixture",method="fictional",arguments={},purpose="Check the build."),
++                     digest="b"*64)
++        self.assertEqual(client.submit(preview,operation="submit-once"),result)
++        self.assert_terminal("left","resource")
++
++    def test_delayed_service_result_keeps_the_original_committed_outcome(self):
++        result=dict(state="succeeded",id=17,grant_id=4,method="fictional",
++                    data=dict(fictional="original committed result"))
++        client=agent_resources.Client(self.agent,self.delayed("left",result))
++        self.assertEqual(client.result(grant="fictional-grant",operation="submit-once"),result)
++        self.assert_terminal("left","resource")
++
++    def _fresh_projections_after_confirmed_terminal(self, state):
++        self.assertEqual(wire.call(self.agent,"status",{},self.terminal(state))["state"],state)
++        with self.agent.store() as db:
++            original=wire._link(db)["serial"]
++        attempted=[]
++        def refused(message):
++            attempted.append(message)
++            raise ValueError("The former origin correctly refuses current requests.")
++        resources=agent_resources.Client(self.agent,refused)
++        peers=agent_peers.Client(self.agent,refused)
++        for operation in (
++                lambda: resources.preview(grant="fictional-grant",grant_id=4,revision=1,
++                    target="fixture",method="fictional",arguments={"note":"new private fictional dependency"},
++                    purpose="Review the fictional dependency."),
++                lambda: resources.catalog(),
++                lambda: peers.fetch(9,grant="fictional-grant",purpose="Private fictional question."),
++                lambda: peers.placements()):
++            with self.assertRaises(ValueError):
++                operation()
++        self.assertEqual(attempted,[])
++        self.assertEqual(self.calls,[("status",original)])
++        with self.agent.store() as db:
++            self.assertEqual(wire._link(db)["serial"],original)
++            self.assertEqual(wire._link(db)["state"],state)
++
++        # A prior operation's exact historical receipt is not fresh read
++        # authority. Its settlement must remain possible after departure.
++        result={"fictional":"original committed receipt"}
++        operation=dict(action="close",operation="historical-terminal",target=1,grant="fictional-grant")
++        def settle(message):
++            self.calls.append((message["action"],message["serial"]))
++            self.assertEqual(message["data"]["action"],"receipt")
++            return self.reply(message,state,dict(committed=True,result=result))
++        client=agent_peers.Client(self.agent,settle)
++        with self.agent.store(write=True) as db:
++            agent_peers._outbox(db)
++            db.execute("INSERT INTO peer_outbox VALUES(?,?,?,?,?,?,NULL)",
++                (client.workspace,client.reference,"historical-terminal",self.epoch,
++                 agent_store.digest(operation),agent_store.encode(operation)))
++        self.assertEqual(client.reconcile("historical-terminal"),result)
++        self.assertEqual(client.reconcile("historical-terminal"),result)
++        self.assertEqual(self.calls,[("status",original),("board",original+1)])
++        self.assertEqual(wire.receipt(self.agent)["state"],state)
++
++    def test_fresh_current_projection_never_transmits_after_confirmed_leave(self):
++        self._fresh_projections_after_confirmed_terminal("left")
++
++    def test_fresh_current_projection_never_transmits_after_confirmed_decline(self):
++        self._fresh_projections_after_confirmed_terminal("declined")
+diff --git a/tests/test_signed_origin_boundary.py b/tests/test_signed_origin_boundary.py
+index 3f46a53..f669ca1 100644
+--- a/tests/test_signed_origin_boundary.py
++++ b/tests/test_signed_origin_boundary.py
+@@ -27,6 +27,7 @@ class OriginBoundary(TestCase):
+         self.states, self.operations = {}, {}
+         self.sent, self.http, self.stream = [], [], []
+         self.lost = False
++        self.mail_source = "a"*64
+         self.next = 0
+         self.enterContext(patch("socket.socket.connect",side_effect=AssertionError("Offline only.")))
+         self.enterContext(patch("socket.getaddrinfo",side_effect=AssertionError("Offline only.")))
+@@ -72,6 +73,25 @@ class OriginBoundary(TestCase):
+             self.states[ref]="placed"
+         elif action=="leave":
+             self.states[ref]="left"
++        elif action in ("poll", "post", "deliver"):
++            if self.states[ref]!="placed":
++                raise ValueError("Current placement refused.")
++            if action=="poll":
++                result=dict(enabled=True,busy=False,contacts=[],messages=[
++                    dict(id=10,source=self.mail_source,kind="message",sender="owner",subject="Review",
++                         body=BODY,can_reply=True),
++                    dict(id=11,source="b"*64,kind="group",sender="owner",subject="Release",
++                         body=BODY,can_reply=True,can_acknowledge=True,group_id=3,revision=1)])
++            else:
++                key=(ref,action,data.get("operation",data.get("event")))
++                sent=data.get("event") if not data["body"] else 20+len(self.operations)
++                original=dict(state="delivered" if data["body"] else "read",event=sent)
++                saved=self.operations.setdefault(key,(agent_store.digest(data),original))
++                self.assertEqual(saved[0],agent_store.digest(data))
++                result=saved[1]
++                if self.lost:
++                    self.lost=False
++                    raise OSError("Committed receipt lost.")
+         elif action=="board" and data["action"]=="publish":
+             self.assertEqual(self.states[ref],"placed")
+             original={k:v for k,v in data.items() if k!="operator"}
+@@ -312,3 +332,70 @@ class OriginBoundary(TestCase):
+         reopened=sdk.Client(client.path,remote)
+         self.assertEqual(reopened.join(another,PROFILE)["state"],"submitted")
+         self.assertEqual(self.state(reopened)[2],ORIGIN)
++
++    def test_confirmed_terminal_direct_mail_never_sends_or_spends_serial(self):
++        for transport in (self.remote(),self.hosted):
++            client=self.open(transport)
++            message,group=client.inbox()["result"]["messages"]
++            self.assertEqual(client.leave()["state"],"left")
++            reopened=sdk.Client(client.path,transport)
++            for label,action in (("post",lambda:reopened.post("coordinator",BODY,operation="stale-post")),
++                                 ("reply",lambda:reopened.reply(message["id"],BODY,source=message["source"])),
++                                 ("acknowledge",lambda:reopened.acknowledge(group["id"],source=group["source"]))):
++                with self.subTest(origin=self.state(reopened)[2],action=label):
++                    prior=self.state(reopened)
++                    count=len(self.sent),len(self.http),len(self.operations)
++                    with self.assertRaises((ValueError,OSError)):
++                        action()
++                    self.assertEqual((len(self.sent),len(self.http),len(self.operations)),count)
++                    self.assertEqual(self.state(reopened),prior)
++            self.assertEqual(reopened.status()["state"],"left")
++            self.assertEqual(reopened.leave()["state"],"left")
++            # A separately confirmed declined application is terminal, too.
++            self.assertEqual(reopened.join(self.invitation(),PROFILE)["state"],"submitted")
++            self.states[self.state(reopened)[1]]="declined"
++            self.assertEqual(reopened.status()["state"],"declined")
++            with self.subTest(origin=self.state(reopened)[2],action="declined post"):
++                before=self.state(reopened),len(self.sent),len(self.http)
++                with self.assertRaises((ValueError,OSError)):
++                    sdk.Client(reopened.path,transport).post("coordinator",BODY,operation="declined-post")
++                self.assertEqual((self.state(reopened),len(self.sent),len(self.http)),before)
++
++    def test_nonterminal_mail_and_original_signed_delivery_replay(self):
++        for transport in (self.remote(),self.hosted):
++            self.next+=1
++            client=sdk.Client.create(self.root/f"worker-{self.next}",transport)
++            self.assertEqual(client.join(self.invitation(),PROFILE)["state"],"submitted")
++            # Studio placed this application since our unconfirmed local status.
++            # No local terminal refusal may turn a genuine first send into a lost draft.
++            self.states[self.state(client)[1]]="placed"
++            original=len(self.operations)
++            self.lost=True
++            with self.assertRaises(OSError):
++                client.post("coordinator",BODY,operation="initial-post")
++            self.assertEqual(self.state(client)[5],"submitted")
++            reopened=sdk.Client(client.path,transport)
++            post=reopened.post("coordinator",BODY,operation="initial-post")["result"]
++            self.assertEqual(reopened.post("coordinator",BODY,operation="initial-post")["result"],post)
++            self.assertEqual((self.state(reopened)[5],len(self.operations)),("placed",original+1))
++            message,group=reopened.inbox()["result"]["messages"]
++            self.lost=True
++            with self.assertRaises(OSError):
++                reopened.reply(message["id"],BODY,source=message["source"])
++            cold=sdk.Client(client.path,transport)
++            reply=cold.reply(message["id"],BODY,source=message["source"])["result"]
++            self.assertEqual(cold.reply(message["id"],BODY,source=message["source"])["result"],reply)
++            self.assertEqual(cold.acknowledge(group["id"],source=group["source"])["result"],dict(state="read",event=group["id"]))
++            self.assertEqual(len(self.operations),original+3)
++            self.mail_source=agent_store.digest([self.mail_source,"new source"])
++            cold.inbox()
++            prior=self.state(cold),len(self.sent),len(self.http)
++            for source in (None,message["source"]):
++                with self.assertRaises(ValueError):
++                    cold.reply(message["id"],BODY,source=source)
++                self.assertEqual((self.state(cold),len(self.sent),len(self.http)),prior)
++            self.assertEqual(cold.leave()["state"],"left")
++            self.assertEqual(cold.join(self.invitation(),PROFILE)["state"],"submitted")
++            self.assertEqual(cold.status()["state"],"placed")
++            self.assertEqual(cold.post("coordinator",BODY,operation="new-placement")["result"]["state"],"delivered")
++            self.assertEqual(len(self.operations),original+4)

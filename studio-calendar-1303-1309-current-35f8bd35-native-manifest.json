@@ -1,0 +1,102 @@
+{
+  "base": "35f8bd35bebb329945881077309db59b419c83e8",
+  "tree": "093ee468a5a89c6a059e613487928f5766e33301",
+  "lanes": {
+    "reader": [
+      {
+        "module": "tests.test_invitation_reader",
+        "defined_ids": [
+          "tests.test_invitation_reader.ReadOnly.test_optional_and_no_login_on_web_request",
+          "tests.test_invitation_reader.ReadOnly.test_rotating_oidc_file_and_only_read_scope",
+          "tests.test_invitation_reader.ReadOnly.test_calendar_offsets_come_from_google_for_the_same_utc_hour",
+          "tests.test_invitation_reader.ReadOnly.test_repeated_hour_and_midnight_keep_both_offsets_and_dates",
+          "tests.test_invitation_reader.ReadOnly.test_missing_invalid_or_inconsistent_zone_never_invents_local_time",
+          "tests.test_invitation_reader.ReadOnly.test_invalid_identity_never_dispatches",
+          "tests.test_invitation_reader.ReadOnly.test_sanitized_future_and_in_progress",
+          "tests.test_invitation_reader.ReadOnly.test_group_occurrence_projects_time_and_title_once",
+          "tests.test_invitation_reader.ReadOnly.test_group_projection_preserves_tag_and_email_labels",
+          "tests.test_invitation_reader.ReadOnly.test_confirmed_unique_invitation",
+          "tests.test_invitation_reader.ReadOnly.test_complete_pages_only",
+          "tests.test_invitation_reader.ReadOnly.test_reject_bad_or_unauthorized_results",
+          "tests.test_invitation_reader.Changes.test_removed_then_confirmed_once",
+          "tests.test_invitation_reader.Changes.test_conflict_across_pages_and_changed_organizer",
+          "tests.test_invitation_reader.Changes.test_absent_guest_is_different_from_filtered_guest_or_event",
+          "tests.test_invitation_reader.Changes.test_replaced_rescheduled_restored_and_ended",
+          "tests.test_invitation_reader.Changes.test_skip_token_work_for_expired_ended_or_reissued_visits",
+          "tests.test_invitation_reader.Changes.test_existing_parallel_meeting_is_not_a_replacement",
+          "tests.test_invitation_reader.Changes.test_same_title_and_time_distinct_recurring_occurrence_remains_separate",
+          "tests.test_invitation_reader.Changes.test_replacement_mailbox_cannot_receive_the_old_change"
+        ]
+      }
+    ],
+    "native": [
+      {
+        "module": "tests.test_pg_invitation_check",
+        "defined_ids": [
+          "tests.test_pg_invitation_check.InvitationCheck.test_explicit_cancellation_is_private_and_never_inferred_from_absence",
+          "tests.test_pg_invitation_check.InvitationCheck.test_replaced_invitation_and_rescheduling_do_not_claim_cancellation",
+          "tests.test_pg_invitation_check.InvitationCheck.test_private_first_page_only_and_no_workspace_or_meet_changes",
+          "tests.test_pg_invitation_check.InvitationCheck.test_cold_readers_preserve_google_offsets_and_legacy_utc_rows",
+          "tests.test_pg_invitation_check.InvitationCheck.test_stale_and_failed_checks_are_not_empty_successes",
+          "tests.test_pg_invitation_check.InvitationCheck.test_mailbox_reassignment_does_not_transfer_the_old_snapshot",
+          "tests.test_pg_invitation_check.InvitationCheck.test_mailbox_replaced_while_fetching_invalidates_the_result",
+          "tests.test_pg_invitation_check.InvitationCheck.test_expired_claim_cannot_overwrite_another_workers_result",
+          "tests.test_pg_invitation_check.InvitationCheck.test_shutdown_worker_does_not_read_an_independent_teams_calendar",
+          "tests.test_pg_invitation_check.InvitationCheck.test_an_old_result_cannot_cross_shutdown_and_a_new_deployment",
+          "tests.test_pg_invitation_check.InvitationCheck.test_two_deployment_bindings_cannot_starve_one_another",
+          "tests.test_pg_invitation_check.InvitationCheck.test_invitation_reports_separate_connector_health_without_authorizing_attendance",
+          "tests.test_pg_invitation_check.InvitationCheck.test_owner_follow_includes_current_invitation_connector_health",
+          "tests.test_pg_invitation_check.InvitationCheck.test_member_cache_read_projects_only_the_requested_calendar"
+        ]
+      },
+      {
+        "module": "tests.test_calendar_guests.CalendarGuests.test_duplicate_guest_collision_and_cancelled_events",
+        "defined_ids": [
+          "tests.test_calendar_guests.CalendarGuests.test_duplicate_guest_collision_and_cancelled_events"
+        ]
+      },
+      {
+        "module": "tests.test_calendar_guests.CalendarGuests.test_reader_and_admission_resolve_duplicates_before_matching",
+        "defined_ids": [
+          "tests.test_calendar_guests.CalendarGuests.test_reader_and_admission_resolve_duplicates_before_matching"
+        ]
+      },
+      {
+        "module": "tests.test_calendar_guests.CalendarGuests.test_owner_calendar_and_cancellation_are_private_and_bound_to_same_claim",
+        "defined_ids": [
+          "tests.test_calendar_guests.CalendarGuests.test_owner_calendar_and_cancellation_are_private_and_bound_to_same_claim"
+        ]
+      },
+      {
+        "module": "tests.test_calendar_guests.CalendarGuests.test_placement_change_during_fetch_discards_snapshot",
+        "defined_ids": [
+          "tests.test_calendar_guests.CalendarGuests.test_placement_change_during_fetch_discards_snapshot"
+        ]
+      },
+      {
+        "module": "tests.test_calendar_tags.CalendarTags.test_owner_profile_to_calendar_to_meet_and_removal_with_no_email",
+        "defined_ids": [
+          "tests.test_calendar_tags.CalendarTags.test_owner_profile_to_calendar_to_meet_and_removal_with_no_email"
+        ]
+      },
+      {
+        "module": "tests.test_calendar_tags.CalendarTags.test_native_recurring_occurrence_and_scheduled_overlap",
+        "defined_ids": [
+          "tests.test_calendar_tags.CalendarTags.test_native_recurring_occurrence_and_scheduled_overlap"
+        ]
+      },
+      {
+        "module": "tests.test_calendar_tags.CalendarTags.test_cancellation_reaches_owner_without_starting_a_turn",
+        "defined_ids": [
+          "tests.test_calendar_tags.CalendarTags.test_cancellation_reaches_owner_without_starting_a_turn"
+        ]
+      },
+      {
+        "module": "tests.test_calendar_tags.CalendarTags.test_signed_revocation_during_calendar_read_withholds_old_snapshot",
+        "defined_ids": [
+          "tests.test_calendar_tags.CalendarTags.test_signed_revocation_during_calendar_read_withholds_old_snapshot"
+        ]
+      }
+    ]
+  }
+}
