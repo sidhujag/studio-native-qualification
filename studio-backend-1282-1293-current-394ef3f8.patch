@@ -1,0 +1,434 @@
+diff --git a/studio/org_cost_sources.py b/studio/org_cost_sources.py
+index 9781c78..73c9d7a 100644
+--- a/studio/org_cost_sources.py
++++ b/studio/org_cost_sources.py
+@@ -12,8 +12,22 @@ def _has(db, table):
+     return db.table_exists(table)
+ 
+ 
+-def measured(db, now, identities):
++def _physical_ref(ref):
++    """Only canonical keys that the physical reader itself can emit."""
++    if isinstance(ref,str):
++        family, _, key = ref.partition(":")
++        if family in ("turn","voice") and 1<=len(key)<=20:
++            try:
++                ident = int(key)
++            except ValueError:
++                return
++            if str(ident)==key and -2**63<=ident<2**63:
++                return family,ident
++
++
++def measured(db, now, identities, *, selected=None):
+     """Only dispatches count. A queued job, cached alias or unused reservation does not."""
++    family, args = (None, ()) if selected is None else (selected[0],selected[1:])
+     def item(ref, default, actor, state, **measurements):
+         _, kind, price, _ = identities.get(ref, (None,default,None,0))
+         return ref,kind,actor,dict(
+@@ -22,16 +36,18 @@ def measured(db, now, identities):
+             failed=state in ("failed","cancelled","interrupted","unanswered","unknown","expired","uncertain","declined"),
+             **measurements)
+ 
+-    if _has(db,"org_turns"):
++    if family in (None,"turn") and _has(db,"org_turns"):
+         # Use only an explicit child link; never guess relationships from
+         # adjacent IDs or prose.
+-        children = ({x[0] for x in db.execute("SELECT turn FROM org_route_uses")}
++        children = ({x[0] for x in db.execute("SELECT turn FROM org_route_uses"+
++                        (" WHERE turn=%s" if args else ""), args)}
+                     if _has(db,"org_route_uses") else set())
+         for key,actor,status,inputs,outputs in db.execute("""
+-                SELECT id,member_id,status,input_tokens,output_tokens FROM org_turns WHERE charged=1"""):
++                SELECT id,member_id,status,input_tokens,output_tokens FROM org_turns WHERE charged=1"""+
++                (" AND id=%s" if args else ""), args):
+             yield item(f"turn:{key}","helper" if key in children else "ordinary",actor,status,
+                        inputs=inputs or 0,outputs=outputs or 0,missing_usage=inputs is None or outputs is None)
+-    if _has(db,"org_calls"):
++    if family in (None,"voice") and _has(db,"org_calls"):
+         # Live duration is cumulative. Backend responses are distinct usages
+         # of this same call and are already unique by (call,response).
+         for key,actor,state,seconds,finished,inputs,outputs,missing in db.execute("""
+@@ -41,7 +57,8 @@ def measured(db, now, identities):
+                        sum(v.inputs),sum(v.outputs),
+                        count(*) FILTER(WHERE v.response IS NOT NULL AND (v.inputs IS NULL OR v.outputs IS NULL))
+                 FROM org_calls c LEFT JOIN org_voice_usage v ON v.call=c.id
+-                WHERE c.remote!='' GROUP BY c.id""", (now,now-120)):
++                WHERE c.remote!=''"""+(" AND c.id=%s" if args else "")+" GROUP BY c.id",
++                (now,now-120,*args)):
+             yield item(f"voice:{key}","voice",actor,state,seconds=seconds or 0,
+                        inputs=int(inputs or 0),outputs=int(outputs or 0),
+                        missing_usage=missing+int(seconds is None or finished==0
+@@ -167,9 +184,10 @@ def confirm(db, now, data):
+     if set(data)!={"action","usage_ref","cost_micros"}:
+         raise ValueError("Choose one usage receipt.")
+     ref=data["usage_ref"]
+-    refs=org_expenses.identities(db)
+-    if not (isinstance(ref,str) and ref in refs and _manual(ref) and
+-            any(r==ref and not v["pending"] and v["unknown"] for r,_,_,v in measured(db,now,refs))):
++    selected=_physical_ref(ref)
++    refs=org_expenses.identities(db,ref=ref) if selected else {}
++    if not (selected and ref in refs and
++            any(r==ref and not v["pending"] and v["unknown"] for r,_,_,v in measured(db,now,refs,selected=selected))):
+         raise store.Conflict("Refresh the list of unpriced usage.")
+     amount=store.integer(data["cost_micros"],0,org_expenses.MAX,"cost in USD micros")
+     org_expenses.settle(db,now,ref,amount)
+diff --git a/studio/org_expenses.py b/studio/org_expenses.py
+index 382f62e..1d67ea5 100644
+--- a/studio/org_expenses.py
++++ b/studio/org_expenses.py
+@@ -156,14 +156,15 @@ def bind(db, now, usage_ref, kind, actor, *, parent_ref=""):
+                (usage_ref, objective, kind, actor, usage_ref, now, parent_ref))
+ 
+ 
+-def identities(db):
++def identities(db, *, ref=None):
+     """Private lookup for joins to native ledgers. Missing links predate this migration."""
+     if not installed(db):
+         return {}
++    where, args = ("", ()) if ref is None else (" AND usage_ref=%s", (ref,))
+     return {ref: (objective, kind, price, started) for ref, objective, kind, price, started in db.execute("""
+         SELECT usage_ref,objective,kind,cost_micros,started FROM org_cost_usage
+         LEFT JOIN org_cost_receipts USING(charge_ref)
+-        WHERE state='native'""")}
++        WHERE state='native'"""+where, args)}
+ 
+ 
+ def totals(db, now):
+diff --git a/studio/org_learning.py b/studio/org_learning.py
+index abde020..6a22b52 100644
+--- a/studio/org_learning.py
++++ b/studio/org_learning.py
+@@ -319,7 +319,7 @@ def _awaiting_cost(row, design, result):
+             and result["spend_micros"] is None and result["meets_threshold"])
+ 
+ 
+-def _sources_current(db, now, row, design, evidence, *, lineage=None):
++def _sources_current(db, now, row, design, evidence, *, lineage=None,controls=None):
+     # A study can reuse one method and compare against a different prior
+     # cohort. Check both paths without recursion or counting a shared ancestor
+     # twice. Each report checks its own pins against its direct inputs.
+@@ -346,7 +346,7 @@ def _sources_current(db, now, row, design, evidence, *, lineage=None):
+                     # Internal lineage facts do not need a second roster check
+                     # for the same already-resolved coordinator's presentation.
+                     report=_report(db,now,prior,evidence,coordinator,ancestors=False,
+-                                   known_coordinator=coordinator)
++                                   known_coordinator=coordinator,controls=controls)
+                     entry=prior,report
+                     if lineage is not None:
+                         # Only direct lineage facts are needed by another study.
+@@ -369,7 +369,7 @@ def _sources_current(db, now, row, design, evidence, *, lineage=None):
+     return True
+ 
+ 
+-def _measure(db, row, design, evidence, now, *, ancestors=True,lineage=None):
++def _measure(db, row, design, evidence, now, *, ancestors=True,lineage=None,controls=None):
+     """Exact count comparisons, never percentages rounded for display."""
+     community=row["source"]=="community"
+     extra={}
+@@ -422,8 +422,8 @@ def _measure(db, row, design, evidence, now, *, ancestors=True,lineage=None):
+         baseline_cost_per_success_micros=_per_success(before,design.get("baseline_cost_micros"),design["direction"]),
+         change_pp=change,complete=complete,meets_threshold=reaches(design["threshold"],gain) if complete else None,
+         regression=bool(design["stop_loss"] and reaches(design["stop_loss"],-gain)),**extra)
+-    if (not pins.current(db,now,row,design,evidence)
+-            or (ancestors and not _sources_current(db,now,row,design,evidence,lineage=lineage))):
++    if (not pins.current(db,now,row,design,evidence,controls=controls)
++            or (ancestors and not _sources_current(db,now,row,design,evidence,lineage=lineage,controls=controls))):
+         result["withdrawn"]=True
+     # A cumulative settlement can change after the signed sample. Show
+     # current costs everywhere, but only a declared budget makes the new
+@@ -522,9 +522,9 @@ def _reviews(db, row):
+             AND h.action IN ('challenge','resolve','review') ORDER BY h.revision""",(row["id"],))]
+ 
+ 
+-def _report(db, now, row, evidence, actor, *, ancestors=True,lineage=None,known_coordinator=None):
++def _report(db, now, row, evidence, actor, *, ancestors=True,lineage=None,known_coordinator=None,controls=None):
+     design=json.loads(row["design"])
+-    result=_measure(db,row,design,evidence,now,ancestors=ancestors,lineage=lineage)
++    result=_measure(db,row,design,evidence,now,ancestors=ancestors,lineage=lineage,controls=controls)
+     transition=_transition(row,now,design,result)
+     if transition:
+         row={**row,**transition,"revision":row["revision"]+1}
+@@ -632,11 +632,11 @@ def _view(db,now,actor,limit,before=None):
+         return [],""
+     limit=store.integer(limit,1,500,"experiment count")
+     evidence=_evidence(db,now)
+-    lineage={} if db.repeatable_snapshot else None
++    lineage,controls=({}, {}) if db.repeatable_snapshot else (None,None)
+     rows=list(db.execute(f"""SELECT * FROM org_studies {where}
+         ORDER BY status IN ('proposed','running','review') DESC,updated DESC,id DESC LIMIT %s""",
+         (*params,limit+int(before is not None))))
+-    reports=[report for row in rows[:limit] if visible(report:=_report(db,now,row,evidence,actor,lineage=lineage))]
++    reports=[report for row in rows[:limit] if visible(report:=_report(db,now,row,evidence,actor,lineage=lineage,controls=controls))]
+     older=""
+     if len(rows)>limit:
+         # The order is persisted, not the measured report's derived status.
+@@ -690,13 +690,13 @@ def summary(db, now: int, *, on_started=None, bills=None, owner_page=()) -> dict
+         # same snapshot. Reuse only those owner reports, not the full history.
+         page={report["id"]:report for report in owner_page}
+         evidence=None
+-        lineage={} if db.repeatable_snapshot else None
++        lineage,controls=({}, {}) if db.repeatable_snapshot else (None,None)
+         for row in db.execute("SELECT * FROM org_studies"):
+             report=page.get(row["id"])
+             if report is None:
+                 if evidence is None:
+                     evidence=_evidence(db,now)
+-                report=_report(db,now,row,evidence,"owner",lineage=lineage)
++                report=_report(db,now,row,evidence,"owner",lineage=lineage,controls=controls)
+             if report["simulated"]:
+                 exercises+=1
+                 continue
+diff --git a/studio/org_study_evidence.py b/studio/org_study_evidence.py
+index 254d3cf..e86d8ba 100644
+--- a/studio/org_study_evidence.py
++++ b/studio/org_study_evidence.py
+@@ -63,14 +63,25 @@ def control_id(design):
+     return int(match[1]) if match else None
+ 
+ 
+-def owner_pin(db, now, design, metric, *, actor=None, ancestors=True):
++def owner_pin(db, now, design, metric, *, actor=None, ancestors=True, controls=None):
+     reference=design.get("baseline_ref","")
+     if not reference.startswith("study:"):
+         return
+-    row=db.execute("SELECT * FROM org_studies WHERE id=%s",(control_id(design),)).fetchone()
+-    from . import org_guides
+-    audience=org_guides.study_audience(db,actor) if actor else None
+-    found=_control(db,row,now,ancestors=ancestors,audience=audience)
++    key=control_id(design)
++    # Reuse only owner-control facts in one repeatable reporting snapshot.
++    # Each dependent design still has to match those facts below.
++    memo=controls if actor is None and not ancestors and db.repeatable_snapshot else None
++    cached=memo.get(key) if memo is not None else None
++    if cached is None:
++        row=db.execute("SELECT * FROM org_studies WHERE id=%s",(key,)).fetchone()
++        from . import org_guides
++        audience=org_guides.study_audience(db,actor) if actor else None
++        found=_control(db,row,now,ancestors=ancestors,audience=audience)
++        pin=None
++        if not found and memo is not None:
++            memo[key]=(None,None)
++    else:
++        found,pin=cached
+     sample=design["baseline"]
+     if (not found or (actor and not row["shared"] and actor not in (row["lead"],row["author"],org_roster.coordinator(db)))
+             or found["subject"]!=design["subject"] or found["metric"]!=metric
+@@ -82,8 +93,12 @@ def owner_pin(db, now, design, metric, *, actor=None, ancestors=True):
+     if actor:
+         sample.update(started_at=found["start"],ended_at=found["end"])
+         design["baseline_cost_micros"]=found["cost_micros"]
+-    rows=db.execute("SELECT * FROM org_study_samples WHERE study=%s ORDER BY observed,ref",(row["id"],))
+-    return _digest([found,[tuple(r) for r in rows]])
++    if pin is None:
++        rows=db.execute("SELECT * FROM org_study_samples WHERE study=%s ORDER BY observed,ref",(key,))
++        pin=_digest([found,[tuple(r) for r in rows]])
++        if memo is not None:
++            memo[key]=(found,pin)
++    return pin
+ 
+ 
+ def work_pin(db, now, artifact, *, actor=None):
+@@ -176,11 +191,11 @@ def pin(db, now, actor, design, source, metric, evidence):
+         design["work_pin"]=work_pin(db,now,design["artifact"],actor=None if design.get("adoption") else actor)
+ 
+ 
+-def current(db, now, row, design, evidence):
++def current(db, now, row, design, evidence, *, controls=None):
+     try:
+         if design.get("control_pin"):
+             if row["source"]=="owner":
+-                control=owner_pin(db,now,design,row["metric"],ancestors=False)
++                control=owner_pin(db,now,design,row["metric"],ancestors=False,controls=controls)
+             else:
+                 control=evidence.get((design["baseline_subject"],row["metric"]),{}).get("id")
+             if control!=design["control_pin"]:
+diff --git a/tests/test_expense_migration.py b/tests/test_expense_migration.py
+index f5c2ad1..170fc8d 100644
+--- a/tests/test_expense_migration.py
++++ b/tests/test_expense_migration.py
+@@ -179,6 +179,89 @@ class RetainedUsage(TestCase):
+             self.assertEqual((obj["reported_micros"],obj["attempts"],obj["charges"]),(6,3,3))
+             self.assertEqual(obj["kinds"],dict(ordinary=2,helper=1))
+ 
++    def test_manual_receipt_prices_only_the_exact_physical_attempt(self):
++        from tests.native_pg_metrics import measure_reads
++        case=self.fixture(scripted.History)
++        now=NOW+20
++        count=12000
++        with store.database(case.path,write=True) as db:
++            self.prior_turn(db,key=50000,pin=True)
++            self.prior_turn(db,key=50001,at=NOW+6)
++            db.execute("""CREATE TABLE IF NOT EXISTS org_route_uses(
++                turn BIGINT PRIMARY KEY REFERENCES org_turns(id),parent BIGINT NOT NULL REFERENCES org_turns(id),
++                route TEXT NOT NULL,revision TEXT NOT NULL)""")
++            db.execute("INSERT INTO org_route_uses VALUES(50001,50000,'prior-route','prior-revision')")
++            org_expenses.bind(db,NOW+6,"turn:50001","helper","engineering",parent_ref="turn:50000")
++            self.prior_turn(db,key=50002,charged=False,status="interrupted",pin=True)
++            self.prior_turn(db,key=50003,status="working",pin=True)
++            self.prior_turn(db,key=50004,status="interrupted")
++            voice=voice_usage(db,NOW)
++            unopened=voice_usage(db,NOW+1,opened=False)
++            org_expenses.bind(db,NOW+1,unopened,"voice","rpc")
++            pending=voice_usage(db,NOW+2)
++            expired=voice_usage(db,NOW+3)
++            priced=voice_usage(db,NOW+4)
++            org_expenses.settle(db,NOW+4,priced,0)
++            db.execute("""UPDATE org_calls SET status='live',finished=NULL,last_ping=%s,expires=%s
++                WHERE id=%s""",(now,now+60,int(pending.split(":")[1])))
++            db.execute("""UPDATE org_calls SET status='live',finished=NULL,last_ping=%s,expires=%s
++                WHERE id=%s""",(now-120,now,int(expired.split(":")[1])))
++            goal=org_expenses.current(db)
++            # Imported native history, including the physical response ledger.
++            db.execute("""INSERT INTO org_turns(id,member_id,epoch,started_at,deadline,model,status,
++                    sent_at,finished_at,input_tokens,output_tokens,charged)
++                SELECT i+10000,'engineering',1,%s-i,%s-i,'prior-fixture','completed',
++                    %s-i,%s-i,23,14,1 FROM generate_series(1,%s) i""",(NOW,NOW+60,NOW,NOW+1,count))
++            db.execute("""INSERT INTO org_calls(id,ticket,actor,channel,sector,start,expires,
++                    status,revision,remote,finished,deployment,live_seconds,usage_final)
++                SELECT i+10000,'archive-call-'||i,'rpc','Studio call','engineering',%s-i,%s-i,
++                    'ended',1,'opaque',%s-i,'prior',25,1 FROM generate_series(1,%s) i""",(NOW,NOW+60,NOW+1,count))
++            db.execute("""INSERT INTO org_voice_usage
++                SELECT c.id,'retained-'||r,r*2,r,0 FROM org_calls c CROSS JOIN generate_series(1,2) r
++                WHERE c.id BETWEEN 10001 AND %s""",(10000+count,))
++            db.execute("""INSERT INTO org_cost_usage(usage_ref,objective,kind,actor,charge_ref,started,state)
++                SELECT 'turn:'||id,%s,'ordinary',member_id,'turn:'||id,started_at,'native'
++                FROM org_turns WHERE id BETWEEN 10001 AND %s
++                UNION ALL
++                SELECT 'voice:'||id,%s,'voice',actor,'voice:'||id,start,'native'
++                FROM org_calls WHERE id BETWEEN 10001 AND %s""",(goal,10000+count,goal,10000+count))
++            db.execute("ANALYZE")
++
++            def selected(ref,accepted,amount=0):
++                data=dict(action="cost_receipt",usage_ref=ref,cost_micros=amount)
++                with db.transaction(force_rollback=True), measure_reads() as work:
++                    if accepted:
++                        self.assertEqual(org_cost_sources.confirm(db,now,data),
++                                         dict(usage_ref=ref,cost_micros=amount))
++                        self.assertEqual(db.execute("SELECT cost_micros FROM org_cost_receipts WHERE charge_ref=%s",
++                                                    (ref,)).fetchone()[0],amount)
++                    else:
++                        with self.assertRaises(store.Conflict):
++                            org_cost_sources.confirm(db,now,data)
++                self.assertLess(work.blocks,128)
++
++            for ref,amount in ((voice,0),(expired,5),("turn:50000",19),("turn:50001",23)):
++                selected(ref,True,amount)
++            for ref in (unopened,pending,priced,"turn:50002","turn:50003","turn:50004",
++                        "turn:500001","turn:050001","turn:50001.0","voice:0001","voice:1x",
++                        "operation:1","turn:"+("9"*40),"voice:\0","voice:\ud800","voice:１",
++                        "turn:+50001","voice:9223372036854775808",[],{}):
++                with self.subTest(ref=ref):
++                    selected(ref,False)
++
++            # A genuine owner decision still commits once, including zero.
++            self.price(db,voice,0)
++            self.price(db,"turn:50001",23)
++            with self.assertRaises(store.Conflict):
++                cloud_learning.decide(db,now,dict(action="cost_receipt",request_id="different-amount",
++                    usage_ref="turn:50001",cost_micros=24))
++        self.cold(case)
++        with store.database(case.path) as db:
++            self.assertEqual(dict(db.execute("SELECT charge_ref,cost_micros FROM org_cost_receipts")),
++                             {priced:0,voice:0,"turn:50001":23})
++            self.assertEqual(org_expenses.identities(db)["turn:50001"][:3],(goal,"helper",23))
++        case.request.assert_not_called()
++
+     def test_only_opened_voice_receipts_can_be_priced(self):
+         case=self.fixture(scripted.History)
+         with store.database(case.path,write=True) as db:
+diff --git a/tests/test_org_learning.py b/tests/test_org_learning.py
+index 0523b24..5587a02 100644
+--- a/tests/test_org_learning.py
++++ b/tests/test_org_learning.py
+@@ -144,6 +144,90 @@ class Learning(TestCase):
+         self.finish_write()
+         read(True)
+ 
++    def test_read_snapshot_reuses_shared_control_pins_without_hiding_withdrawal(self):
++        from copy import deepcopy
++        import json
++        from studio import cloud_learning, org_study_evidence as pins
++        from tests.native_pg_metrics import trace_statements
++
++        designs=[with_control(self.db,self.now,design) for design in (
++            DESIGN,dict(DESIGN,subject="French zkSYS onboarding",
++                   baseline=dict(numerator=2,denominator=10,cost_micros=1_000_000)))]
++        control_ids=[pins.control_id(design) for design in designs]
++        groups=[[ident] for ident in control_ids]
++        for i in range(12):
++            running=self.call(self.propose(**dict(designs[i%2],minimum=20,end=self.now+10)),"start")
++            self.now+=1
++            self.observe(running,source_ref=f"retained owner sibling {i}")
++            self.now=running["end"]
++            studies.tick(self.db,self.now)
++            item=self.read(running)
++            self.assertEqual(item["status"],"inconclusive")
++            self.assertFalse(item["withdrawn"])
++            groups[i%2].append(item["id"])
++        self.finish_write()
++        ids=[key for group in groups for key in group]
++
++        def counts(statements):
++            return (sum("SELECT sum(numerator),sum(denominator),sum(missing)" in q for q in statements),
++                    sum("SELECT * FROM org_study_samples WHERE study=%s ORDER BY observed,ref" in q for q in statements))
++
++        def read(withdrawn,expected_count):
++            with store.database(self.path) as db:
++                self.assertTrue(db.repeatable_snapshot)
++                expected={key:studies.get(db,self.now,key) for key in ids}
++                with trace_statements() as query:
++                    rows=studies.view(db,self.now)
++                self.assertEqual(counts(query),(expected_count,expected_count))
++                self.assertEqual({r["id"]:r for r in rows},expected)
++                self.assertEqual({r["id"] for r in rows if r["withdrawn"]},set(withdrawn))
++                reports=[]
++                with trace_statements() as query:
++                    summary=studies.summary(db,self.now,on_started=reports.append)
++                self.assertEqual(counts(query),(expected_count,expected_count))
++                self.assertEqual({r["id"]:r for r in reports},expected)
++                self.assertEqual(summary,studies.summary(db,self.now,owner_page=rows))
++                with trace_statements() as query:
++                    desk=cloud_learning.view(db,self.now)
++                self.assertEqual(counts(query),(expected_count,expected_count))
++                self.assertEqual(desk["studies"],[cloud_learning._study(r,db) for r in rows])
++                for actor in ("rpc","developers"):
++                    visible={}
++                    for ident in ids:
++                        try:
++                            visible[ident]=studies.get(db,self.now,ident,actor)
++                        except store.Conflict:
++                            pass
++                    self.assertEqual({r["id"]:r for r in studies.view(db,self.now,actor)},visible)
++                if not withdrawn:
++                    # A valid control's cached facts never authorize a different
++                    # design, or a caller who cannot select the private control.
++                    row=db.execute("SELECT * FROM org_studies WHERE id=%s",(groups[0][1],)).fetchone()
++                    design=json.loads(row["design"])
++                    memo={}
++                    evidence=studies._evidence(db,self.now)
++                    self.assertTrue(pins.current(db,self.now,row,design,evidence,controls=memo))
++                    for field,value in (("subject","Different"),("direction","bogus"),("baseline_cost_micros",1)):
++                        self.assertFalse(pins.current(db,self.now,row,{**design,field:value},evidence,controls=memo))
++                    for field in ("numerator","denominator","missing","started_at","ended_at"):
++                        invalid=deepcopy(design)
++                        invalid["baseline"][field]=invalid["baseline"].get(field,0)+1
++                        self.assertFalse(pins.current(db,self.now,row,invalid,evidence,controls=memo))
++                    with self.assertRaises(store.Conflict):
++                        pins.owner_pin(db,self.now,deepcopy(design),row["metric"],actor="developers",
++                                       ancestors=False,controls=memo)
++                    self.assertTrue(pins.current(db,self.now,row,design,evidence,controls=memo))
++        read([],2)
++        self.start_write()
++        self.assertFalse(self.db.repeatable_snapshot)
++        with trace_statements() as query:
++            studies.view(self.db,self.now)
++        self.assertEqual(counts(query),(12,12))
++        first=studies.get(self.db,self.now,control_ids[0])
++        self.call(first,"stop_study","owner",reason="The first owner control is withdrawn.")
++        self.finish_write()
++        read(groups[0],1)
++
+     def test_empty_get_and_replay_never_write_or_award(self):
+         self.assertEqual(studies.view(self.db,NOW),[])
+         self.assertTrue(studies.installed(self.db))
