@@ -73,6 +73,7 @@ jobs:
           git -C source apply --index "$patch"
           STUDIO_QUAL_TREE=$(git -C source write-tree)
           echo "CANDIDATE_TREE $STUDIO_QUAL_TREE"
+          test "$STUDIO_QUAL_TREE" = ed4bb823efbaee2b7cbe2df48e44f252fcf4e50d
           git -C source diff --quiet
           test "$(git -C source diff --cached --name-only | paste -sd,)" = portal/style.css,tests/workspace_stats_direction_static.cjs
           test "$(git -C "$work/source" hash-object 'portal/app.js')" = 'cd7c9796a7504ef38a9a9c62e527688cf1af1153'
@@ -89,7 +90,7 @@ jobs:
           test "$(git -C "$work/source" hash-object 'portal/learning.js')" = 'c635b6a3ee5b4224e0e671c5b4388b2be1f320a7'
           test "$(git -C "$work/source" hash-object 'portal/community.js')" = '22e23ab16587964b8c504f87ccc9531e7e5fcd8c'
           test "$(git -C "$work/source" hash-object 'portal/apps.js')" = '2b6c551bd9c8f51078a593e467fefa0f5993739c'
-          test "$(git -C "$work/source" hash-object 'tests/apps_native_panel.cjs')" = 'a19ac04e6b0c6395a15b7dc0ebb62ae1626e5f55'
+          test "$(git -C "$work/source" hash-object 'tests/apps_native_panel.cjs')" = 'f6557a5c01a193d18606be5b26c5cb619192304a'
           test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = '7844c39f160d4755c26464e8ad275ec3affa48f5'
           test "$(git -C "$work/source" hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
           test "$(git -C "$work/source" hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
