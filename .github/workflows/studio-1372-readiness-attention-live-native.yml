@@ -1,0 +1,172 @@
+name: "Studio exact current CPU ready offers, attention planning and Live optional arguments"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1372-readiness-attention-live-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: ed49a1f20aabaf89dd171c9085fc6682802046b2
+  STUDIO_QUAL_TREE: cc86e7aeb3ef8f9fc7c62ea4cb20db29b3b16f77
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [readiness, attention, live]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact public source and disposable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-local-reminder.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "ed49a1f20aabaf89dd171c9085fc6682802046b2"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "cc86e7aeb3ef8f9fc7c62ea4cb20db29b3b16f77"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object portal/resources.js)" = ea5d6d6a926040309766a92c3785ef8c45899a4d
+          test "$(git -C source hash-object studio/agent_iterative.py)" = a5ac34003c316899d3f2fc9bdc7fc2bef2bc7b48
+          test "$(git -C source hash-object studio/agent_live_sdk.py)" = 8a877807b06d0e96f8b8d8d7ce01a42fe759b460
+          test "$(git -C source hash-object studio/agent_observation_turn.py)" = f4c69be8f744b34f5cee80bbbfb3f60f5748319e
+          test "$(git -C source hash-object studio/agent_store.py)" = 8adb71ba46a707b0934d33fa9ace913abb0a904a
+          test "$(git -C source hash-object tests/test_agent_attention_offer_history.py)" = f72396634cb281d3d9ce460deea9301e293eff79
+          test "$(git -C source hash-object tests/test_agent_live_optional_arguments.py)" = c17f6cfde65cf88191501e25adc6d61dfeb95b0e
+          test "$(git -C source hash-object tests/test_cpu_readiness.py)" = 4480cf3810ca872e59c2f869ab4221b9522e0ac6
+          cat > "$work/manifest.json" <<'JSON'
+          {"base":"ed49a1f20aabaf89dd171c9085fc6682802046b2","tree":"cc86e7aeb3ef8f9fc7c62ea4cb20db29b3b16f77","lanes":{"readiness":[{"module":"tests.test_cpu_readiness","defined_ids":["tests.test_cpu_readiness.Preparation.test_pin_and_recheck_without_running_a_job","tests.test_cpu_readiness.Preparation.test_existing_images_and_normal_checks_never_pull","tests.test_cpu_readiness.Preparation.test_ineligible_and_mixed_payloads_do_not_run","tests.test_cpu_readiness.Preparation.test_busy_changed_service_and_ambiguous_absence","tests.test_cpu_readiness.Preparation.test_unknown_pull_never_retries","tests.test_cpu_readiness.Preparation.test_pressure_during_image_checks_prevents_pull","tests.test_cpu_readiness.Preparation.test_attempt_status_is_separate_from_last_check","tests.test_cpu_readiness.Preparation.test_failed_pull_does_not_offer_capacity_or_emit_remote_errors","tests.test_cpu_readiness.Readiness.test_only_known_diagnostics_cross_the_transport","tests.test_cpu_readiness.Readiness.test_current_diagnostic_survives_display_wording","tests.test_cpu_readiness.Readiness.test_absent_metrics_are_not_a_confirmed_capacity_shortage","tests.test_cpu_readiness.Readiness.test_old_server_label_has_no_replacement_status","tests.test_cpu_readiness.Readiness.test_recovery_and_monitor_only_clear_the_reason","tests.test_cpu_readiness.Reporter.test_local_check_never_pairs_and_job_option_is_gone","tests.test_cpu_readiness.Reporter.test_reports_only_capacity_and_stops_after_revocation"]},{"module":"tests.test_cloud_peer_cpu","defined_ids":["tests.test_cloud_peer_cpu.Dispatch.test_stopped_only_authorized_task_reaches_the_fixed_runner","tests.test_cloud_peer_cpu.Dispatch.test_monitor_is_read_only_and_stopped_unshared_has_no_job","tests.test_cloud_peer_cpu.Dispatch.test_pause_before_open_cancels_without_job_connection","tests.test_cloud_peer_cpu.Dispatch.test_pause_during_login_refuses_input","tests.test_cloud_peer_cpu.Dispatch.test_supervisor_revokes_during_login","tests.test_cloud_peer_cpu.Dispatch.test_new_server_revision_during_login_refuses_input","tests.test_cloud_peer_cpu.Dispatch.test_shutdown_during_login_refuses_input","tests.test_cloud_peer_cpu.Dispatch.test_swapped_program_at_final_write_refuses_input","tests.test_cloud_peer_cpu.Dispatch.test_alerts_remove_the_offer_without_requesting_any_more_jobs","tests.test_cloud_peer_cpu.Dispatch.test_healthy_at_claim_but_busy_during_login_refuses_input","tests.test_cloud_peer_cpu.Dispatch.test_refused_start_withdraws_offer_without_an_extra_probe","tests.test_cloud_peer_cpu.Dispatch.test_lost_receipt_never_retries","tests.test_cloud_peer_cpu.Dispatch.test_response_survives_permission_change_after_send","tests.test_cloud_peer_cpu.Dispatch.test_late_response_after_expiry_is_not_a_new_execution","tests.test_cloud_peer_cpu.Dispatch.test_expired_claim_cancelled_after_worker_interruption","tests.test_cloud_peer_cpu.Dispatch.test_obsolete_worker_cannot_claim","tests.test_cloud_peer_cpu.Dispatch.test_only_signed_peer_dispatch_even_with_enabled_work","tests.test_cloud_peer_cpu.Dispatch.test_signed_supervisor_pressure_notice_survives_reopen_without_a_wake","tests.test_cloud_peer_cpu.Dispatch.test_pressure_hidden_after_revoke_and_when_sponsorship_resumes","tests.test_cloud_peer_cpu.Dispatch.test_unrelated_health_and_partial_metrics_do_not_create_pressure_notices"]},{"module":"tests.test_peer_compute","defined_ids":["tests.test_peer_compute.Queue.test_default_off_explicit_only_and_reporter_cannot_enable_ssh","tests.test_peer_compute.Queue.test_approval_exact_current_external_seat_and_slot","tests.test_peer_compute.Queue.test_signed_status_seeks_current_grants_on_retained_ledgers","tests.test_peer_compute.Queue.test_signed_submission_quota_retry_and_public_inspection","tests.test_peer_compute.Queue.test_two_signed_operations_compete_for_one_slot_then_reopen_and_replay","tests.test_peer_compute.Queue.test_foreign_goal_audience_and_program_change_are_held","tests.test_peer_compute.Queue.test_supervisor_scope_summaries_and_signed_revocation","tests.test_peer_compute.Queue.test_supervisor_history_limit_counts_only_current_visible_grants","tests.test_peer_compute.Queue.test_signed_external_supervisor_audits_and_revokes_without_power_to_grant","tests.test_peer_compute.Queue.test_idle_reading_spikes_claim_and_single_use_send_fence","tests.test_peer_compute.Queue.test_manager_move_back_and_shared_reopening_cannot_restore_scope","tests.test_peer_compute.Queue.test_grant_ends_before_pickup_or_between_claim_and_send","tests.test_peer_compute.Queue.test_owner_revocation_while_sent_allows_only_original_host_receipt","tests.test_peer_compute.Queue.test_lost_receipt_holds_spare_capacity_then_only_the_next_job_runs","tests.test_peer_compute.Queue.test_abandoned_presend_reservation_expires_without_old_job_query","tests.test_peer_compute.Queue.test_slot_edit_placement_departure_and_replacement_require_new_approval","tests.test_peer_compute.Queue.test_runner_image_changed_and_restored_cannot_revive_pending_jobs","tests.test_peer_compute.Queue.test_claim_cannot_predate_signed_submission","tests.test_peer_compute.Queue.test_sustained_pressure_visible_only_to_authorized_supervisors_without_turns","tests.test_peer_compute.Queue.test_numeric_contract_and_malformed_receipt"]},{"module":"tests.test_agent_peer_compute","defined_ids":["tests.test_agent_peer_compute.PeerCompute.test_lost_write_and_explicit_replay_after_restart","tests.test_agent_peer_compute.PeerCompute.test_exact_output_and_independent_proof_after_reopen","tests.test_agent_peer_compute.PeerCompute.test_unknown_result_and_explicit_replay_do_not_requeue","tests.test_agent_peer_compute.PeerCompute.test_scoped_inspection_and_lost_revocation","tests.test_agent_peer_compute.PeerCompute.test_unapproved_inputs_and_paused_worker_never_send","tests.test_agent_peer_compute.PeerCompute.test_former_supervisor_cannot_use_the_old_scope","tests.test_agent_peer_compute.PeerCompute.test_cli_manual_approval_and_detached_verification"]},{"module":"tests.test_peer_cpu_lazy_expiry","defined_ids":["tests.test_peer_cpu_lazy_expiry.LazyExpiry.test_exact_supervisor_inspection_reuses_current_signed_view","tests.test_peer_cpu_lazy_expiry.LazyExpiry.test_signed_idle_and_terminal_deadlines_skip_unused_expiry_view"]},{"module":"tests.test_cloud_resources","defined_ids":["tests.test_cloud_resources.Resources.test_only_owner_only_fresh_writes","tests.test_cloud_resources.Resources.test_resource_secret_and_mutation_require_original_fresh_session_at_lock","tests.test_cloud_resources.Resources.test_resource_check_revoked_after_key_lookup_never_calls_provider","tests.test_cloud_resources.Resources.test_pair_report_expire_rotate_revoke_and_restart","tests.test_cloud_resources.Resources.test_new_pairing_never_reuses_a_revoked_server_identity","tests.test_cloud_resources.Resources.test_actual_named_servers_fill_capacity_without_default_reservations","tests.test_cloud_resources.Resources.test_paired_reporter_has_no_job_lane_or_rental_reads","tests.test_cloud_resources.Resources.test_reporting_accepts_only_bounded_numeric_totals","tests.test_cloud_resources.Resources.test_limited_capacity_reading_never_discloses_resource_secrets","tests.test_cloud_resources.Resources.test_bad_resource_and_credential_substitutions","tests.test_cloud_resources.Resources.test_simultaneous_pairing_has_one_winner","tests.test_cloud_resources.Resources.test_provider_encryption_and_read_only_probes","tests.test_cloud_resources.Resources.test_check_revalidates_revision_after_provider_returns"]}],"attention":[{"module":"tests.test_agent_attention_offer_history","defined_ids":["tests.test_agent_attention_offer_history.AttentionOfferHistory.test_sparse_ordinary_completed_loop_history_does_not_reopen","tests.test_agent_attention_offer_history.AttentionOfferHistory.test_dense_completed_attention_history_does_not_reopen","tests.test_agent_attention_offer_history.AttentionOfferHistory.test_idle_wake_upgrades_existing_loops_without_retrying_an_unknown_call","tests.test_agent_attention_offer_history.AttentionOfferHistory.test_signed_pending_page_planning_skips_settled_loop_history","tests.test_agent_attention_offer_history.AttentionOfferHistory.test_signed_quiet_and_unknown_still_fence_automatic_allocation","tests.test_agent_attention_offer_history.AttentionOfferHistory.test_current_exposure_and_unspent_split_retain_exact_behavior"]},{"module":"tests.test_agent_native_attention","defined_ids":["tests.test_agent_native_attention.CompactObservationContract.test_all_native_providers_accept_only_current_exact_local_dispositions","tests.test_agent_native_attention.NativeAttention.test_local_attention_natural_text_and_optional_reflection_without_disposition","tests.test_agent_native_attention.NativeAttention.test_chat_attention_uses_same_private_context_without_widening_selected_page","tests.test_agent_native_attention.NativeAttention.test_native_study_management_and_resource_use_same_private_context","tests.test_agent_native_attention.NativeAttention.test_standalone_native_replacement_learns_once_without_blocking_its_own_review","tests.test_agent_native_attention.NativeAttention.test_native_reminder_replacement_settles_once_after_local_disposition","tests.test_agent_native_attention.NativeAttention.test_native_explicit_delivery_cue_settles_once_without_inventing_text","tests.test_agent_native_attention.NativeAttention.test_native_local_attention_can_recall_within_original_allowance","tests.test_agent_native_attention.NativeAttention.test_native_discard_is_explicit_and_never_resurrects_owned_thought","tests.test_agent_native_attention.NativeAttention.test_valid_empty_words_local_consideration_completes_without_fabricated_answer","tests.test_agent_native_attention.NativeAttention.test_empty_provider_response_is_not_a_completed_consideration","tests.test_agent_native_attention.NativeAttention.test_optional_defer_preserves_pending_sources_without_repeated_wake","tests.test_agent_native_attention.NativeAttention.test_optional_defer_and_remember_can_accompany_actual_recall"]}],"live":[{"module":"tests.test_agent_live_optional_arguments","defined_ids":["tests.test_agent_live_optional_arguments.LiveNotepadBoundary.test_short","tests.test_agent_live_optional_arguments.LiveNotepadBoundary.test_exact_body_limits_and_encoding","tests.test_agent_live_optional_arguments.LiveNotepadBoundary.test_invalid_or_denied_leaves_exact_prior_note","tests.test_agent_live_optional_arguments.LiveNotepadBoundary.test_existing_nonoptional_wire_bound_and_maximum_frame","tests.test_agent_live_optional_arguments.LiveNotepadBoundary.test_other_optional_reminder_validation_and_lifecycle"]},{"module":"tests.test_agent_live_sdk","defined_ids":["tests.test_agent_live_sdk.SourceChecks.test_native_source_proof_reuses_exact_multilingual_selector","tests.test_agent_live_sdk.Live.test_primary_pcm_local_captions_and_usage_without_private_browser_payload","tests.test_agent_live_sdk.Live.test_preloaded_terminal_suppresses_primary_pcm","tests.test_agent_live_sdk.Live.test_primary_terminal_after_revocation_withholds","tests.test_agent_live_sdk.Live.test_private_uses_one_official_worker_pcm_stream","tests.test_agent_live_sdk.Live.test_private_context_ack_order_and_duplicate_on_primary_stream","tests.test_agent_live_sdk.Live.test_private_usage_before_context_ack_survives_unmetered_close","tests.test_agent_live_sdk.Live.test_private_rate_limit_before_context_ack_cools_and_drains_once","tests.test_agent_live_sdk.Live.test_private_invalid_usage_before_context_ack_never_opens_media","tests.test_agent_live_sdk.Live.test_lost_primary_paid_start_is_not_retried_or_released","tests.test_agent_live_sdk.Live.test_primary_rate_limit_error_has_no_second_account_or_false_refusal","tests.test_agent_live_sdk.Live.test_meet_start_audio_and_terminal_receipt","tests.test_agent_live_sdk.Live.test_private_rejects_unapproved_scope_and_injected_headers_before_dispatch","tests.test_agent_live_sdk.Live.test_private_grant_revoked_at_dispatch_sends_nothing","tests.test_agent_live_sdk.Live.test_private_after_post_withdrawal_drops_hint_and_answer_only","tests.test_agent_live_sdk.Live.test_private_no_memory_still_observes_terminal","tests.test_agent_live_sdk.Live.test_meet_rejects_initial_history_and_private_channel_tools","tests.test_agent_live_sdk.Live.test_meet_lost_session_ack_never_starts_again","tests.test_agent_live_sdk.Live.test_meet_early_rate_limit_is_unknown_without_receipt","tests.test_agent_live_sdk.Live.test_meet_keeps_selected_fields_and_meter_but_never_provider_text_or_snapshot","tests.test_agent_live_sdk.Live.test_meet_activation_without_usage_preserves_unknown_meter","tests.test_agent_live_sdk.Live.test_meet_caption_and_current_screen_receipt_bind_to_matching_function_call","tests.test_agent_live_sdk.Live.test_meet_does_not_send_unauthorized_tool_results","tests.test_agent_live_sdk.Live.test_meet_withdrawal_before_tool_output_closes_without_continuing","tests.test_agent_live_sdk.Live.test_meet_withdrawal_while_paid_handshake_settles_without_admission","tests.test_agent_live_sdk.Live.test_meet_prohibits_a_second_open_and_ignores_excess_tool_authority","tests.test_agent_live_sdk.Live.test_meet_native_tool_result_never_uses_host_callback","tests.test_agent_live_sdk.Live.test_meet_local_reminder_stays_between_worker_and_reasoning_provider","tests.test_agent_live_sdk.Live.test_meet_local_notepad_stays_between_worker_and_reasoning_provider","tests.test_agent_live_sdk.Live.test_meet_host_cannot_forge_native_lookup_result","tests.test_agent_live_sdk.Live.test_meet_blocks_private_function_in_a_group","tests.test_agent_live_sdk.Live.test_meet_blocks_remote_urls_in_view_tool_output","tests.test_agent_live_sdk.Live.test_signed_child_real_operator_receipt_binds_each_cost_to_original_slot","tests.test_agent_live_sdk.Live.test_meet_current_presentation_can_go_only_to_its_request","tests.test_agent_live_sdk.Live.test_reusing_an_internal_grant_cannot_release_the_earlier_unknown"]},{"module":"tests.test_agent_live_recall","defined_ids":["tests.test_agent_live_recall.Recall.test_owner_reflection_stays_local_and_only_profile_opens_private_call","tests.test_agent_live_recall.Recall.test_private_call_works_without_personal_memory","tests.test_agent_live_recall.Recall.test_reflection_without_profile_is_not_implicitly_exported_to_call","tests.test_agent_live_recall.Recall.test_old_or_corrected_subjects_do_not_create_a_shared_recall_handshake","tests.test_agent_live_recall.Recall.test_shared_work_paused_does_not_export_reminders_or_disable_private_audio","tests.test_agent_live_recall.Recall.test_new_message_during_provider_open_is_not_implicitly_recalled","tests.test_agent_live_recall.Recall.test_lookup_count_and_positive_integer_limits","tests.test_agent_live_recall.Recall.test_private_call_does_not_use_display_text_to_select_a_reflection","tests.test_agent_live_recall.Recall.test_meet_has_no_private_selection_even_when_given_owner_text","tests.test_agent_live_recall.SourceTiming.test_replacement_during_profile_retires_original_and_lesson","tests.test_agent_live_recall.SourceTiming.test_replacement_during_last_ack_retires_original_and_lesson","tests.test_agent_live_recall.SourceTiming.test_correction_during_local_profile_handoff_remains_explicit_typed_dm","tests.test_agent_live_recall.SourceTiming.test_unrelated_message_during_local_profile_handoff_never_exports_reflection","tests.test_agent_live_recall.SourceTiming.test_correction_during_final_ack_cannot_create_source_receipt"]},{"module":"tests.test_agent_live_context_private","defined_ids":["tests.test_agent_live_context_private.Context.test_signed_current_group_context_and_authority","tests.test_agent_live_context_private.Context.test_revoked_personal_memory_or_route_cannot_read_private_context"]}]}}
+          JSON
+          # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          import json
+          with open(os.path.join(os.environ['CI_WORK'],'manifest.json')) as infile:
+              manifest=json.load(infile)
+          assert manifest['tree']==os.environ['STUDIO_QUAL_TREE']
+          assert manifest['base']==os.environ['STUDIO_QUAL_HEAD']
+          groups=manifest['lanes'][os.environ['LANE']]
+          runner=r"""
+          import json,sys,unittest
+          group=json.loads(sys.argv[1])
+          suite=unittest.defaultTestLoader.loadTestsFromName(group['module'])
+          def leaves(s):
+              if isinstance(s,unittest.TestSuite):
+                  for part in s: yield from leaves(part)
+              else: yield s.id()
+          actual=list(leaves(suite))
+          assert len(actual)==len(set(actual)), (group['module'],actual)
+          assert set(group['defined_ids'])==set(actual),(group['module'],set(group['defined_ids'])-set(actual))
+          assert actual,group['module']
+          print('QUAL_DISCOVERED',group['module'],len(actual),json.dumps(actual),flush=True)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.wasSuccessful() and result.testsRun==len(actual) and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses,(group['module'],result.testsRun,len(actual),result.skipped)
+          print('QUAL_MODULE_PASS',group['module'],len(actual),flush=True)
+          """
+          errors=[]
+          for i,group in enumerate(groups):
+              database=f'studio_meet_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  print('QUAL_GROUP_START',group['module'],len(group['defined_ids']),flush=True)
+                  subprocess.run([sys.executable,'-B','-c',runner,json.dumps(group)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
+                  errors.append((group['module'],str(exc)))
+                  print('QUAL_GROUP_FAIL',group['module'],str(exc),flush=True)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(len(g['defined_ids']) for g in groups),len(errors),json.dumps(errors),flush=True)
+          assert not errors,errors
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-local.sh"
