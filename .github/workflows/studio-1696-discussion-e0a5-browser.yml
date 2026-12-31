@@ -143,3 +143,4 @@ jobs:
           SH
           sudo chown -R studio_webkit:studio_webkit "$work"
           sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" EXPECTED_TREE="$expected" bash "$work/run-browser.sh"
+# Exact companion packet included in this qualification commit.
