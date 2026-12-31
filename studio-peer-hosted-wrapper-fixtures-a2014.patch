@@ -1,0 +1,178 @@
+--- a/tests/test_peer_participation.py
++++ b/tests/test_peer_participation.py
+@@ -6,7 +6,7 @@
+ from unittest.mock import patch
+ from tests.native_work_fixture import NativeMemoryFixture,actual_functions
+ 
+-from studio import agent_inference as ai, org_peers, org_shared_work, org_store
++from studio import agent_inference as ai, org_shared_work, org_store
+ from studio.agent_peers import Client
+ from tests import test_agent_initiative as personal, test_agent_supervision as supervisor
+ from tests import test_peer_records as records
+@@ -40,12 +40,14 @@
+         self.offer(1)
+ 
+     def offer(self, target):
+-        with self.w.db(write=True) as db:
+-            lead = org_store.member(db,self.w.members[0])["parent_id"]
+-            page = org_peers.summary(db,lead,self.w.now)
+-            stamp = next(r for r in page["records"] if r["id"]==target)["task"]["stamp"]
+-            org_peers.task(db,lead,self.w.now,page["grant"],f"ask-{target}",target,"offer",stamp,
+-                           "Can you try an ochre example?",self.w.members[0])
++        with self.w.db() as db:
++            parent = org_store.member(db,self.w.members[0])["parent_id"]
++        leader = next(client.work for client in (self.w.founder,*self.w.leads.values())
++                      if client.status()["member"]==parent)
++        page = leader.sync()
++        stamp = next(r for r in page["records"] if r["id"]==target)["task"]["stamp"]
++        leader.task(target,"offer",grant=page["grant"],operation=f"ask-{target}",stamp=stamp,
++                    body="Can you try an ochre example?",member=self.w.members[0])
+ 
+     def history(self, target=1):
+         return self.a.task_history(target,grant=self.a.sync()["grant"])
+@@ -102,11 +104,11 @@
+         self.cross_audience([2,1])
+ 
+     def manage(self, target, step, member=""):
+-        with self.w.db(write=True) as db:
+-            page = org_peers.summary(db,"coordinator",self.w.now)
+-            stamp = next(r for r in page["records"] if r["id"]==target)["task"]["stamp"]
+-            org_peers.task(db,"coordinator",self.w.now,page["grant"],f"{step}-{target}",
+-                           target,step,stamp,"Compare both build profiles.",member)
++        leader = self.w.founder.work
++        page = leader.sync()
++        stamp = next(r for r in page["records"] if r["id"]==target)["task"]["stamp"]
++        leader.task(target,step,grant=page["grant"],operation=f"{step}-{target}",stamp=stamp,
++                    body="Compare both build profiles.",member=member)
+ 
+     def test_empty_board_and_blind_invite_keep_only_own_pinned_guidance(self):
+         from tests.test_agent_personal_reflections import lesson, ANSWER
+@@ -713,10 +715,11 @@
+ 
+     def test_offer_across_pages_voluntary_acceptance_and_progress(self):
+         self.invite()
+-        with self.w.db(write=True) as db:
+-            for i in range(18):
+-                org_peers.publish(db,"coordinator",self.w.now,org_peers.grant(db,"coordinator",self.w.now),
+-                                  f"noise-{i}",dict(kind="record",title=f"Note {i}",body="Other updates."))
++        leader = self.w.founder.work
++        grant = leader.sync()["grant"]
++        for i in range(18):
++            leader.publish(dict(kind="record",title=f"Note {i}",body="Other updates."),
++                           grant=grant,operation=f"noise-{i}")
+         self.grant()
+         self.assertEqual(self.wake(),"idle")
+         self.approve()
+@@ -752,15 +755,14 @@
+ 
+     def test_large_cards_yield_to_a_direct_invitation_without_cutting_text(self):
+         self.invite()
+-        with self.w.db(write=True) as db:
+-            for n in range(8):
+-                now, author = self.w.now,self.w.members[1]
+-                item = dict(kind="opportunity",title="測試"+"📋"*98,body="🔎"*800,expected="📁"*300)
+-                key = org_peers.publish(db,author,now,org_peers.grant(db,author,now),f"new-{n}",item)["id"]
+-                for actor in (author,"coordinator"):
+-                    page = org_peers.summary(db,actor,now)
+-                    org_peers.task(db,actor,now,page["grant"],f"help-{n}",key,"volunteer",
+-                                   page["records"][0]["task"]["stamp"],"📂"*300)
++        for n in range(8):
++            item = dict(kind="opportunity",title="測試"+"📋"*98,body="🔎"*800,expected="📁"*300)
++            key = self.b.publish(item,grant=self.b.sync()["grant"],operation=f"new-{n}")["id"]
++            for client in (self.b,self.w.founder.work):
++                page = client.sync()
++                stamp = next(row for row in page["records"] if row["id"]==key)["task"]["stamp"]
++                client.task(key,"volunteer",grant=page["grant"],operation=f"help-{n}",
++                            stamp=stamp,body="📂"*300)
+         self.grant()
+         self.approve(calls=1)
+         self.answer(decision("accept","I will take this on."))
+@@ -808,10 +810,10 @@
+         self.approve(1)
+         self.answer(personal.SKIP)
+         self.assertEqual(self.wake(1),"ready")
+-        with self.w.db(write=True) as db:
+-            page = org_peers.summary(db,"coordinator",self.w.now)
+-            org_peers.task(db,"coordinator",self.w.now,page["grant"],"ask",1,"question",
+-                           page["records"][0]["task"]["stamp"],"What version failed first?")
++        leader = self.w.founder.work
++        page = leader.sync()
++        leader.task(1,"question",grant=page["grant"],operation="ask",
++                    stamp=page["records"][0]["task"]["stamp"],body="What version failed first?")
+         self.answer(decision("answer","The first failure appeared in version four."))
+         self.assertEqual(self.wake(1),"completed")
+         self.assertIn("What version failed first?",str(self.wire()[0]))
+--- a/tests/test_peer_tasks.py
++++ b/tests/test_peer_tasks.py
+@@ -1017,7 +1017,7 @@
+         self.act(self.aster,"volunteer")
+         with self.p.db() as db:
+             with trace_statements() as trace:
+-                internal = org_peers.summary(db,"coordinator",self.p.now,limit=None)
++                internal = org_peers.Board(org_peer_access.Scope(db,self.p.now,"coordinator")).page(limit=None,_all=True)
+             self.assertEqual(len(internal["records"]),16)
+             self.assertFalse(internal["before"])
+             self.assertEqual(sum("FROM org_peer_task_events" in q or "JOIN org_peer_task_events" in q for q in trace),1)
+@@ -1030,17 +1030,14 @@
+             for record in page["records"]:
+                 self.assertEqual(set(record["task"]["offers"]["offer"]),set(page["people"]))
+ 
+-    def test_hosted_write_owner_read_pagination_and_one_log_query(self):
+-        actor = self.dan.sync()["actor"]
++    def test_signed_write_owner_read_pagination_and_one_log_query(self):
++        for pos in range(18):
++            request = self.request(self.dan,"update" if pos else "volunteer",body=f"Step {pos}")
++            # Repeat the actual signed request at Studio, not only a cached SDK receipt.
++            data = dict(action="task",**request)
++            first = self.dan._send(data)
++            self.assertEqual(self.dan._send(data),first)
+         with self.p.db() as db:
+-            def board():
+-                return org_peers.Board(org_peer_access.Scope(db,self.p.now,actor))
+-            for pos in range(18):
+-                page = board()
+-                step = "update" if pos else "volunteer"
+-                args = (db,actor,self.p.now,page.scope.grant,f"update-{pos}",self.key,step,
+-                        org_peer_tasks.summary(page,self.key)["stamp"],f"Step {pos}")
+-                self.assertEqual(org_peers.task(*args),org_peers.task(*args))
+             with trace_statements() as statements:
+                 owner = org_peers.Board(org_peer_access.Scope(db,self.p.now,"owner",owner=True))
+                 view = org_peer_tasks.history(owner,self.key)
+--- a/tests/test_org_agent_library.py
++++ b/tests/test_org_agent_library.py
+@@ -655,10 +655,11 @@
+             wanted = self.note(db, "Older public reference")
+             for i in range(102):
+                 self.note(db, f"Confidential {i}.")
+-            grant = org_peers.grant(db, self.actor, self.p.now)
+-            for i in range(34):
+-                org_peers.publish(db, self.actor, self.p.now, grant, f"later-{i}",
+-                                  dict(kind="record", title="Later", body="Other work"))
++        grant = self.f.bob.sync()["grant"]
++        self.assertEqual(self.f.bob.sync()["actor"],self.actor)
++        for i in range(34):
++            self.f.bob.publish(dict(kind="record",title="Later",body="Other work"),
++                               grant=grant,operation=f"later-{i}")
+         result = self.page(limit=1)
+         self.assertEqual([r["id"] for r in result["notes"]], [wanted])
+         self.assertEqual([r["id"] for r in result["tools"]], [ref])
+--- a/tests/test_shared_work.py
++++ b/tests/test_shared_work.py
+@@ -9,7 +9,7 @@
+ from fastapi.testclient import TestClient
+ 
+ from studio import agent_arrival, agent_arrival_mail as mail, cloud, cloud_assembly as assembly
+-from studio import org_founder, org_peers, org_store as store, org_work, organization
++from studio import org_founder, org_store as store, org_work, organization
+ from studio.agent import Agent
+ from studio.agent_peers import Client
+ from tests.independent_fixtures import ROOT, NOW
+@@ -397,7 +397,7 @@
+                 organization.act(self.service.swarm,dict(action=action,version=version,request_id=uuid4().hex,budget=20),now=team.now)
+         self.assertEqual(self.board.sync()["grant"],old["grant"])
+         self.change(False)
+-        with self.db() as db: self.assertIsNone(org_peers.grant(db,team.members[0],team.now))
++        with self.assertRaises(Rejected): self.board.sync()
+         inbox=mail.poll(self.agent,self.transport)["result"]
+         self.assertTrue(inbox["enabled"])
+         self.assertTrue(all(m["conversation_only"] for m in inbox["messages"]))
