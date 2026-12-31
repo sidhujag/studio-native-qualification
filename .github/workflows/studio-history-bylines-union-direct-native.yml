@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: df43b2c539ef8e83564ca3df4228734fa81ad090
-  STUDIO_QUAL_TREE: 8bca092fce6a2460ec1ccfa51c9718d0874e2e5f
+  STUDIO_QUAL_HEAD: abfd822769b9462f5abe1aca180ee417a1cf5a8e
+  STUDIO_QUAL_TREE: fcaae8b788d34aaec4bf11c1e91f990404bdc17d
 jobs:
   exact-native:
     strategy:
