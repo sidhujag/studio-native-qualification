@@ -1,0 +1,92 @@
+diff --git a/studio/org_empty_archives.py b/studio/org_empty_archives.py
+index 2e1e0c93..af085197 100644
+--- a/studio/org_empty_archives.py
++++ b/studio/org_empty_archives.py
+@@ -47,10 +47,15 @@
+     posts = {r["id"]:r for r in db.execute("""SELECT e.* FROM org_events e
+         JOIN org_chat_log l ON l.event_id=e.id
+         WHERE e.id IN (SELECT value::bigint FROM jsonb_array_elements_text(%s::jsonb)) AND l.inferred=0""", (store.compact(ids),))}
+-    involved = {r[0] for r in db.execute("""SELECT room FROM org_group_actions
+-              WHERE action='checked' OR (actor='owner' AND action NOT IN ('archived','restored'))""")}
++    candidates = sorted({g["id"] for g in selected})
++    involved = {r[0] for r in db.execute("""SELECT c.id FROM unnest(%s::bigint[]) c(id)
++        WHERE EXISTS (SELECT 1 FROM org_group_actions a WHERE a.room=c.id
++          AND (a.action='checked' OR (a.actor='owner' AND a.action NOT IN ('archived','restored'))))""",
++        (candidates,))}
+     if db.table_exists("org_chat_changes"):
+-        involved.update(r[0] for r in db.execute("SELECT room FROM org_chat_changes WHERE actor='owner'"))
++        involved.update(r[0] for r in db.execute("""SELECT c.id FROM unnest(%s::bigint[]) c(id)
++            WHERE EXISTS (SELECT 1 FROM org_chat_changes a WHERE a.room=c.id AND a.actor='owner')""",
++            (candidates,)))
+     rows = []
+     for g in sorted(selected, key=lambda x:x["id"]):
+         if g["id"] in involved or g["last"] in important or org_chat.owner_tag(g["title"]):
+diff --git a/tests/test_archive_selected_history.py b/tests/test_archive_selected_history.py
+new file mode 100644
+index 00000000..51e76eb9
+--- /dev/null
++++ b/tests/test_archive_selected_history.py
+@@ -0,0 +1,63 @@
++"""Native archive candidate scope against unrelated current membership history."""
++from unittest import TestCase
++from studio import org_chat, org_empty_archives, org_groups, org_store
++from tests import test_hosted_empty_archives
++from tests.borrowed_fixture import setup_fixture
++from tests.native_pg_metrics import is_pure_read, measure_reads, plan_blocks
++
++
++class SelectedArchiveHistory(TestCase):
++    def test_selected_archives_do_not_materialize_unrelated_owner_history(self):
++        web=setup_fixture(self,test_hosted_empty_archives.ArchiveHTTP())
++        web.seed(2)
++        path=web.service.swarm.db_path
++        now=int(test_hosted_empty_archives.web.time.time())
++        with org_store.database(path) as db:
++            expected=org_empty_archives.candidates(db,org_groups.groups(db,now))
++            self.assertEqual(len(expected),2)
++        with org_store.database(path,write=True) as db:
++            room=org_chat.change(db,now,dict(action="create_group",title="Unrelated owner archive history",
++                members=[web.engineering,web.marketing]))["group_id"]
++            # Actual complete membership changes on one unrelated owner
++            # channel. Every row is a real current revision, not a copied
++            # historical marker or an invented identity.
++            for n in range(1200):
++                revision=db.execute("SELECT revision FROM org_chat_groups WHERE id=%s",(room,)).fetchone()[0]
++                org_chat.change(db,now,dict(action="remove_group" if n%2==0 else "add_group",
++                    group_id=room,revision=revision,members=[web.marketing]))
++            self.assertEqual(db.execute("SELECT count(*) FROM org_chat_changes WHERE room=%s AND actor='owner'",
++                                        (room,)).fetchone()[0],1201)
++        with org_store.database(path) as db:
++            current=org_groups.groups(db,now)
++            with measure_reads() as work:
++                actual=org_empty_archives.candidates(db,current)
++            self.assertEqual(actual,expected)
++            self.assertEqual(org_empty_archives.digest(actual),org_empty_archives.digest(expected))
++            relevant=[(q,plan) for q,plan in zip((q for q in work.statements if is_pure_read(q)),work.plans)
++                      if "org_chat_changes" in q and "actor='owner'" in q]
++            self.assertEqual(len(relevant),1)
++            query,plan=relevant[0]
++            original=db.execute("""EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
++                SELECT room FROM org_chat_changes WHERE actor='owner'""").fetchone()[0][0]["Plan"]
++            self.assertGreaterEqual(original["Actual Rows"],1201)
++            print("ARCHIVE_HISTORY_ROWS",original["Actual Rows"],plan["Actual Rows"],
++                  "BLOCKS",plan_blocks(original),plan_blocks(plan),flush=True)
++            if plan["Actual Rows"]>len(expected):
++                self.assertEqual(plan["Actual Rows"],original["Actual Rows"])
++                self.fail("Unrelated owner history was materialized for selected archives.")
++            self.assertLess(plan_blocks(plan),plan_blocks(original))
++        # A newly owner-managed selected archive cannot use the old digest.
++        selected=expected[0]
++        with org_store.database(path,write=True) as db:
++            group=org_groups.groups(db,now,[selected["group_id"]])[selected["group_id"]]
++            revision=group["revision"]
++            org_chat.change(db,now,dict(action="remove_group",group_id=group["id"],revision=revision,
++                                        members=[web.marketing]))
++            current=org_empty_archives.candidates(db,org_groups.groups(db,now))
++            self.assertEqual([row["group_id"] for row in current],[expected[1]["group_id"]])
++        web.login()
++        endpoint=test_hosted_empty_archives.URL
++        old=dict(archives=org_empty_archives.digest(expected),all=True)
++        self.assertEqual(web.client.post(endpoint,json=old).status_code,409)
++        payload=dict(archives=org_empty_archives.digest(current),selected=[current[0]["key"]])
++        self.assertEqual(web.client.post(endpoint,json=payload).json()["count"],1)
