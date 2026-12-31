@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/studio-1570-1578-current.yml']
+    paths: ['.github/workflows/studio-1570-1578-current-r2.yml']
 permissions:
   contents: read
 env:
@@ -135,18 +135,7 @@ jobs:
             run_group existing_resource_keyboard_visible_and_parked 11 '^Resources · explicit Refresh (failure and keyboard Retry retain whole control at |respects )' tests/cloud_portal.cjs
           else
             run_group signed_cpu_fact_aperture 5 '^CPU receipt fact aperture ' tests/cloud_portal.cjs
-            run_group existing_signed_inspection_authority 1 '^Independent CPU · signed job detail is explicit, inert and cleared on expiry
-          test "$failed" = 0
-          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = c911990b8bede56af01a8952bc51b4971ff90ae1
-          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
-          git diff --quiet
-          test -z "$(git diff --cached HEAD --name-only)"
-          SH
-          sudo chown -R studio_webkit:studio_webkit "$work"
-          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
-
- tests/cloud_portal.cjs
+            run_group existing_signed_inspection_authority 1 '^Independent CPU · signed job detail is explicit, inert and cleared on expiry$' tests/cloud_portal.cjs
             run_group inspection_hide_and_short_keyboard_return 4 '^Active CPU keyboard · (Hide details returns to same explicit Inspect at |short viewport shows explicit inspection and Hide return at )' tests/cloud_portal.cjs
             run_group retained_signed_receipt_disclosure 2 '^Independent CPU pressure · unchanged open signed receipt preserves disclosure and focus ' tests/cloud_portal.cjs
           fi
