@@ -1,0 +1,172 @@
+{
+  "base": "394ef3f852790e74202e87283ce9df2b31e4506b",
+  "tree": "3cd4aceb60f14968bba19f848dc647cadecd5bba",
+  "lanes": {
+    "expense": [
+      {
+        "module": "tests.test_expense_migration",
+        "defined_ids": [
+          "tests.test_expense_migration.RetainedUsage.test_pinned_receipt_preserves_original_goal_and_idempotent_owner_price",
+          "tests.test_expense_migration.RetainedUsage.test_unpinned_historical_physical_usage_read_without_inventing_pin_or_price",
+          "tests.test_expense_migration.RetainedUsage.test_interrupted_pinned_usage_can_be_priced_after_stop_without_resending",
+          "tests.test_expense_migration.RetainedUsage.test_matching_zero_is_not_unknown_after_reopen",
+          "tests.test_expense_migration.RetainedUsage.test_nearby_ids_do_not_create_a_price",
+          "tests.test_expense_migration.RetainedUsage.test_never_sent_turn_cannot_receive_a_charge",
+          "tests.test_expense_migration.RetainedUsage.test_unpinned_history_and_new_pinned_turns_do_not_merge",
+          "tests.test_expense_migration.RetainedUsage.test_explicit_routed_child_and_two_parent_calls",
+          "tests.test_expense_migration.RetainedUsage.test_manual_receipt_prices_only_the_exact_physical_attempt",
+          "tests.test_expense_migration.RetainedUsage.test_only_opened_voice_receipts_can_be_priced"
+        ]
+      },
+      {
+        "module": "tests.test_expense_reconciliation",
+        "defined_ids": [
+          "tests.test_expense_reconciliation.Reconciliation.test_partially_allocated_native_study_and_remainder_survive_restart",
+          "tests.test_expense_reconciliation.Reconciliation.test_linked_operation_settlement_is_current_and_an_adopted_study_is_not_repriced",
+          "tests.test_expense_reconciliation.Reconciliation.test_read_snapshot_batches_current_linked_operation_prices"
+        ]
+      },
+      {
+        "module": "tests.test_org_expenses",
+        "defined_ids": [
+          "tests.test_org_expenses.Portable.test_duplicate_charge_distinct_usage_retries_and_retired_evidence",
+          "tests.test_org_expenses.Portable.test_replay_cannot_change_usage_or_move_a_charge_to_another_goal",
+          "tests.test_org_expenses.Portable.test_goal_whitespace_and_non_usd_observation",
+          "tests.test_org_expenses.HistoricalExpenses.test_same_invoice_two_metrics_unchanged_diagnostic",
+          "tests.test_org_expenses.HistoricalExpenses.test_explicit_split_separate_observations_across_members_and_restart",
+          "tests.test_org_expenses.HistoricalExpenses.test_same_report_independent_invoices_and_same_invoice_another_sample",
+          "tests.test_org_expenses.HistoricalExpenses.test_many_retained_samples_fold_into_exact_bill_allocations",
+          "tests.test_org_expenses.HistoricalExpenses.test_cold_native_read_keeps_pinned_observations_unchanged",
+          "tests.test_org_expenses.HistoricalExpenses.test_delayed_grant_receipts_keep_each_original_objective_after_restart",
+          "tests.test_org_expenses.HistoricalExpenses.test_actual_operation_attached_to_two_studies_is_one_charge",
+          "tests.test_org_expenses.HistoricalExpenses.test_unknown_invoice_does_not_become_free_or_two_synthetic_bills",
+          "tests.test_org_expenses.HistoricalExpenses.test_cold_retry_keeps_both_native_links_without_new_billing",
+          "tests.test_org_expenses.HistoricalExpenses.test_voice_missing_price_owner_http_replay_and_receipt_reuse",
+          "tests.test_org_expenses.HistoricalExpenses.test_overflow_window_keeps_old_receipt_addressable_and_never_leaks_references_to_aster",
+          "tests.test_org_expenses.HistoricalExpenses.test_late_shared_invoice_after_review_updates_accounting_only",
+          "tests.test_org_expenses.HistoricalExpenses.test_unpriced_aggregate_only_owner_can_reconcile_after_restart"
+        ]
+      },
+      {
+        "module": "tests.test_portable_expenses",
+        "defined_ids": [
+          "tests.test_portable_expenses.PortableExpenses.test_shared_cost_in_both_import_orders_with_replay_and_cold_member_views",
+          "tests.test_portable_expenses.PortableExpenses.test_single_member_retries_and_separate_member_bills_keep_actual_prices",
+          "tests.test_portable_expenses.PortableExpenses.test_late_shared_price_keeps_personal_subtotals_and_withdrawal_keeps_spend",
+          "tests.test_portable_expenses.PortableExpenses.test_one_charge_crossing_categories_has_no_single_member_in_either",
+          "tests.test_portable_expenses.PortableExpenses.test_native_verified_operation_keeps_its_rate_only_at_category_level",
+          "tests.test_portable_expenses.PortableExpenses.test_confirmed_free_use_is_distinct_from_missing_price",
+          "tests.test_portable_expenses.PortableExpenses.test_linking_a_shared_receipt_to_a_study_preserves_only_explicit_shares"
+        ]
+      }
+    ],
+    "learning": [
+      {
+        "module": "tests.test_org_learning",
+        "defined_ids": [
+          "tests.test_org_learning.Learning.test_read_snapshot_reuses_direct_control_ancestors_without_hiding_withdrawal",
+          "tests.test_org_learning.Learning.test_read_snapshot_reuses_shared_control_pins_without_hiding_withdrawal",
+          "tests.test_org_learning.Learning.test_empty_get_and_replay_never_write_or_award",
+          "tests.test_org_learning.Learning.test_all_42_members_can_initiate_and_only_authorized_role_can_start",
+          "tests.test_org_learning.Learning.test_simultaneous_distinct_metrics_conflict_requires_aster",
+          "tests.test_org_learning.Learning.test_independent_reviews_rejection_and_challenge_preserve_history",
+          "tests.test_org_learning.Learning.test_reviewers_retiring_before_adoption_require_a_fresh_check",
+          "tests.test_org_learning.Learning.test_owner_source_dedup_missing_cost_and_controls",
+          "tests.test_org_learning.Learning.test_negative_result_disproves_hypothesis_and_can_inform_next_method",
+          "tests.test_org_learning.Learning.test_simulations_are_rehearsals_only",
+          "tests.test_org_learning.Learning.test_both_periods_need_known_denominators_and_a_complete_window",
+          "tests.test_org_learning.Learning.test_boundaries_direction_and_hard_stops",
+          "tests.test_org_learning.Learning.test_validation_and_failed_actions_are_atomic",
+          "tests.test_org_learning.Learning.test_stopping_an_open_review_prevents_stale_verification",
+          "tests.test_org_learning.Learning.test_no_lesson_distribution_by_default_and_no_bounded_budget_claim_on_missing_cost",
+          "tests.test_org_learning.Learning.test_prior_window_and_method_are_fixed_by_version",
+          "tests.test_org_learning.Learning.test_threshold_uses_exact_counts_even_when_display_rounds_up",
+          "tests.test_org_learning.Learning.test_cannot_reroute_evidence_or_override_identity_by_payload",
+          "tests.test_org_learning.Onboarding.test_two_week_improvement_and_trial_withdrawal",
+          "tests.test_org_learning.Onboarding.test_two_week_improvement_and_control_withdrawal",
+          "tests.test_org_learning.Onboarding.test_small_unpaired_cohort_has_no_claim_and_cannot_be_backdated",
+          "tests.test_org_learning.Onboarding.test_after_the_fact_registration_is_descriptive_only",
+          "tests.test_org_learning.ConcurrentStudies.test_simultaneous_aster_choices_and_aggregate_uploads_have_one_winner"
+        ]
+      },
+      {
+        "module": "tests.test_org_study_evidence",
+        "defined_ids": [
+          "tests.test_org_study_evidence.Controls.test_disputed_pilot_invalidates_every_later_comparison_before_tick",
+          "tests.test_org_study_evidence.Controls.test_proposed_control_only_establishes_a_descriptive_pilot",
+          "tests.test_org_study_evidence.Controls.test_unverified_artifact_label_cannot_win_consequential_adoption",
+          "tests.test_org_study_evidence.Controls.test_owner_cannot_change_the_predeclared_threshold_on_an_exact_repeat",
+          "tests.test_org_study_evidence.Controls.test_accepted_submission_then_private_revision",
+          "tests.test_org_study_evidence.Controls.test_signed_project_then_owner_hold_never_resurrects_earlier_receipt",
+          "tests.test_org_study_evidence.Succession.test_successor_repeats_across_restarts_then_ancestor_withdrawal_removes_both_descendants",
+          "tests.test_org_study_evidence.Succession.test_challenge_during_proposal_invalidates_packet_and_retains_fresh_choices",
+          "tests.test_org_study_evidence.Succession.test_verified_negative_repetition_retires_suggestion_without_erasing_prior_results",
+          "tests.test_org_study_evidence.Succession.test_repeat_against_the_winner_also_retires_it_for_its_original_control",
+          "tests.test_org_study_evidence.Succession.test_private_negative_retires_offer_until_withdrawn_without_publishing_the_review",
+          "tests.test_org_study_evidence.Succession.test_private_chained_negative_retires_original_offer_and_holds_inflight_repeat"
+        ]
+      },
+      {
+        "module": "tests.test_org_study_resume",
+        "defined_ids": [
+          "tests.test_org_study_resume.ResumeStudy.test_old_resume_route_cannot_initiate_new_central_work",
+          "tests.test_org_study_resume.ResumeStudy.test_exact_historical_review_is_current_after_restart_and_settles_once",
+          "tests.test_org_study_resume.ResumeStudy.test_closed_study_never_accepts_old_revision",
+          "tests.test_org_study_resume.ResumeStudy.test_reassigned_review_keeps_exact_new_revision_and_reviewer",
+          "tests.test_org_study_resume.ResumeStudy.test_reader_eligibility_invalidates_exact_review"
+        ]
+      },
+      {
+        "module": "tests.test_org_study_team",
+        "defined_ids": [
+          "tests.test_org_study_team.Team.test_study_proposal_validates_exact_people_and_method",
+          "tests.test_org_study_team.Team.test_collaborator_can_challenge_but_cannot_start_or_verify",
+          "tests.test_org_study_team.Team.test_solo_and_prior_replies_default_to_the_proposer",
+          "tests.test_org_study_team.Team.test_explicit_study_stop_by_collaborator_closes_only_that_study",
+          "tests.test_org_study_team.Team.test_no_implicit_authority_or_credit",
+          "tests.test_org_study_team.TeamJourney.test_repeat_chooses_new_people_without_rewriting_the_method",
+          "tests.test_org_study_team.TeamJourney.test_historical_study_lead_and_teammate_across_cold_reads"
+        ]
+      },
+      {
+        "module": "tests.test_org_subject_learning",
+        "defined_ids": [
+          "tests.test_org_subject_learning.OwnerSubjects.test_exact_older_negative_remains_readable_without_starting_a_trial",
+          "tests.test_org_subject_learning.OwnerSubjects.test_same_subject_repeated_by_a_second_member_requires_a_new_result",
+          "tests.test_org_subject_learning.OwnerSubjects.test_cold_readers_choose_distinct_exact_evidence_without_starting_work",
+          "tests.test_org_subject_learning.OwnerSubjects.test_private_findings_do_not_enter_shared_lessons",
+          "tests.test_org_subject_learning.OwnerSubjects.test_private_repeat_retires_recommendation_but_preserves_study_history",
+          "tests.test_org_subject_learning.OwnerSubjects.test_temporary_reader_role_cannot_read_or_act_on_exact_study",
+          "tests.test_org_subject_learning.CommunitySubjects.test_independent_controls_with_the_same_kind_and_metric"
+        ]
+      },
+      {
+        "module": "tests.test_cloud_learning",
+        "defined_ids": [
+          "tests.test_cloud_learning.Permissions.test_cold_read_is_private_local_metadata_and_never_grants_authority",
+          "tests.test_cloud_learning.Permissions.test_retired_central_draft_registration_never_offers_new_authority",
+          "tests.test_cloud_learning.Permissions.test_grant_requires_exact_confirmation_and_finite_limits",
+          "tests.test_cloud_learning.Permissions.test_concurrent_retries_leave_one_receipt_and_do_not_reinstate_revoked_access",
+          "tests.test_cloud_learning.Permissions.test_previously_displayed_team_cannot_change_before_or_after_confirmation",
+          "tests.test_cloud_learning.Permissions.test_simulated_reader_is_ineligible_even_under_a_team_permission",
+          "tests.test_cloud_learning.Permissions.test_gone_target_can_be_paused_then_revoked_and_late_cost_is_preserved",
+          "tests.test_cloud_learning.Integrations.test_retired_central_social_and_rpc_targets_never_grant_authority",
+          "tests.test_cloud_learning.Integrations.test_registered_healthy_servers_do_not_offer_old_rollout_but_real_service_targets_remain",
+          "tests.test_cloud_learning.Studies.test_owner_desk_reuses_bounded_study_page_without_changing_costs",
+          "tests.test_cloud_learning.Studies.test_outcome_labels_follow_unconfirmed_study_costs",
+          "tests.test_cloud_learning.Studies.test_only_distinct_owner_aggregate_reports_are_recorded",
+          "tests.test_cloud_learning.Studies.test_simulation_has_no_measured_results_or_owner_observations",
+          "tests.test_cloud_learning.Studies.test_stop_after_cold_review_projection_checks_revision_and_deduplicates",
+          "tests.test_cloud_learning.Studies.test_community_rollup_never_takes_owner_counts_or_keeps_a_withdrawn_result",
+          "tests.test_cloud_learning.OwnerRoute.test_older_studies_remain_reachable_with_full_desk_totals",
+          "tests.test_cloud_learning.OwnerRoute.test_owner_read_only_and_fresh_write_gate_without_dispatch",
+          "tests.test_cloud_learning.OwnerRoute.test_authorization_rechecked_after_workspace_lock",
+          "tests.test_cloud_learning.OwnerRoute.test_cold_receipt_replay_needs_fresh_auth_and_returns_current_board",
+          "tests.test_cloud_learning.OwnerRoute.test_refresh_failure_cannot_roll_back_a_revocation",
+          "tests.test_cloud_learning.OwnerRoute.test_withdraw_closed_result_and_replay_after_restart",
+          "tests.test_cloud_learning.OwnerRoute.test_study_only_owner_actions_and_exact_response_contract"
+        ]
+      }
+    ]
+  }
+}
