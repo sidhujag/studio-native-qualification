@@ -1,0 +1,247 @@
+diff --git a/portal/hosting.js b/portal/hosting.js
+index 4b1d2fc..f42ce66 100644
+--- a/portal/hosting.js
++++ b/portal/hosting.js
+@@ -52,6 +52,7 @@ export function hostingPanel({api,visible,fresh,freshUntil,settings,coordinator,
+   const recent=()=>active()&&fresh()&&Date.now()<freshUntil();
+   const canView=()=>recent()&&settings();
+   const cpu=peerCompute({freshUntil,settings,canView,followFocus,ready:()=>!inFlight&&canView(),
++    editable:()=>canView()&&(!inFlight||inFlight==="pulse"),
+     send:(fields,beforeInspect)=>{hideInvitation();return request("assembly",{batch:team.batch,...fields},beforeInspect);}});
+   const say=message=>text("assembly-message",message);
+   const address=$("invite-address"), invitations=$("email-invitations");
+@@ -763,7 +764,7 @@ export function hostingPanel({api,visible,fresh,freshUntil,settings,coordinator,
+       // Polls lock every action but keep a current inspection open. Inspect
+       // itself already cleared the old view before capturing its request ID.
+       if(kind!=="pulse"&&body?.action!=="compute_inspect")cpu.clear();
+-      inFlight=true;clearTimeout(timer);lock(sharedAction);
++      inFlight=kind;clearTimeout(timer);lock(sharedAction);
+       if(cpuAction)cpu.busy(body.action==="compute_inspect"?"Checking CPU job…":"Updating CPU access…");
+       else if(sharedAction){
+         checking={...body,batch:team.batch,founderRevision:team.founder_revision};
+diff --git a/portal/peer-compute.js b/portal/peer-compute.js
+index d254f63..cb2cd80 100644
+--- a/portal/peer-compute.js
++++ b/portal/peer-compute.js
+@@ -35,7 +35,7 @@ const choiceLabel=control=>control.value?control.selectedOptions[0]?.textContent
+ const choiceContext=(agent,machine)=>line(choiceLabel(agent)&&"Agent: "+choiceLabel(agent),choiceLabel(machine)&&"Host: "+choiceLabel(machine));
+ 
+ // The host panel owns authentication and serializes these actions with other assembly changes.
+-export function peerCompute({ready,canView,send,freshUntil,settings,followFocus}){
++export function peerCompute({ready,editable,canView,send,freshUntil,settings,followFocus}){
+   const box=node("details","learn learn-item"),description=node("p"),form=node("form"),fields=node("fieldset");
+   const agent=node("select"),machine=node("select"),limit=number(1),minutes=number(15),load=node("small");
+   const grant=node("button","primary","Grant CPU access"),list=node("div"),detail=node("div");
+@@ -163,7 +163,8 @@ export function peerCompute({ready,canView,send,freshUntil,settings,followFocus}
+   function lock(){
+     if(shown&&(!data||!box.open||!canView()||shown.scope!==scope()||
+        shown.job!==JSON.stringify(data.jobs.find(job=>job.id===shown.id))))clear();
+-    fields.disabled=!ready();
++    // A healthy passive observation locks dispatch, not local draft editing.
++    fields.disabled=!editable();
+     for(const button of list.querySelectorAll("button"))button.disabled=!ready();
+     const existing=prior();
+     load.textContent=line(choiceContext(agent,machine),existing?"Revoke permission #"+existing.id+" first or refresh after it expires.":capacity(host()));
+@@ -296,6 +297,11 @@ export function peerCompute({ready,canView,send,freshUntil,settings,followFocus}
+       text(key+":usage","p",[server?.label||"Previous host",g.used+" of "+g.limit+" accepted",
+         ...states.filter(k=>g[k]).map(k=>g[k]+" "+k),"Expiry "+stamp(g.expires)].join(" · "));
+       if(g.state==="revoked"&&g.reason)text(key+":reason","small",g.reason);
++      // The server projects sustained pressure for this exact grant, not
++      // every grant on the same host. Display the observation as checked,
++      // never as a current job result or an instruction to revoke.
++      if(current(g)&&g.alert?.issue&&Number.isFinite(g.alert.since)&&Number.isFinite(g.alert.checked))
++        text(key+":pressure","p","CPU pressure · "+g.alert.issue+" · Observed since "+stamp(g.alert.since)+" · Checked "+stamp(g.alert.checked));
+       if(current(g)&&capacity(server))text(key+":capacity","small",capacity(server));
+     }
+     if(data.jobs.length)text("jobs","h3","Recent CPU jobs");
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+index 26ce348..a213d42 100644
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -16087,6 +16087,79 @@ async function independentCPU(t,{width=390,fresh=300,existing=false,wheel=false}
+   return Object.assign(f,{box,pick,actor,server,grant,job,compute,inspection});
+ }
+ 
++for(const width of [320,1180])test("Independent CPU · show exact observed grant pressure without inferring job status "+width,async t=>{
++  const {p,box,compute,grant,server,posts,reads,actor}=await independentCPU(t,{width,existing:true});
++  const siblingActor={actor:"external-two",name:"Kai",scope:"d".repeat(64)};
++  compute.actors.push(siblingActor);
++  // Owner results are newest-first. The historical same-host grant was
++  // revoked before the observed pressure; it cannot inherit a current alert.
++  const sibling={...grant,...siblingActor,id:25,used:0,completed:0,state:"revoked",
++    revoked:now-40,reason:"Revoked by owner."};
++  compute.grants=[sibling,grant];
++  function sample(load100,ram_available_mib,issue){
++    Object.assign(server,{load100,ram_available_mib,issue,available:!issue});
++    for(const row of compute.grants)Object.assign(row,{load100,cores:server.cores,ram_available_mib,available:server.available});
++  }
++  const low="Low available memory, Sustained CPU load";
++  sample(500,500,low);
++  grant.alert={issue:low,since:now-30,checked:now};
++  const before=reads.filter(r=>r==="assembly").length;
++  const refresh=async()=>{await p.click("#hosting-refresh");await p.waitForSelector("#hosting-refresh:enabled");};
++  const pressure=box.getByText(/CPU pressure ·/);
++  const headings=()=>box.locator("strong").evaluateAll(rows=>rows.map(el=>el.textContent).filter(s=>/^#(?:24|25|26) · /.test(s)));
++  const exactAlert=async(row)=>{
++    assert.equal(await pressure.count(),1);
++    const times=await p.evaluate(({since,checked})=>[since,checked].map(t=>new Date(t*1000).toLocaleString()),row.alert);
++    assert.equal(await pressure.innerText(),"CPU pressure · "+row.alert.issue+" · Observed since "+times[0]+" · Checked "+times[1]);
++    assert.equal(await pressure.evaluate(el=>el.previousElementSibling?.previousElementSibling?.querySelector("strong")?.textContent),
++      "#"+row.id+" · "+row.name+" · "+row.state);
++    assert.equal(await box.getByText(/Check build totals · completed/).count(),1);
++    assert.equal(await box.evaluate(el=>el.scrollWidth-el.clientWidth),0);
++    assert.deepEqual(posts,[]);
++  };
++  await refresh();
++  assert.deepEqual(await headings(),["#25 · Kai · revoked","#24 · Ren · active"]);
++  await exactAlert(grant);
++  assert.equal(reads.filter(r=>r==="assembly").length,before+1);
++  const original=await pressure.elementHandle();
++  await refresh();await exactAlert(grant);
++  assert.ok(await original.evaluate(el=>el.isConnected));
++  // Take an actual healthy sample before representing a new owner-issued
++  // grant. The backend cannot issue a permission during unavailable pressure.
++  await p.clock.fastForward(1000);
++  const recoveredAt=await p.evaluate(()=>Math.floor(Date.now()/1000));
++  delete grant.alert;grant.state="revoked";grant.revoked=recoveredAt;grant.reason="Revoked by owner.";
++  sample(125,2048,"");actor.scope="e".repeat(64);
++  const newer={...sibling,...siblingActor,id:26,state:"active",revoked:0,reason:"",expires:recoveredAt+600};
++  siblingActor.scope="f".repeat(64);
++  compute.grants=[newer,sibling,grant];sample(125,2048,"");
++  await refresh();
++  assert.equal(await pressure.count(),0);
++  assert.ok(await original.evaluate(el=>!el.isConnected));
++  assert.deepEqual(await headings(),["#26 · Kai · active","#25 · Kai · revoked","#24 · Ren · revoked"]);
++  assert.equal(await box.getByText(/Check build totals · completed/).count(),1);
++  // A separate CPU episode starts after the new grant and remains observed
++  // for the actual minimum duration. Neither old same-host grant is current.
++  await p.clock.fastForward(1000);
++  const since=await p.evaluate(()=>Math.floor(Date.now()/1000));
++  assert.ok(since>recoveredAt);
++  sample(500,2048,"Sustained CPU load");
++  await p.clock.fastForward(26000);
++  const checked=await p.evaluate(()=>Math.floor(Date.now()/1000));
++  assert.ok(checked-since>=25&&checked<newer.expires);
++  newer.alert={issue:"Sustained CPU load",since,checked};
++  await refresh();await exactAlert(newer);
++  assert.deepEqual(await headings(),["#26 · Kai · active","#25 · Kai · revoked","#24 · Ren · revoked"]);
++  await p.clock.fastForward(1000);
++  delete newer.alert;sample(125,2048,"");
++  await refresh();
++  assert.equal(await pressure.count(),0);
++  assert.equal(await box.getByText(/Check build totals · completed/).count(),1);
++  assert.equal(reads.filter(r=>r==="assembly").length,before+5);
++  assert.equal(await box.evaluate(el=>el.scrollWidth-el.clientWidth),0);
++  assert.deepEqual(posts,[]);
++});
++
+ for(const width of [320,1180])test("Independent CPU · bounded grant and immediate revoke "+width,async t=>{
+   const f=await independentCPU(t,{width}),{p,box,pick,posts,compute,actor,grant,team}=f;
+   f.submit=body=>{
+@@ -65366,3 +65439,106 @@ test("Knowledge author read denial preserves newer independent evidence",async t
+  assert.ok(await retained.evaluate(e=>e.isConnected));assert.ok(await evidence.evaluate(e=>e===document.activeElement));
+  assert.equal(await evidence.getAttribute("aria-expanded"),"true");assert.deepEqual(posts,[]);
+ });
++
++// Diagnostic: a background invitation observation should not interrupt an
++// independent locally edited CPU form while the same current scope is known.
++// No grant is submitted, and the dispatch control remains disabled.
++for(const width of [320,1180])test("Independent CPU · healthy held invitation observation preserves local draft editing "+width,async t=>{
++  const f=await independentCPU(t,{width}),{p,box,team,handlers,reads,posts,pick}=f;
++  team.email={enabled:true,invites:[{...pendingEmail,delivery:"queued"}]};
++  await p.click("#hosting-refresh");await p.waitForSelector("#hosting-refresh:enabled");
++  await pick();
++  const field=box.getByLabel("Job limit"), allow=box.getByRole("button",{name:"Grant CPU access"});
++  await field.focus();
++  const state=()=>field.evaluate(el=>({value:el.value,focused:el===document.activeElement,disabled:el.matches(":disabled"),readOnly:el.readOnly}));
++  const initial=await state();assert.deepEqual(initial,{value:"3",focused:true,disabled:false,readOnly:false});
++  assert.ok(await allow.isEnabled());
++  const started=Promise.withResolvers(), pending=Promise.withResolvers();
++  let calls=0;
++  handlers.assembly=body=>{assert.equal(body,null);calls++;started.resolve();return pending.promise;};
++  t.after(()=>pending.resolve(team));
++  const updated=await p.textContent("#sync");
++  await p.clock.fastForward(16100);await started.promise;
++  await p.waitForFunction(previous=>document.getElementById("sync").textContent!==previous,updated);
++  const held=await state();
++  assert.ok(await allow.isDisabled(),"A held read must still block actual dispatch");
++  await p.keyboard.press("ArrowUp");
++  const edited=await state();
++  assert.deepEqual(posts,[]);
++  const response=p.waitForResponse(r=>r.url().endsWith("op=assembly")&&r.request().method()==="GET");
++  pending.resolve(team);await (await response).finished();
++  await p.waitForSelector("#hosting-refresh:enabled");
++  const recovered=await state();
++  console.log("CPU_HELD_DRAFT",JSON.stringify({width,initial,held,edited,recovered,calls}));
++  assert.equal(calls,1);assert.deepEqual(posts,[]);
++  assert.ok(await allow.isEnabled());
++  assert.deepEqual(held,{value:"3",focused:true,disabled:false,readOnly:false});
++  assert.deepEqual(edited,{value:"4",focused:true,disabled:false,readOnly:false});
++  assert.deepEqual(recovered,edited);
++});
++
++// Only a healthy passive read permits continued local editing. Explicit
++// Refresh still locks the entire form; a failed authority read retires it
++// until an accepted current snapshot. No mutation is made by either read.
++for(const width of [320,1180])test("Independent CPU · explicit held refresh and offline recovery retire stale draft controls "+width,async t=>{
++  const f=await independentCPU(t,{width}),{p,box,team,handlers,posts,pick}=f;
++  await pick();
++  const field=box.getByLabel("Job limit"),allow=box.getByRole("button",{name:"Grant CPU access"});
++  assert.ok(await field.isEnabled()&&await allow.isEnabled());
++  const pending=Promise.withResolvers(),started=Promise.withResolvers();
++  const recovery=Promise.withResolvers(),recovering=Promise.withResolvers();
++  t.after(()=>{pending.resolve(team);recovery.resolve(team);});
++  let calls=0;
++  handlers.assembly=body=>{
++    assert.equal(body,null);calls++;
++    if(calls===1){started.resolve();return pending.promise;}
++    recovering.resolve();return recovery.promise;
++  };
++  await p.click("#hosting-refresh");await started.promise;
++  assert.ok(await field.isDisabled()&&await allow.isDisabled());
++  pending.resolve({status:503,error:"Temporary assembly read failure"});
++  await box.waitFor({state:"detached"});
++  await p.waitForSelector("#hosting-refresh:enabled");
++  assert.deepEqual(posts,[]);
++  await p.click("#hosting-refresh");await recovering.promise;
++  assert.equal(await box.count(),0);
++  assert.deepEqual(posts,[]);
++  recovery.resolve(team);
++  await box.waitFor();await p.waitForSelector("#hosting-refresh:enabled");
++  await box.locator(":scope > summary").click();await pick();
++  assert.equal(await field.inputValue(),"3");
++  assert.ok(await field.isEnabled()&&await allow.isEnabled());
++  assert.equal(calls,2);assert.deepEqual(posts,[]);
++});
++
++// A new keyboard destination during a passive observation owns the local
++// draft and its focus. A delayed read must not restore the old number field.
++for(const width of [320,1180])test("Independent CPU · healthy held invitation observation respects newer local focus "+width,async t=>{
++  const f=await independentCPU(t,{width}),{p,box,team,handlers,posts,pick}=f;
++  team.email={enabled:true,invites:[{...pendingEmail,delivery:"queued"}]};
++  await p.click("#hosting-refresh");await p.waitForSelector("#hosting-refresh:enabled");
++  await pick();
++  const jobs=box.getByLabel("Job limit"),minutes=box.getByLabel("Minutes"),allow=box.getByRole("button",{name:"Grant CPU access"});
++  await jobs.focus();
++  assert.ok(await jobs.evaluate(el=>el===document.activeElement));assert.ok(await allow.isEnabled());
++  const started=Promise.withResolvers(),pending=Promise.withResolvers();
++  t.after(()=>pending.resolve(team));
++  let calls=0;
++  handlers.assembly=body=>{assert.equal(body,null);calls++;started.resolve();return pending.promise;};
++  const updated=await p.textContent("#sync");
++  await p.clock.fastForward(16100);await started.promise;
++  await p.waitForFunction(previous=>document.getElementById("sync").textContent!==previous,updated);
++  assert.ok(await allow.isDisabled());
++  assert.ok(await jobs.evaluate(el=>el===document.activeElement&&!el.matches(":disabled")));
++  await p.keyboard.press("Tab");
++  assert.ok(await minutes.evaluate(el=>el===document.activeElement&&!el.matches(":disabled")));
++  await p.keyboard.press("ArrowUp");
++  assert.equal(await minutes.inputValue(),"11");
++  assert.equal(await jobs.inputValue(),"3");
++  const response=p.waitForResponse(r=>r.url().endsWith("op=assembly")&&r.request().method()==="GET");
++  pending.resolve(team);await (await response).finished();
++  await p.waitForSelector("#hosting-refresh:enabled");
++  assert.ok(await minutes.evaluate(el=>el===document.activeElement));
++  assert.equal(await minutes.inputValue(),"11");assert.equal(await jobs.inputValue(),"3");
++  assert.ok(await allow.isEnabled());assert.equal(calls,1);assert.deepEqual(posts,[]);
++});
