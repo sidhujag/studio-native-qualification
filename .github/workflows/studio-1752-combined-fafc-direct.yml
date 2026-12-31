@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: a1162040a0227700fb849e07275000ef1286f66f
-  STUDIO_QUAL_TREE: 1cb5e3bd6a20e0d467622dd73976de2be984c263
+  STUDIO_QUAL_HEAD: 2e0771ba40a5ecb0bfa6290fbbdad326ff3ab174
+  STUDIO_QUAL_TREE: 6a0a1dc6a0fd5ecc423234a4fc4bc7ea9c2e6759
 jobs:
   exact-native:
     strategy:
@@ -57,11 +57,11 @@ jobs:
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git -C source rev-parse 'HEAD^{tree}')" = 1cb5e3bd6a20e0d467622dd73976de2be984c263
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 6a0a1dc6a0fd5ecc423234a4fc4bc7ea9c2e6759
           test -z "$(git -C source status --porcelain)"
           test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
           test "$(git -C source hash-object 'portal/app.js')" = 0403b0ba3e148478045bcad40335105cacc5d7af
-          test "$(git -C source hash-object 'portal/style.css')" = 2e65c918948dd0a5850c1af2111071795903bf26
+          test "$(git -C source hash-object 'portal/style.css')" = 2db2eb4cdd5576a09385ac5f035b77c53b1c9393
           test "$(git -C source hash-object 'portal/apps-shell.css')" = a1cadd3ff96629571a447e22ab6f8d7ec476abfc
           test "$(git -C source hash-object 'portal/index.html')" = 81110925f21a1c230b366da00ca728d741becfa5
           test "$(git -C source hash-object 'portal/ui.js')" = bcf9ee7eccccd55a503eaf73f37676336cfa5e04
@@ -71,7 +71,7 @@ jobs:
           test "$(git -C source hash-object 'portal/groups.js')" = 6b4659a3f1be53c5b6cb535674783b3805996a40
           test "$(git -C source hash-object 'portal/knowledge.js')" = b84b26b511a602ef431b68d8e056be83d2b62146
           test "$(git -C source hash-object 'portal/worklog.js')" = 90012add86dc9694e30046729c7c1cbf8e62d073
-          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = 36ccdb20244f84371290c9320c9f174057672981
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = 4ea40e9482f1191c2470ac00cf52d5dcf3f473b3
           test "$(git -C source hash-object 'tests/calendar_title_visible.cjs')" = 82cdd650dc377ac3e31b4b144f13950332437a96
           test "$(git -C source hash-object 'studio/cloud_invitation_reader.py')" = 51dfca264e2a39973b3cf26994b9f4a35a83dd5e
           test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = c09cd8f4803cfc937df2dee38041bc63ac7f8a26
@@ -105,7 +105,7 @@ jobs:
           set -euo pipefail
           cd "$WORK/source"
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 1cb5e3bd6a20e0d467622dd73976de2be984c263
+          test "$(git rev-parse 'HEAD^{tree}')" = 6a0a1dc6a0fd5ecc423234a4fc4bc7ea9c2e6759
           test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
           git diff --quiet
           test -z "$(git diff --cached HEAD --name-only)"
@@ -148,7 +148,7 @@ jobs:
           fi
           test "$failed" = 0
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 1cb5e3bd6a20e0d467622dd73976de2be984c263
+          test "$(git rev-parse 'HEAD^{tree}')" = 6a0a1dc6a0fd5ecc423234a4fc4bc7ea9c2e6759
           test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
           git diff --quiet
           test -z "$(git diff --cached HEAD --name-only)"
