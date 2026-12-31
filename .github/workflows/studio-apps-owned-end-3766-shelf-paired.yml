@@ -1,0 +1,279 @@
+name: Paired actual isolated Apps end ownership current overlay
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-apps-owned-end-3766-shelf-paired.yml','apps-owned-end-3766-r4-restacked.patch','apps-owned-end-3766-r5-incremental.patch']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: b466527647752826a948ea1c7cc5eb2102da7b6b
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            lane: shelf-mount-baseline
+          - engine: chromium
+            lane: shelf-mount-candidate
+          - engine: chromium
+            lane: shelf-static-candidate
+          - engine: webkit
+            lane: shelf-mount-baseline
+          - engine: webkit
+            lane: shelf-mount-candidate
+          - engine: webkit
+            lane: shelf-static-candidate
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. This overlay is test-only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = d6f4e540c103a3cdc37b0ac28a2a43e28564325b
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object 'portal/apps.js')" = bd7f2d4505736212be82d15572a4da4348ec33ae
+          test "$(git -C source hash-object 'tests/apps_native_panel.cjs')" = 209d80aea3195d859f1fea60a0f1143d474ae99a
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = 4dc5617d57773d417644f17c5a7da2c58dd85b9f
+          patch="$ci/apps-owned-end-3766-r4-restacked.patch"
+          test "$(git hash-object "$patch")" = 91b824ab09631caea0a409cc9b57c6eeb8cee8db
+          git -C source apply --check --index "$patch"
+          git -C source apply --index "$patch"
+          extra="$ci/apps-owned-end-3766-r5-incremental.patch"
+          test "$(git hash-object "$extra")" = 6204336c0133c523662d9c62ba4e3fa4681ea2e7
+          git -C source apply --check --index "$extra"
+          git -C source apply --index "$extra"
+          STUDIO_QUAL_TREE=$(git -C source write-tree)
+          echo "CANDIDATE_TREE $STUDIO_QUAL_TREE"
+          git -C source diff --quiet
+          test "$(git -C source diff --cached --name-only | paste -sd,)" = portal/apps.js,tests/apps_native_panel.cjs,tests/cloud_portal.cjs
+          test "$(git -C "$work/source" hash-object 'portal/app.js')" = 'cd7c9796a7504ef38a9a9c62e527688cf1af1153'
+          test "$(git -C "$work/source" hash-object 'portal/style.css')" = '1984664b7b9dc12d2875f222adffe93486fee96b'
+          test "$(git -C "$work/source" hash-object 'portal/index.html')" = 'd8e3126c219370fe734e13e7188dc0a652f9435f'
+          test "$(git -C "$work/source" hash-object 'portal/ui.js')" = '744875837f724e58e44f3956552adcf9a7ed1235'
+          test "$(git -C "$work/source" hash-object 'portal/chat.js')" = 'dd93a7fc05bfbcf10fd89147b29ccab8e01d421f'
+          test "$(git -C "$work/source" hash-object 'portal/chat-nav.js')" = '781e6616320e6de370f64886774cc18f7cf2b617'
+          test "$(git -C "$work/source" hash-object 'portal/worklog.js')" = '33bea4be79d93f3fc357e6637373465a88b93292'
+          test "$(git -C "$work/source" hash-object 'portal/participants.js')" = '5782ddd3830d9977f4e2f5073b6d2acf2d821eed'
+          test "$(git -C "$work/source" hash-object 'portal/participants.css')" = '9e5e93a4e590a0b3cc30b21151e91fc658fb6284'
+          test "$(git -C "$work/source" hash-object 'portal/thread-files.js')" = '192478b5d381906f223f6dfb77549ca33c8bdf73'
+          test "$(git -C "$work/source" hash-object 'portal/apps.css')" = 'ee8a031142cb4d5cf603e7da494ca0cd1a795304'
+          test "$(git -C "$work/source" hash-object 'portal/learning.js')" = 'bf9789eb0470ac2c0b2acbee59918250931e493b'
+          test "$(git -C "$work/source" hash-object 'portal/community.js')" = '22e23ab16587964b8c504f87ccc9531e7e5fcd8c'
+          test "$(git -C "$work/source" hash-object 'portal/apps.js')" = '99cdf5b397b62d4254dbe02395439c7c0ff0eef2'
+          test "$(git -C "$work/source" hash-object 'tests/apps_native_panel.cjs')" = 'a19ac04e6b0c6395a15b7dc0ebb62ae1626e5f55'
+          test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = '1862ce5a57b28d3fd0b558e6595efcc69d727d13'
+          test "$(git -C "$work/source" hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
+          test "$(git -C "$work/source" hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          git -C source fetch --no-tags --depth=1 origin b466527647752826a948ea1c7cc5eb2102da7b6b
+          git -C source show 'b466527647752826a948ea1c7cc5eb2102da7b6b:portal/apps.js' > "$work/baseline-apps.js"
+          test "$(git hash-object "$work/baseline-apps.js")" = bd7f2d4505736212be82d15572a4da4348ec33ae
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct-engine.cjs"
+          # WebKit's real mouse wheel is unavailable in a touch-only context.
+          # This test-only direct adapter changes that one modality solely
+          # for the dedicated real mouse-wheel lanes at their exact viewports. No product
+          # or fixture assertion changes; actual tap cases remain touch-enabled.
+          python3 - "$direct" "$work/direct-desktop-wheel.cjs" <<'PY'
+          import pathlib,sys
+          source=pathlib.Path(sys.argv[1]).read_text()
+          old="newPage({...opts,offline:false,ignoreHTTPSErrors:true})"
+          assert source.count(old)==1
+          pathlib.Path(sys.argv[2]).write_text(source.replace(old,"newPage({...opts,hasTouch:false,isMobile:false,offline:false,ignoreHTTPSErrors:true})"))
+          PY
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = d6f4e540c103a3cdc37b0ac28a2a43e28564325b
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test "$(git diff --cached --name-only | paste -sd,)" = portal/apps.js,tests/apps_native_panel.cjs,tests/cloud_portal.cjs
+          if [ "$ENGINE" = webkit ]; then
+            if [ "$LANE" = native-motion ] || [ "$LANE" = native-adjacent ] || [ "$LANE" = baseline-motion ]; then
+              export NODE_OPTIONS="--require=$WORK/direct-engine.cjs"
+            elif [ "$LANE" = native-wheel ] || [ "$LANE" = baseline-wheel ]; then
+              export NODE_OPTIONS="--require=$WORK/direct-desktop-wheel.cjs"
+            else
+              export NODE_OPTIONS="--require=$WORK/engine.cjs"
+            fi
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$ENGINE" = webkit ] && [[ "$LANE" == static-* ]]; then
+            export STUDIO_STATIC_WEBKIT=1
+            unset NODE_OPTIONS
+          fi
+          run_baseline() {
+            local count="$1" pattern="$2" log="$WORK/baseline.tap"
+            cp portal/apps.js "$WORK/candidate-apps.js"
+            cp "$WORK/baseline-apps.js" portal/apps.js
+            test "$(git diff --name-only)" = portal/apps.js
+            test "$(git hash-object portal/apps.js)" = bd7f2d4505736212be82d15572a4da4348ec33ae
+            set +e
+            node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" tests/apps_native_panel.cjs | tee "$log"
+            result=${PIPESTATUS[0]}
+            set -e
+            cp "$WORK/candidate-apps.js" portal/apps.js
+            grep -Fx "# tests $count" "$log"
+            grep -Fx '# cancelled 0' "$log"
+            grep -Fx '# skipped 0' "$log"
+            grep -Fx '# todo 0' "$log"
+            local passes failures
+            passes=$(awk '/^# pass [0-9]+$/{print $3}' "$log")
+            failures=$(awk '/^# fail [0-9]+$/{print $3}' "$log")
+            test "$((passes+failures))" = "$count"
+            test "$result" = "$((failures>0?1:0))"
+            if [ "$ENGINE" = webkit ]; then test "$failures" -gt 0; fi
+            echo "BASELINE_ACTUAL $ENGINE $LANE tests=$count pass=$passes fail=$failures"
+          }
+          cp portal/style.css "$WORK/original-style.css"
+          cp tests/cloud_portal.cjs "$WORK/original-cloud.cjs"
+          if [ "$LANE" != shelf-mount-baseline ]; then
+            python3 - <<'PY'
+          import pathlib
+          p=pathlib.Path("portal/style.css")
+          s=p.read_text()
+          old=".shelf-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,3.4em),1fr));"
+          new=".shelf-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,4em),1fr));"
+          assert s.count(old)==1
+          p.write_text(s.replace(old,new))
+          PY
+          fi
+          cat >> tests/cloud_portal.cjs <<'SHELFMOUNT'
+          
+          // Mounted counterpart of the passive selected-control shelf geometry test.
+          // Actual fixed categories, native keyboard selection, no synthetic labels.
+          for(const [width,height,scale] of [[320,340,1],[320,340,2],[568,320,2],[1180,340,2],[320,240,3]])
+          test("Shared shelf · real selected tab geometry at "+width+"x"+height+" text="+scale,async t=>{
+            const {p,handlers,posts,enlarge}=await emojiProfile(t,width,height,true,false);
+            handlers.thread_files=(thread,_before,_job,q)=>({thread,category:q.get("category"),items:[],before:0});
+            await p.locator(".chat-size").press("ArrowUp");
+            await p.locator("#chat-tools").press("Enter");await p.locator("#open-shared").press("Enter");
+            const tabs=p.locator("#side-shared .shelf-tabs [role=tab]");
+            await tabs.first().waitFor();assert.deepEqual(await tabs.allTextContents(),["Media","Files","Links"]);
+            await enlarge(scale,"#side-shared,#side-shared *");
+            const measure=()=>tabs.evaluateAll(nodes=>nodes.map(el=>{
+              const r=el.getBoundingClientRect(),range=new Range();range.selectNodeContents(el);
+              const parts=[...range.getClientRects()].filter(q=>q.width&&q.height);
+              return {label:el.textContent,selected:el.getAttribute("aria-selected"),rect:[r.width,r.height],
+                labelFits:parts.length>0&&parts.every(q=>q.left>=r.left-.5&&q.right<=r.right+.5&&q.top>=r.top-.5&&q.bottom<=r.bottom+.5),
+                root:document.documentElement.scrollWidth};
+            }));
+            const initial=await measure();assert.equal(initial.length,3);
+            for(const [i,label] of ["Media","Files","Links"].entries()){
+              const tab=tabs.nth(i);
+              if(i===0){await tab.focus();await tab.press("Enter");}
+              else await p.keyboard.press("ArrowRight");
+              await p.waitForFunction(label=>document.activeElement?.textContent===label&&document.activeElement.getAttribute("aria-selected")==="true",label);
+              await composerTarget(p,"#side-shared [role=tab]:focus-visible");
+              const actual=await measure();console.log("REAL_SHELF_GEOMETRY",JSON.stringify({width,height,scale,label,initial,actual}));
+              assert.deepEqual(actual.map(v=>v.rect),initial.map(v=>v.rect),JSON.stringify({width,height,scale,label,initial,actual}));
+              assert.ok(actual.every(v=>v.labelFits&&v.root===width),JSON.stringify(actual));
+              assert.deepEqual(actual.map(v=>v.selected),["Media","Files","Links"].map(x=>String(x===label)));
+            }
+            assert.equal(await p.inputValue("#draft"),"Keep this draft ");assert.deepEqual(posts,[]);
+          });
+          SHELFMOUNT
+          if [ "$LANE" = shelf-mount-baseline ]; then
+            set +e
+            node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern='^Shared shelf · real selected tab geometry at ' tests/cloud_portal.cjs | tee "$WORK/baseline-shelf.tap"
+            result=${PIPESTATUS[0]}
+            set -e
+            grep -Fx '# tests 5' "$WORK/baseline-shelf.tap"
+            grep -Fx '# cancelled 0' "$WORK/baseline-shelf.tap"
+            grep -Fx '# skipped 0' "$WORK/baseline-shelf.tap"
+            grep -Fx '# todo 0' "$WORK/baseline-shelf.tap"
+            echo "REAL_SHELF_BASELINE $ENGINE $result"
+            test "$result" -le 1
+          elif [ "$LANE" = shelf-mount-candidate ]; then
+            run_group real-shelf 5 '^Shared shelf · real selected tab geometry at ' tests/cloud_portal.cjs
+            run_group short-shelf 1 '^Chat resize · Shared tabs remain beside Close' tests/cloud_portal.cjs
+          else
+            run_group shelf-static 18 '^Pass58 passive selected controls retain a distinct marker at ' tests/cloud_portal.cjs
+          fi
+          cp "$WORK/original-style.css" portal/style.css
+          cp "$WORK/original-cloud.cjs" tests/cloud_portal.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = d6f4e540c103a3cdc37b0ac28a2a43e28564325b
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test "$(git diff --cached --name-only | paste -sd,)" = portal/apps.js,tests/apps_native_panel.cjs,tests/cloud_portal.cjs
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
