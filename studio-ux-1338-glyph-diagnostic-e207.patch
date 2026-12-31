@@ -1,0 +1,17 @@
+diff --git a/tests/apps_panel.cjs b/tests/apps_panel.cjs
+index 4412bfd2d648ee9562c4951b0afbb55fad475807..0adcfbb6913f198eedc857da00951e64f20e33e7 100644
+--- a/tests/apps_panel.cjs
++++ b/tests/apps_panel.cjs
+@@ -2523,9 +2523,9 @@ test("Pass81 exact shared detail visible identity "+width+" "+view,async t=>{
+    let visible=null;
+    if(await marker.count()===1){
+      await marker.scrollIntoViewIfNeeded();
+-     visible=await marker.evaluate(e=>{const n=e.firstChild,pane=e.closest(".ap-scroll"),b=pane.getBoundingClientRect(),r=e.getBoundingClientRect(),glyphs=[];
+-       for(const m of n.data.matchAll(/\S/gu)){const q=new Range();q.setStart(n,m.index);q.setEnd(n,m.index+m[0].length);const g=q.getBoundingClientRect();glyphs.push({c:m[0],positive:g.width>0&&g.height>0,full:g.top>=Math.max(0,b.top+pane.clientTop)-.5&&g.bottom<=Math.min(innerHeight,b.top+pane.clientTop+pane.clientHeight)+.5&&g.left>=r.left-.5&&g.right<=r.right+.5,hit:e.contains(document.elementFromPoint(g.x+g.width/2,g.y+g.height/2))});}
+-       return {text:e.textContent,dir:e.dir,glyphs};});
++     visible=await marker.evaluate(async e=>{const {elementPlacement}=await import("/ui.js"),n=e.firstChild,{rect:r,clip}=elementPlacement(e),glyphs=[];
++       for(const m of n.data.matchAll(/\S/gu)){const q=new Range();q.setStart(n,m.index);q.setEnd(n,m.index+m[0].length);const g=q.getBoundingClientRect();glyphs.push({c:m[0],rect:g.toJSON(),positive:g.width>0&&g.height>0,full:g.top>=clip.top-.5&&g.bottom<=clip.bottom+.5&&g.left>=clip.left-.5&&g.right<=clip.right+.5,inlineBoxFull:g.left>=r.left-.5&&g.right<=r.right+.5,hit:e.contains(document.elementFromPoint(g.x+g.width/2,g.y+g.height/2))});}
++       return {text:e.textContent,dir:e.dir,rect:r.toJSON(),clip,overflow:[getComputedStyle(e).overflowX,getComputedStyle(e).overflowY],glyphs};});
+    }
+    details.push({id,raw,ax,visible});exact.push((await calls(p,"shared")).filter(d=>d.events).at(-1).events);
+    await byName(p,"Back").press("Enter");await row.waitFor();
