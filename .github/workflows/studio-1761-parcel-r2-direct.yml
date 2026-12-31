@@ -1,0 +1,180 @@
+name: Studio exact sample Parcel form readability and view pin
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1761-parcel-r2-direct.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: ea9d7b18f34c07e0eae57496450866fe67792ccc
+  STUDIO_QUAL_TREE: 50453557e6f9871f1ecd03228c50dd9604cdd010
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [parcel]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-apps-parcel.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact isolated exact published candidate only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 50453557e6f9871f1ecd03228c50dd9604cdd010
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'ops/apps/parcel-planner/view.html')" = a54898207170c15c4d0141b90f461f56253381dc
+          test "$(git -C source hash-object 'tests/parcel_fields_static.cjs')" = e507f24fce41fb2ab16644b91e857aa5be77f489
+          test "$(git -C source hash-object 'ops/apps/parcel-planner/README.md')" = b90cf3ae69b94510282d4c6db5715665f854c56e
+          test "$(git -C source hash-object 'tests/test_app_mcp_views.py')" = b1938261f749c9ab573fddb099c5ae4dbe9e866e
+          test "$(git -C source hash-object 'studio/app_mcp.py')" = 656f2505daa7a832133abfc71a9aa5796b054cc1
+          test "$(sha256sum source/ops/apps/parcel-planner/view.html | cut -d ' ' -f1)" = 83def3058af5430808e7c98de152e0221e9159aa65296157094be14dd6ff72f6
+          cat > "$work/parcel-witness.cjs" <<'PARCEL_WITNESS'
+          // Detached ordinary parcel form readability, no app script, I/O or actions.
+          const {before,after,test}=require('node:test'),assert=require('node:assert/strict');
+          const fs=require('node:fs'),path=require('node:path'),{chromium,webkit}=require('playwright-core');
+          const source=fs.readFileSync(path.join(__dirname,'../ops/apps/parcel-planner/view.html'),'utf8');
+          const css=source.match(/<style>([\s\S]*?)<\/style>/)[1];
+          for(const name of ['Length','Width','Height'])assert.ok(source.includes('<label>'+name+'<input'));
+          assert.ok(source.includes('<h1 tabindex="-1">Measure the box</h1>')&&source.includes('Use the outside dimensions, rounded up to whole centimeters.'));
+          const W=process.env.STUDIO_STATIC_WEBKIT==='1';let browser;
+          before(async()=>browser=await(W?webkit:chromium).launch(W?{}:{executablePath:process.env.CHROME_PATH}));
+          after(()=>browser?.close());
+          for(const [width,height,scale] of [[240,360,1],[320,480,1],[320,480,2],[320,480,3],[240,360,3],[568,320,2],[1180,640,1]])test('Actual sample dimension fields readable '+[width,height,scale].join(' '),async t=>{
+           const p=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,offline:true,reducedMotion:'reduce',serviceWorkers:'block'});const requests=[];await p.route('**/*',r=>{requests.push(r.request().url());return r.abort()});t.after(async()=>{await p.close();assert.deepEqual(requests,[])});
+           await p.setContent(source.replace(/<script>[\s\S]*?<\/script>/g,''));
+           await p.evaluate(()=>{document.querySelector('#steps').disabled=false;document.querySelector('#stage').textContent='1 of 2';document.querySelector('#notice').textContent='';for(const i of document.querySelectorAll('#box input'))i.value='123'});
+           await p.evaluate(scale=>{for(const [e,s] of [...document.querySelectorAll('main,main *')].map(e=>[e,parseFloat(getComputedStyle(e).fontSize)]))e.style.setProperty('font-size',s*scale+'px','important')},scale);
+           const observed=[];
+           for(const label of await p.locator('#box .fields label').all()){
+            const input=label.locator('input');await p.keyboard.press('Tab');
+            observed.push(await label.evaluate(l=>{
+             l.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+             const r=l.getBoundingClientRect(),i=l.querySelector('input'),q=i.getBoundingClientRect(),u=l.querySelector('span').getBoundingClientRect(),s=getComputedStyle(i),range=document.createRange(),n=l.firstChild;
+             const hits=[];for(let j=0;j<n.length;j++){range.setStart(n,j);range.setEnd(n,j+1);for(const z of range.getClientRects())if(z.width&&z.height)hits.push(z.left>=r.left-1&&z.right<=r.right+1&&z.left>=-1&&z.right<=innerWidth+1&&l.contains(document.elementFromPoint(z.x+z.width/2,z.y+z.height/2)))}
+             const ctx=document.createElement('canvas').getContext('2d');ctx.font=[s.fontWeight,s.fontSize,s.fontFamily].join(' ');const valueWidth=ctx.measureText(i.value).width,contentWidth=q.width-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)-parseFloat(s.borderLeftWidth)-parseFloat(s.borderRightWidth);
+             return {text:n.data,hit:hits.filter(Boolean).length,glyphs:hits.length,focus:document.activeElement===i&&i.matches(':focus-visible'),fieldHit:i===document.elementFromPoint(q.x+q.width/2,q.y+q.height/2)||l.contains(document.elementFromPoint(q.x+q.width/2,q.y+q.height/2)),valueWidth,contentWidth,unitInside:u.left>=q.left-1&&u.right<=q.right+1&&u.top>=q.top-1&&u.bottom<=q.bottom+1,unitReserved:q.right-u.left<=parseFloat(s.paddingRight)+1,fieldHeight:q.height,lineHeight:parseFloat(s.lineHeight),width:r.width,top:r.top+scrollY,value:i.value};
+            }));
+           }
+           const horizontal=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+           console.log('PARCEL_FIELDS',JSON.stringify({width,height,scale,horizontal,observed}));
+           const header=await p.locator('header').evaluate(e=>{const q=e.getBoundingClientRect(),items=[];const w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){if(!n.data.trim())continue;for(const m of n.data.matchAll(/\S/gu)){const r=new Range();r.setStart(n,m.index);r.setEnd(n,m.index+m[0].length);for(const z of r.getClientRects())if(z.width&&z.height)items.push({text:m[0],full:z.left>=q.left-1&&z.right<=q.right+1&&z.left>=-1&&z.right<=innerWidth+1});}}return{width:q.width,items};});
+           console.log('PARCEL_ACTUAL_HEADER',JSON.stringify(header));assert.ok(header.items.length>0&&header.items.every(x=>x.full),JSON.stringify(header));
+           assert.equal(horizontal,0);
+           assert.ok(observed.every(x=>x.hit===x.glyphs&&x.glyphs>0&&x.focus&&x.fieldHit&&x.unitInside&&x.unitReserved&&x.contentWidth>=x.valueWidth-1&&x.fieldHeight>=x.lineHeight&&x.value==='123'),JSON.stringify(observed));
+           if(scale===1){assert.ok(observed.every(x=>Math.abs(x.top-observed[0].top)<1&&x.fieldHeight===46));}
+          });
+          PARCEL_WITNESS
+          test "$(git hash-object "$work/parcel-witness.cjs")" = fdd3a84090d2076f6fdfe278fafd3e061a325aba
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 50453557e6f9871f1ecd03228c50dd9604cdd010
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PUBLISHED_PRODUCT $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          if [ "$ENGINE" = webkit ]; then export STUDIO_STATIC_WEBKIT=1; fi
+          cp "$WORK/parcel-witness.cjs" tests/parcel_actual_markup_witness.cjs
+          node --check tests/parcel_actual_markup_witness.cjs
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          case "$LANE" in
+            parcel)
+              python3 -m unittest -v tests.test_app_mcp_views.Config 2>&1 | tee "$WORK/parcel-config.log"
+              grep -E '^Ran 3 tests? in ' "$WORK/parcel-config.log"
+              grep -Fx OK "$WORK/parcel-config.log"
+              run_group sample7 7 '^Sample dimension fields readable ' tests/parcel_fields_static.cjs
+              run_group actual_markup7 7 '^Actual sample dimension fields readable ' tests/parcel_actual_markup_witness.cjs
+              ;;
+            *) exit 1 ;;
+          esac
+          rm tests/parcel_actual_markup_witness.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 50453557e6f9871f1ecd03228c50dd9604cdd010
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
