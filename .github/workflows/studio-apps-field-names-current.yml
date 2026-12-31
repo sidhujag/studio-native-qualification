@@ -1,0 +1,73 @@
+name: "Studio exact Apps field label projection"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-apps-field-names-current.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: e35e37aa4c295695a554b52ec168e4dcaed29281
+  STUDIO_QUAL_TREE: 9a6c1f8ba24bdb63a611a32de5868cc65417467d
+jobs:
+  exact-pure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Exact source and local Node test
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          work=$(mktemp -d /tmp/studio-field.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          while read -r path sha; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          portal/apps.js bd7f2d4505736212be82d15572a4da4348ec33ae
+          portal/ui.js db8c7cbe5c19c965bd2a6e73b4715e7a55f1947a
+          tests/apps_field_names_prepared.cjs e9469fb9892f4d5224e250ffc63fe691d20f47d3
+          PINS
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -j REJECT
+          cat > "$work/run.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(node --version)" = v24.24.0
+          node --check portal/apps.js
+          node --check tests/apps_field_names_prepared.cjs
+          node --test --test-reporter=tap tests/apps_field_names_prepared.cjs | tee "$WORK/results.tap"
+          grep -Fx '# tests 2' "$WORK/results.tap"
+          grep -Fx '# pass 2' "$WORK/results.tap"
+          grep -Fx '# fail 0' "$WORK/results.tap"
+          grep -Fx '# skipped 0' "$WORK/results.tap"
+          grep -Fx '# todo 0' "$WORK/results.tap"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          echo "QUAL_TOTAL 2 0"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" WORK="$work" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run.sh"
