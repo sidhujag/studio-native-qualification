@@ -1,0 +1,235 @@
+name: "Studio exact current Meet self status, continuation, callback projection"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1687-1689-1690-0fdc-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 0fdc9b60f121e1829b9559b47d599e769bc9bac9
+  STUDIO_QUAL_TREE: 5937b26b59eba80c36ac0b798aba5689251df1fe
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [status, attendance, projection, batch, receipts]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-1602.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          case "$LANE" in
+            status)
+              test "$(git -C source hash-object studio/agent_live_sdk.py)" = 15c32b70157ad5be73197a3d2566678850af892b
+              test "$(git -C source hash-object tests/test_meet_local_recall.py)" = 2d1b11f737bb0320a8c72281827d4d918d9a52ae
+              test "$(git -C source hash-object studio/agent_live.py)" = d4b44789fcef985582f6bf95d1cb7ff4b18ac40d
+              test "$(git -C source hash-object studio/agent_context.py)" = 45ca0b48fe979b8aa588af5894e9f1b0084f49d2
+              test "$(git -C source hash-object studio/agent_activity.py)" = 5091ed02778e9dc30c337e5e6249408e17c65b6f
+              test "$(git -C source hash-object studio/agent_call_memory.py)" = 7a2e27050422cf7f9f4953ea68983f8ea9785a0a
+              test "$(git -C source hash-object studio/agent_live_command.py)" = 13d4df8191a3ab9bd669896fb8205a779fdbd713
+              test "$(git -C source hash-object studio/agent_notepad.py)" = 31750cf847cb658479d4fc17004f4929b6f9b886
+              test "$(git -C source hash-object studio/agent_reminders.py)" = 8321949038a9d1eae1396bc96b5aab0deae7a194
+              test "$(git -C source hash-object studio/client_live.py)" = 73a7e1289ee7d53a63174454d0cddb81422979a2
+              test "$(git -C source hash-object studio/pg_workspace.py)" = 96e0fe5783ac7f2b300fd1309b6567a8e3554069
+              test "$(git -C source hash-object studio/org_store.py)" = 641458ab8b6a8aaebadf3bac446fa30bcdfdeed2
+              test "$(git -C source hash-object tests/test_agent_meet_natural_turn.py)" = eb5e349c17f6b58fa6abe6c3bd8ba6051e20dec4
+              AUTHOR=ba862822ba38aad4eab07cf9fb94de5eb3c43beb
+              AUTHOR_TREE=238972f6a464f1983037504bdf04cf103c795bdf
+              EXPECTED_TREE=94a8a6c82d6a070134165bb34378011815f74c95
+              PATHS='studio/agent_live_sdk.py tests/test_meet_local_recall.py'
+              ;;
+            attendance)
+              test "$(git -C source hash-object studio/org_attendance.py)" = abaa444f8b37d065f3e6155b5be1e0860a4672b4
+              test "$(git -C source hash-object tests/test_call_duration.py)" = f5463d224fca302cc6009306d119ad861b4167f1
+              test "$(git -C source hash-object studio/pg_workspace.py)" = 96e0fe5783ac7f2b300fd1309b6567a8e3554069
+              test "$(git -C source hash-object studio/org_store.py)" = 641458ab8b6a8aaebadf3bac446fa30bcdfdeed2
+              test "$(git -C source hash-object studio/cloud_meet.py)" = 64ee67095c4c582cdea65b508e1b36d5e189cfe8
+              test "$(git -C source hash-object studio/app_meet.py)" = 3c4da8335a42499f53908806af7235993265794f
+              test "$(git -C source hash-object studio/org_appearance.py)" = 098fdec88027fc78f4557d0aafcf4013eb984d9b
+              test "$(git -C source hash-object tests/test_app_meet_consent_follow.py)" = f06fe0f19d9ceb1263691f0d7e476b5c257845b8
+              test "$(git -C source hash-object tests/test_app_meet_follow.py)" = 658e37638eb1baf6871cddb9b4885ce04b7d6eee
+              test "$(git -C source hash-object tests/test_voluntary_meet.py)" = 0dc004a0b1d80fd3b22d73ec08b9c1ce7f9079be
+              test "$(git -C source hash-object tests/test_org_attendance.py)" = 7377a9db375067282b22d4bbd7401e1fb0f57908
+              test "$(git -C source hash-object tests/test_meet_prior_attendance_index.py)" = aa5976c10efd56a5e7cb6bad50a8babd387c7638
+              AUTHOR=819c5471441f66d412d8b84eda6fe81b7ad8c942
+              AUTHOR_TREE=d3edf911dc3ecff2f932a8efaa77217c7702961b
+              EXPECTED_TREE=8d92bf9a3f40b0ba452f8844729e7b64e5c26ca1
+              PATHS='studio/org_attendance.py tests/test_call_duration.py'
+              ;;
+            projection|batch|receipts)
+              test "$(git -C source hash-object studio/agent_session_tools.py)" = c47388f51da40b33875905ebd411824d7895ba61
+              test ! -e "source/tests/test_agent_session_callback_projection.py"
+              test "$(git -C source hash-object tests/test_agent_session_receipts.py)" = 1ca43d50ad8a9ce638c57bdefd2ac82a68eff6e5
+              test "$(git -C source hash-object tests/test_agent_session_callback_batch.py)" = 40304389f0de34ab15216cec28c874ee43b4c39b
+              test "$(git -C source hash-object studio/agent_store.py)" = 76f2fee30395b490289a73c76012d6a6c564a772
+              test "$(git -C source hash-object studio/agent_managed.py)" = e90a62ea31d878f0a54eabae4787cc6ab876e7ef
+              test "$(git -C source hash-object studio/client_agents.py)" = 97df6e4dd364af966ebd21675d183f17d7d2920b
+              test "$(git -C source hash-object studio/client_session_api.py)" = 4fed3d5bf518c3134566cee79e08b19d23245193
+              test "$(git -C source hash-object studio/agent_session_skills.py)" = 2ae4a50c581edb104930904d1f85518d6e8e8106
+              test "$(git -C source hash-object studio/agent_tools.py)" = be33c6dcbc29b987183f361f95283084277928f0
+              test "$(git -C source hash-object studio/agent_wasm.py)" = 63b25a0fa79a2bda748b879d47bf12793540d7a9
+              AUTHOR=27506847ec4110afea63bd426164771de877ee77
+              AUTHOR_TREE=635a8a5a292f04b7e0a29cf78635a2ea65f66470
+              EXPECTED_TREE=e6f8af78b97117e6ac76c6765d7d05d941a3be0d
+              PATHS='studio/agent_session_tools.py tests/test_agent_session_callback_projection.py'
+              ;;
+            *) exit 1 ;;
+          esac
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$AUTHOR" 433919626e33b8f3e279224763299ac86f6fabdd
+          test "$(git -C source rev-parse "$AUTHOR^{tree}")" = "$AUTHOR_TREE"
+          git -C source diff --no-ext-diff --no-textconv --binary 433919626e33b8f3e279224763299ac86f6fabdd "$AUTHOR" -- $PATHS > "$work/current.patch"
+          git -C source apply --check --index "$work/current.patch"
+          git -C source apply --index "$work/current.patch"
+          case "$LANE" in
+            status)
+              test "$(git -C source hash-object studio/agent_live_sdk.py)" = fcba4db5c70db38c8a482dbdb96da75c9b1afbea
+              test "$(git -C source hash-object tests/test_meet_local_recall.py)" = bb2968481b53de52a9f03cb0c17755027a28d188
+              ;;
+            attendance)
+              test "$(git -C source hash-object studio/org_attendance.py)" = f7c8b2de146bdc18f5131fce5112880cba5f4286
+              test "$(git -C source hash-object tests/test_call_duration.py)" = b9c156b27c3532987aa2d24cb36a475ed474d910
+              ;;
+            projection|batch|receipts)
+              test "$(git -C source hash-object studio/agent_session_tools.py)" = fdffeead777ff79ee1375e7383b306a704d38a05
+              test "$(git -C source hash-object tests/test_agent_session_callback_projection.py)" = f90cce202f8ad552fc7361ddfa7211331717ea5f
+              ;;
+            *) exit 1 ;;
+          esac
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          git -C source diff --quiet
+          test "$(git -C source diff --cached HEAD --name-only | paste -sd ' ' -)" = "$PATHS"
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          import json
+          cases={"status":[["tests.test_meet_local_recall.Recall.test_meet_without_memory_refreshes_own_current_work",1],["tests.test_meet_local_recall.Recall.test_meet_offer_uses_existing_private_grant_but_opening_stays_empty",1],["tests.test_meet_local_recall.Recall.test_explicit_local_recall_only_reaches_own_model_and_meet_tool_stays_remote",1],["tests.test_meet_local_recall.Recall.test_renderer_meet_note_is_rechecked_on_each_reasoning_request",1],["tests.test_meet_local_recall.Recall.test_renderer_admission_uses_one_coherent_local_snapshot",1],["tests.test_meet_local_recall.Recall.test_local_memory_revoked_after_signed_read_withholds_source",1],["tests.test_agent_meet_natural_turn.NaturalMeetChoice.test_working_invitation_then_later_natural_own_join",1]],"attendance":[
+              ("tests.test_call_duration.QuietVisit",9),
+              ("tests.test_app_meet_consent_follow.ConsentFollow",5),
+              ("tests.test_app_meet_follow.DepartureFollow",1),
+              ("tests.test_voluntary_meet.VoluntaryMeet",3),
+              ("tests.test_voluntary_meet.PrivateTagObservation",1),
+              ("tests.test_org_attendance.Attendance.test_repeated_poll_and_actor_action_leave_the_current_schema_alone",1),
+              ("tests.test_org_attendance.Attendance.test_calendar_poll_order_including_empty_result_and_replacement",1),
+              ("tests.test_org_attendance.Attendance.test_privacy_follows_overlapping_replacements_without_following_the_link_forever",1),
+              ("tests.test_org_attendance.Attendance.test_no_status_or_command_can_borrow_another_members_invitation",1),
+              ("tests.test_org_attendance.Attendance.test_no_return_if_address_link_or_invitation_changes_or_if_calendar_goes_stale",1),
+              ("tests.test_org_attendance.Attendance.test_withdrawal_drops_queued_work_without_losing_terminal_receipt",1),
+              ("tests.test_meet_prior_attendance_index.PostgresMeetPriorAttendanceIndex",3),
+          ],"projection":[("tests.test_agent_session_callback_projection.CallbackProjection",2)],"batch":[("tests.test_agent_session_callback_batch.BatchProof",9)],"receipts":[("tests.test_agent_session_receipts.Receipts",8)]}[os.environ['LANE']]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          assert suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_MODULE_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test "$(git diff --cached HEAD --name-only | paste -sd ' ' -)" = "$EXPECTED_PATHS"
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" EXPECTED_PATHS="$PATHS" bash "$work/run-local.sh"
