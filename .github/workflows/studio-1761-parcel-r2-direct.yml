@@ -65,7 +65,7 @@ jobs:
           test "$(git -C source hash-object 'ops/apps/parcel-planner/README.md')" = 27b5add57625cd0f87b5d7b12edd34d893e1fe08
           test "$(git -C source hash-object 'tests/test_app_mcp_views.py')" = b1938261f749c9ab573fddb099c5ae4dbe9e866e
           test "$(git -C source hash-object 'studio/app_mcp.py')" = 656f2505daa7a832133abfc71a9aa5796b054cc1
-          test "$(sha256sum source/ops/apps/parcel-planner/view.html | cut -d ' ' -f1)" = 83def3058af5430808e7c98de152e0221e9159aa65296157094be14dd6ff72f6
+          test "$(sha256sum source/ops/apps/parcel-planner/view.html | cut -d ' ' -f1)" = 07ccc09e5f3b53bbac38482a2563942541143cbec09899f7f02c5ed610cc5dbb
           cat > "$work/parcel-witness.cjs" <<'PARCEL_WITNESS'
           // Detached ordinary parcel form readability, no app script, I/O or actions.
           const {before,after,test}=require('node:test'),assert=require('node:assert/strict');

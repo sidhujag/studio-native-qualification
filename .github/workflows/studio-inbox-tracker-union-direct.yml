@@ -156,18 +156,7 @@ jobs:
               run_group decision-identity 2 '^Inbox exact decision identities · same sender and title at ' tests/cloud_portal.cjs
               run_group former-labels 2 '^Inbox passive same-name former conversation exact head identity ' tests/cloud_portal.cjs
               run_group held-head 6 '^Direct message held Space across a same-name sibling read · ' tests/cloud_portal.cjs
-              run_group former-overview 1 '^Chats · use the names available on opening the overview after Work resolves a former member
-          test "$failed" = 0
-          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
-          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
-          git diff --exit-code
-          test -z "$(git status --porcelain)"
-          SH
-          sudo chown -R studio_webkit:studio_webkit "$work"
-          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
-
- tests/cloud_portal.cjs
+              run_group former-overview 1 '^Chats · use the names available on opening the overview after Work resolves a former member$' tests/cloud_portal.cjs
               run_group held-sibling 3 '^Inbox · newer sibling clears above a held message · ' tests/cloud_portal.cjs
               ;;
             team)
