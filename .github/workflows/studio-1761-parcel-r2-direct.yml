@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: ea9d7b18f34c07e0eae57496450866fe67792ccc
-  STUDIO_QUAL_TREE: 50453557e6f9871f1ecd03228c50dd9604cdd010
+  STUDIO_QUAL_HEAD: eb7f95d78a3a24f567c7f18b1784130cc76ed785
+  STUDIO_QUAL_TREE: cca46799e0624d410ad925d5dbe220cc7f3e0e60
 jobs:
   exact-native:
     strategy:
@@ -57,12 +57,12 @@ jobs:
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git -C source rev-parse 'HEAD^{tree}')" = 50453557e6f9871f1ecd03228c50dd9604cdd010
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = cca46799e0624d410ad925d5dbe220cc7f3e0e60
           test -z "$(git -C source status --porcelain)"
           test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
-          test "$(git -C source hash-object 'ops/apps/parcel-planner/view.html')" = a54898207170c15c4d0141b90f461f56253381dc
+          test "$(git -C source hash-object 'ops/apps/parcel-planner/view.html')" = 49b72306bb70d9bfc93d41e240c46110dfdb3b03
           test "$(git -C source hash-object 'tests/parcel_fields_static.cjs')" = e507f24fce41fb2ab16644b91e857aa5be77f489
-          test "$(git -C source hash-object 'ops/apps/parcel-planner/README.md')" = b90cf3ae69b94510282d4c6db5715665f854c56e
+          test "$(git -C source hash-object 'ops/apps/parcel-planner/README.md')" = 27b5add57625cd0f87b5d7b12edd34d893e1fe08
           test "$(git -C source hash-object 'tests/test_app_mcp_views.py')" = b1938261f749c9ab573fddb099c5ae4dbe9e866e
           test "$(git -C source hash-object 'studio/app_mcp.py')" = 656f2505daa7a832133abfc71a9aa5796b054cc1
           test "$(sha256sum source/ops/apps/parcel-planner/view.html | cut -d ' ' -f1)" = 83def3058af5430808e7c98de152e0221e9159aa65296157094be14dd6ff72f6
@@ -123,7 +123,7 @@ jobs:
           set -euo pipefail
           cd "$WORK/source"
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 50453557e6f9871f1ecd03228c50dd9604cdd010
+          test "$(git rev-parse 'HEAD^{tree}')" = cca46799e0624d410ad925d5dbe220cc7f3e0e60
           test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
           git diff --quiet
           test -z "$(git diff --cached HEAD --name-only)"
@@ -170,7 +170,7 @@ jobs:
           rm tests/parcel_actual_markup_witness.cjs
           test "$failed" = 0
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 50453557e6f9871f1ecd03228c50dd9604cdd010
+          test "$(git rev-parse 'HEAD^{tree}')" = cca46799e0624d410ad925d5dbe220cc7f3e0e60
           test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
           git diff --quiet
           test -z "$(git diff --cached HEAD --name-only)"
