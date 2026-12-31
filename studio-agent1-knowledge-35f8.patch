@@ -1,0 +1,81 @@
+diff --git a/portal/knowledge.js b/portal/knowledge.js
+--- a/portal/knowledge.js
++++ b/portal/knowledge.js
+@@ -935,7 +935,7 @@
+   },{capture:true,passive:true});
+   search.onkeydown=e=>{
+     if(e.defaultPrevented||composing||e.isComposing||e.keyCode===229)return;
+-    if(e.key==="Enter"){e.preventDefault();const b=firstResult();if(b)b.click();else load();}
++    if(e.key==="Enter"){e.preventDefault();const b=firstResult();if(b)b.click();else if(!read)load();}
+   };
+   more.onclick=()=>load(true);
+   $("knowledge-refresh").onclick=()=>load(false,key?{...position(),refresh:true}:null);
+diff --git a/tests/knowledge_search_codepoints.cjs b/tests/knowledge_search_codepoints.cjs
+--- a/tests/knowledge_search_codepoints.cjs
++++ b/tests/knowledge_search_codepoints.cjs
+@@ -14,7 +14,8 @@
+   const {knowledge}=await import('/knowledge.js');window.calls=[];window.writes=[];
+   const row=(key,title,timestamp)=>({key,kind:'note',title,byline:'Reader',timestamp,summary:'Public comparative note',body:'Public comparative note',scope:'Studio',source:'',status:'reference',task_key:'',citation:key+' · '+title,revision:0,evidence:[]});
+   const rows=[row('knowledge:2',y,1700000002),row('knowledge:1',x,1700000001)];
+-  window.reader=knowledge({api:async(op,body,query)=>{if(op!=='knowledge'||body){writes.push([op,body]);throw Error('Unexpected action');}const q=new URLSearchParams(query);calls.push(Object.fromEntries(q));if(q.has('item'))return {item:rows.find(row=>row.key===q.get('item'))};
++  window.reader=knowledge({api:async(op,body,query,write,signal)=>{if(op!=='knowledge'||body){writes.push([op,body]);throw Error('Unexpected action');}const q=new URLSearchParams(query);calls.push(Object.fromEntries(q));if(q.has('item'))return {item:rows.find(row=>row.key===q.get('item'))};
++   if(window.holdQueries&&q.has('search'))await new Promise((resolve,reject)=>window.pendingQueries.push({search:q.get('search'),kind:q.get('kind'),signal,resolve,reject}));
+    // Exact title match wins; a clipped common prefix matches both without an exact hit.
+    const term=q.get('search')||'',items=rows.slice().sort((a,b)=>Number(b.title===term)-Number(a.title===term)||b.timestamp-a.timestamp);return {items,before:'',total:2,disputed:0};},allowed:()=>true,thread:()=>null,dock:()=>false,dismiss:()=>{},task:()=>{},showChat:()=>{},addCitation:()=>{}});
+   reader.find();
+@@ -50,3 +51,55 @@
+  await cdp.send('Input.insertText',{text:x});await p.waitForFunction(q=>calls.some(r=>r.search===q),x);await settle();assert.equal(await field.inputValue(),x);assert.deepEqual((await read()).slice(prior.length),[{search:x}]);
+  assert.equal(await field.getAttribute('aria-invalid'),null);assert.ok(await identity.evaluate(e=>e.isConnected));assert.deepEqual(await p.evaluate(()=>writes),[]);await cdp.detach();
+ });
++
++for(const width of [320,1180])for(const mode of ["pending same","newer query","newer explicit","filter changed","failed retry","explicit first","first result"])
++test("Knowledge pending exact search Enter "+width+" "+mode,async t=>{
++ const p=await setup(t,width),field=p.locator("#knowledge-search"),list=p.locator("#knowledge-list .kb-card");
++ await p.evaluate(()=>{window.pendingQueries=[];window.holdQueries=true;});
++ await field.focus();await p.keyboard.insertText(x);
++ if(mode==="explicit first")await field.press("Enter");
++ await p.waitForFunction(()=>pendingQueries.length>=1);
++ await field.press("Enter");await field.press("Enter");
++ await p.waitForTimeout(100);
++ const first=await p.evaluate(()=>pendingQueries.map(q=>({search:q.search,kind:q.kind,aborted:q.signal.aborted})));
++ if(mode==="newer query"||mode==="newer explicit"){
++  if(mode==="newer explicit")await p.clock.install();
++  await field.selectText();await p.keyboard.insertText(y);
++  if(mode==="newer explicit"){
++   await field.press("Enter");assert.ok(await p.evaluate(q=>pendingQueries.some(r=>r.search===q),y),"Enter immediately flushes the newer edit");
++  }
++  await p.waitForFunction(q=>pendingQueries.some(r=>r.search===q),y);
++  await p.evaluate(q=>pendingQueries.filter(r=>r.search===q).forEach(r=>r.resolve()),y);
++  await list.first().waitFor();assert.equal(await list.first().getAttribute("data-item"),"knowledge:2");
++  await p.evaluate(q=>pendingQueries.filter(r=>r.search===q).forEach(r=>r.resolve()),x);
++  await p.waitForTimeout(100);assert.equal(await list.first().getAttribute("data-item"),"knowledge:2");
++ }else if(mode==="filter changed"){
++  await p.getByRole("button",{name:"Notes",exact:true}).click();
++  await p.waitForFunction(()=>pendingQueries.some(r=>r.kind==="writing"));await field.focus();await field.press("Enter");
++  const filtered=await p.evaluate(()=>pendingQueries.filter(r=>r.kind==="writing").map(r=>({search:r.search,aborted:r.signal.aborted})));
++  await p.evaluate(()=>pendingQueries.filter(r=>r.kind==="writing").forEach(r=>r.resolve()));
++  await list.first().waitFor();assert.equal(await list.first().getAttribute("data-item"),"knowledge:1");
++  await p.evaluate(()=>pendingQueries.filter(r=>!r.kind).forEach(r=>r.resolve()));
++  await p.waitForTimeout(100);assert.equal(await p.getByRole("button",{name:"Notes",exact:true}).getAttribute("aria-pressed"),"true");
++  assert.deepEqual(filtered,[{search:x,aborted:false}]);
++ }else if(mode==="failed retry"){
++  await p.evaluate(()=>pendingQueries.forEach(r=>r.reject(Error("Synthetic read unavailable"))));
++  await p.getByRole("button",{name:"Try again",exact:true}).waitFor();await field.focus();await field.press("Enter");
++  await p.waitForFunction(n=>pendingQueries.length>n,first.length);
++  await p.evaluate(()=>pendingQueries.at(-1).resolve());
++  await list.first().waitFor();assert.equal(await list.first().getAttribute("data-item"),"knowledge:1");
++ }else{
++  await p.evaluate(()=>pendingQueries.forEach(r=>r.resolve()));
++  await list.first().waitFor();assert.equal(await list.first().getAttribute("data-item"),"knowledge:1");
++  if(mode==="first result"){
++   await field.focus();await field.press("Enter");await p.waitForFunction(()=>calls.some(q=>q.item==="knowledge:1"));
++   assert.deepEqual(await p.evaluate(()=>calls.filter(q=>q.item)),[{item:"knowledge:1"}]);
++  }
++ }
++ const final=await p.evaluate(()=>calls.filter(q=>q.search).map(q=>q.search));
++ console.log("KNOWLEDGE_PENDING_ENTER",JSON.stringify({width,mode,first,final}));
++ assert.deepEqual(first,[{search:x,kind:null,aborted:false}]);
++ assert.deepEqual(final,mode.startsWith("newer")?[x,y]:["failed retry","filter changed"].includes(mode)?[x,x]:[x]);
++ assert.equal(await field.inputValue(),mode.startsWith("newer")?y:x);
++ assert.deepEqual(await p.evaluate(()=>writes),[]);
++});

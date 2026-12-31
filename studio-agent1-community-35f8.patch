@@ -1,0 +1,146 @@
+diff --git a/portal/community.js b/portal/community.js
+--- a/portal/community.js
++++ b/portal/community.js
+@@ -120,6 +120,16 @@
+     const matches=boxes.filter(box=>box.dataset.project===id);
+     return id&&matches.length===1?matches[0]:null;
+   }
++  // A duplicate exact identity cannot be selected as a unique row.
++  function uniqueIndex(items,key){
++    const index=new Map();
++    for(const item of items){
++      const id=key(item);
++      if(id)index.set(id,index.has(id)?null:item);
++    }
++    return index;
++  }
++  const indexedProjects=boxes=>uniqueIndex(boxes,box=>box.dataset.project);
+   const draftField=field=>field?.matches("input,select,textarea")&&panel.contains(field)&&field.closest("[data-key]");
+   const projectMotion=watchReaderScroll({events:document,scrollEvents:window,focused:()=>{
+     if(!account||root.hidden||!root.open||panel.inert)return null;
+@@ -141,16 +151,17 @@
+       projectMotion.reset();carriedMotion.delete(event.target);fieldAnchors.delete(event.target);
+     }
+   });
+-  function visibleProjectMarker(boxes,candidate,exclude){
+-    if(!candidate||candidate===exclude||uniqueProject(boxes,candidate.dataset.project)!==candidate)return null;
++  function visibleProjectMarker(index,candidate,exclude){
++    const id=candidate?.dataset.project;
++    if(!candidate||candidate===exclude||index.get(id)!==candidate)return null;
+     const summary=projectSummary(candidate),bounds=summary.getBoundingClientRect();
+     if(bounds.top<0||bounds.bottom>innerHeight||bounds.width<=0||bounds.height<=0)return null;
+     if(!summary.contains(document.elementFromPoint(bounds.left+bounds.width/2,bounds.top+bounds.height/2)))return null;
+-    return {id:candidate.dataset.project,text:summary.textContent,top:bounds.top};
+-  }
+-  function projectMarker(boxes,exclude){
++    return {id,text:summary.textContent,top:bounds.top};
++  }
++  function projectMarker(boxes,exclude,index){
+     for(const candidate of boxes){
+-      const marker=visibleProjectMarker(boxes,candidate,exclude);
++      const marker=visibleProjectMarker(index,candidate,exclude);
+       if(marker)return marker;
+     }
+   }
+@@ -167,12 +178,12 @@
+     const field=document.activeElement;
+     if(!document.hasFocus()||!draftField(field)||
+        motionOwner!==field&&!carriedMotion.has(field))return null;
+-    const boxes=projectBoxes(),exclude=field.closest("[data-project]"),aperture=fieldAperture(),prior=fieldAnchors.get(field);
++    const boxes=projectBoxes(),index=indexedProjects(boxes),exclude=field.closest("[data-project]"),aperture=fieldAperture(),prior=fieldAnchors.get(field);
+     const retained=prior&&prior.scroll===scrollY&&prior.aperture===aperture&&
+-      visibleProjectMarker(boxes,uniqueProject(boxes,prior.marker.id),exclude);
++      visibleProjectMarker(index,index.get(prior.marker.id),exclude);
+     // Keep the original desired coordinate across integral native scroll
+     // rounding; sampling each slightly shifted top would accumulate drift.
+-    const marker=retained&&retained.text===prior.marker.text?prior.marker:projectMarker(boxes,exclude);
++    const marker=retained&&retained.text===prior.marker.text?prior.marker:projectMarker(boxes,exclude,index);
+     return {field,marker,scroll:scrollY,aperture};
+   }
+   function restoreParkedField(reading,target){
+@@ -191,13 +202,14 @@
+        Math.abs(summary.getBoundingClientRect().top-marker.top)<=1)
+       fieldAnchors.set(target,{marker,scroll:scrollY,aperture:reading.aperture});
+   }
+-  function projectReading(boxes,focused,motionOwner){
++  function projectReading(boxes,focused,motionOwner,index){
+     const box=boxes.find(box=>projectSummary(box)===focused);
+     if(!box)return null;
+     const r=focused.getBoundingClientRect(),moved=motionOwner===focused||carriedMotion.has(focused);
+     const reveal=!moved&&r.top>=0&&r.bottom<=innerHeight;
+-    const marker=moved||r.bottom<=0||r.top>=innerHeight?projectMarker(boxes,box):null;
+-    return {id:box.dataset.project,unique:uniqueProject(boxes,box.dataset.project)===box,moved,reveal,scroll:scrollY,marker};
++    const marker=moved||r.bottom<=0||r.top>=innerHeight?projectMarker(boxes,box,index):null;
++    const id=box.dataset.project;
++    return {id,unique:index.get(id)===box,moved,reveal,scroll:scrollY,marker};
+   }
+   function restoreProjectReading(reading){
+     if(!reading||root.hidden||!root.open)return;
+@@ -464,8 +476,8 @@
+     // Every visible top-level project can own its disclosure focus. Only
+     // read-only viewer rows are reused as reading DOM below; active forms
+     // still redraw from their current authorized projection.
+-    const previous=projectBoxes();
+-    const reading=passive&&!root.hidden?projectReading(previous,document.activeElement,motionOwner):null;
++    const previous=projectBoxes(),priorProjects=indexedProjects(previous),currentProjects=uniqueIndex(projects,p=>String(p.id));
++    const reading=passive&&!root.hidden?projectReading(previous,document.activeElement,motionOwner,priorProjects):null;
+     // Carry a draft only to the same form, topic and audience. The account's
+     // whole panel is cleared when the user or permission changes.
+     const forms=new Map(),focused=document.activeElement;
+@@ -499,8 +511,7 @@
+       box.dataset.project=p.id;
+       const readOnly=!owner&&!can_invite&&!p.members.length;
+       if(readOnly)readingProjects.add(box);
+-      const same=!sent&&projects.filter(item=>String(item.id)===box.dataset.project).length===1&&
+-        uniqueProject(previous,box.dataset.project);
++      const id=box.dataset.project,same=!sent&&currentProjects.get(id)===p&&priorProjects.get(id);
+       const known=readOnly&&same&&readingProjects.has(same)?same:null;
+       const prior=passiveReader&&known;
+       // A sole new project opens initially. Preserve a surviving unique
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -60563,3 +60563,43 @@
+  }
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ });
++
++test("Community historical owner redraw uses bounded exact project lookups",async t=>{
++ const size=300;
++ const {p,user,handlers,open,reads,posts}=await portal(t,{width:1180});
++ p.setDefaultTimeout(60000);user.community=true;
++ const week=604800,projectId=i=>"00000000000040008000"+(i+1).toString(16).padStart(12,"0");
++ // Owner reads every historical project, including a still-unanswered
++ // invitation. Every exact project has a real, unique invitation/member.
++ const projects=Array.from({length:size},(_,i)=>{
++   const started=now-2*week-1-i;
++   return {id:projectId(i),label:"Fictional historical project "+i,brief:"Optional educational feedback",kind:"general",
++    start:started,initial_end:started+week,end:started+2*week,baseline:null,evidence:[],
++    members:[{id:size-i,revision:1,state:"invited",credit:"",first_action:null,returned:null,posts:[]}]};
++ });
++ handlers.community=()=>({owner:true,can_invite:true,now,projects});
++ await pauseBeforeOpen(p,2);await open("/#activity");await p.click("#community > summary");
++ const panel=p.locator("#community-panel"),rows=panel.locator(":scope > [data-project]");
++ const summary=panel.locator('[data-project="'+projectId(0)+'"] > summary');
++ await summary.waitFor();assert.equal(await rows.count(),size);
++ const refresh=panel.locator("[data-community-refresh]");await refresh.focus();await p.keyboard.press("Tab"); // New project disclosure.
++ await p.keyboard.press("Tab");assert.ok(await summary.evaluate(el=>el===document.activeElement&&el.matches(":focus-visible")));
++ await p.keyboard.press("Enter");assert.ok(await summary.evaluate(el=>el.parentElement.open));
++ const verify=async()=>{assert.deepEqual(await rows.evaluateAll(es=>es.map(e=>e.getAttribute("data-project"))),projects.map(p=>p.id));assert.ok(await summary.evaluate(el=>el===document.activeElement&&el.parentElement.open));};
++ const decline=i=>{const m=projects[i].members[0];m.state="declined";m.revision++;};
++ // Count actual DOM lookup work, not elapsed time.
++ await p.evaluate(()=>{
++   const desc=Object.getOwnPropertyDescriptor(HTMLElement.prototype,"dataset");
++   window.communityProjectReads=0;
++   Object.defineProperty(HTMLElement.prototype,"dataset",{...desc,get(){
++     if(this.hasAttribute("data-project"))window.communityProjectReads++;
++     return desc.get.call(this);
++   }});
++   window.restoreCommunityDataset=()=>{Object.defineProperty(HTMLElement.prototype,"dataset",desc);return window.communityProjectReads;};
++ });
++ decline(size-1);const prior=reads.filter(x=>x==="community").length;
++ await passiveCommunityPulse(p);await verify();
++ const work=await p.evaluate(()=>restoreCommunityDataset());
++ assert.equal(reads.filter(x=>x==="community").length,prior+1);assert.deepEqual(posts,[]);
++ assert.ok(work<=20*size,`Expected linear project lookup work, got ${work} reads for ${size} projects`);
++});
