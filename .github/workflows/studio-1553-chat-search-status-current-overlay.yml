@@ -1,0 +1,158 @@
+name: Studio current Chat rail independent live search status
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1553-chat-search-status-current-overlay.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 503aea8b5798620ee236a98d5d83ce550ef635c0
+  STUDIO_QUAL_TREE: d0abdc0b9915584dd2c8fa72400993205df1924d
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    env:
+      ENGINE: ${{ matrix.engine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-channel-resource-media.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact isolated exact published candidate only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = d0abdc0b9915584dd2c8fa72400993205df1924d
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/chat-nav.js')" = 0ae557d0dcb0de7c81ca244dad080364000c014c
+          test "$(git -C source hash-object 'portal/index.html')" = 6b30d96f771f3018d9f1b0143bf235f43e22263a
+          test "$(git -C source hash-object 'portal/app.js')" = 209ccba2f6139980cf1923299ba178d97da845b6
+          test "$(git -C source hash-object 'portal/ui.js')" = af44975552e4a95f7a5a36efc1284ecdc450f990
+          test "$(git -C source hash-object 'portal/style.css')" = 8d8dbe067e69aec1c3142ba2d45387531b2768ec
+          test "$(git -C source hash-object 'portal/chat.js')" = 7f36874cc3902f372141c8b4237ae7d52656f560
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = 26ce348275718bc512e6bf83c32ff60742b6c370
+          test "$(git -C source hash-object 'tests/rail_search_wheel_static.cjs')" = 04bb5676b40b551edca56a12e508dfd5f20c5d65
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin 17b0e7576e542a2dc529e18db82aa95921e8b628
+          test "$(git -C source rev-parse FETCH_HEAD)" = 17b0e7576e542a2dc529e18db82aa95921e8b628
+          git -C source show '17b0e7576e542a2dc529e18db82aa95921e8b628:portal/chat-nav.js' > source/portal/chat-nav.js
+          python3 - <<'PY'
+          from pathlib import Path
+          index=Path("source/portal/index.html")
+          s=index.read_text();before="<svg width=\"19\" height=\"19\" aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6\"/></svg>\n<input type=\"search\" id=\"rail-search\" aria-label=\"Search channels and people\" aria-controls=\"rail-channels rail-dms\" placeholder=\"Find chats\" autocomplete=\"off\"></label>\n</div>\n<div class=\"rail-scroll\" id=\"rail-scroll\">\n<div id=\"rail-priority\"></div>\n<div class=\"row rail-label\"><h3><button type=\"button\" aria-expanded=\"true\" aria-controls=\"rail-room-list\">Channels</button></h3>";after="<svg width=\"19\" height=\"19\" aria-hidden=\"true\" viewBox=\"0 0 24 24\"><path d=\"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6\"/></svg>\n<input type=\"search\" id=\"rail-search\" aria-label=\"Search channels and people\" aria-controls=\"rail-channels rail-dms\" placeholder=\"Find chats\" autocomplete=\"off\"></label>\n</div>\n<p class=\"sr\" id=\"rail-search-status\" role=\"status\" aria-atomic=\"true\"></p>\n<div class=\"rail-scroll\" id=\"rail-scroll\">\n<div id=\"rail-priority\"></div>\n<div class=\"row rail-label\"><h3><button type=\"button\" aria-expanded=\"true\" aria-controls=\"rail-room-list\">Channels</button></h3>"
+          if s.count(before)!=1: raise RuntimeError("unique exact markup")
+          index.write_text(s.replace(before,after,1))
+          tests=Path("source/tests/cloud_portal.cjs")
+          s=tests.read_text();append="\n// Remote channel search and local person search share the rail field, but\n// resolve independently. Announce only current search results and retain\n// the page distinction while keyboard focus remains in the query.\nfor(const width of [320,1180])for(const dir of [\"ltr\",\"rtl\"])\ntest(\"Chats rail · live current search state through pending rotation \"+width+\" \"+dir,async t=>{\n const {p,start,handlers,queries,reads,posts}=await chatDesk(t,width);\n const original=handlers.conversations,entered=Promise.withResolvers(),held=Promise.withResolvers();t.after(()=>held.resolve());\n let failed=false;\n handlers.conversations=async(...args)=>{\n   const page=original(...args),term=args[3].get(\"search\")||\"\";\n   if(term===\"Sam\"){entered.resolve();await held.promise;return {...page,channels:[{id:92,title:\"Stale Sam room\",updated_at:now}],before:null};}\n   if(term===\"Fictional\"){\n     if(!failed){failed=true;return {status:503,error:\"Unavailable\"};}\n     return {...page,channels:[{id:93,title:\"Fictional room\",updated_at:now}],before:\"older\"};\n   }\n   return page;\n };\n await start();await pauseAfterSetup(p);await p.evaluate(dir=>document.documentElement.dir=dir,dir);\n const field=p.locator(\"#rail-search\"),status=p.locator(\"#rail-search-status\"),rows=p.locator(\"#rail-channels\"),people=p.locator(\"#rail-dms\");\n await field.focus();await p.keyboard.insertText(\"Sam\");\n await p.clock.fastForward(160);await entered.promise;\n const baseline=await p.evaluate(()=>{const e=document.getElementById(\"rail-search-status\"),field=document.getElementById(\"rail-search\");return{role:e?.getAttribute(\"role\"),atomic:e?.getAttribute(\"aria-atomic\"),text:e?.textContent,focused:document.activeElement===field,rect:e?[e.offsetWidth,e.offsetHeight]:null};});\n assert.deepEqual(baseline,{role:\"status\",atomic:\"true\",text:\"Searching channels. 1 matching person.\",focused:true,rect:[1,1]});\n assert.match(await status.ariaSnapshot(),/status: Searching channels. 1 matching person./);\n const exact=await status.elementHandle();\n await p.evaluate(()=>{window.railLive=[];const e=document.getElementById(\"rail-search-status\");window.railLiveObserver=new MutationObserver(()=>railLive.push(e.textContent));railLiveObserver.observe(e,{childList:true,subtree:true,characterData:true});});\n await p.setViewportSize({width:width===320?1180:320,height:360});await p.setViewportSize({width,height:420});await p.clock.runFor(80);\n assert.ok(await exact.evaluate(e=>e.isConnected&&e===document.getElementById(\"rail-search-status\")));\n assert.equal(await status.textContent(),\"Searching channels. 1 matching person.\");\n assert.deepEqual(await p.evaluate(()=>railLive),[]);\n await field.fill(\"No current result zz\");await p.clock.fastForward(160);\n await p.waitForFunction(()=>!document.querySelector(\"#rail-channels\").hasAttribute(\"aria-busy\"));\n await rows.getByText(\"No matching channels\",{exact:true}).waitFor();\n assert.equal(await status.textContent(),\"0 matching channels. 0 matching people.\");\n assert.match(await status.ariaSnapshot(),/status: 0 matching channels. 0 matching people./);\n const before=await p.evaluate(()=>railLive.slice());held.resolve();await p.clock.runFor(80);\n assert.deepEqual(await p.evaluate(()=>railLive),before);assert.equal(await rows.locator('[data-thread=\"group:92\"]').count(),0);\n assert.ok(await field.evaluate(e=>e===document.activeElement));\n await field.fill(\"Fictional\");await p.clock.fastForward(160);\n await p.locator(\"#rail-retry:visible:not([aria-disabled])\").waitFor();\n assert.equal(await status.textContent(),\"Couldn’t load channels. 0 matching people.\");\n assert.match(await status.ariaSnapshot(),/status: Couldn’t load channels. 0 matching people./);\n assert.ok(await field.evaluate(e=>e===document.activeElement));\n // Retry exact current read by keyboard; no channel is opened.\n const retry=p.locator(\"#rail-retry\");await retry.press(\"Enter\");\n const row=rows.locator('[data-thread=\"group:93\"]');await row.waitFor();\n assert.equal(await status.textContent(),\"1 matching channel on this page. 0 matching people.\");\n assert.match(await status.ariaSnapshot(),/status: 1 matching channel on this page. 0 matching people./);\n await field.focus();await field.press(\"ArrowDown\");assert.ok(await row.evaluate(e=>e===document.activeElement));\n await field.fill(\"\");assert.equal(await status.textContent(),\"\");\n assert.ok(await exact.evaluate(e=>e===document.getElementById(\"rail-search-status\")));\n assert.ok(!reads.includes(\"messages\")&&!reads.includes(\"conversation\"));assert.deepEqual(posts,[]);\n assert.deepEqual(queries.filter(q=>q.search===\"Fictional\"),Array(2).fill({before:null,search:\"Fictional\"}));\n});\n"
+          if append in s: raise RuntimeError("duplicate exact author fixture")
+          tests.write_text(s+append)
+          PY
+          git -C source add -- portal/chat-nav.js portal/index.html tests/cloud_portal.cjs
+          test "$(git -C source hash-object 'portal/chat-nav.js')" = c914cc57b05718921967f8b6485b18149e8cafaf
+          test "$(git -C source hash-object 'portal/index.html')" = d8e3126c219370fe734e13e7188dc0a652f9435f
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = c7a70949e8aaf1c1415eb863ddcbdfa857946a4c
+          expected=6d8c972972db539b1df4a319a4b5d07a68be7115
+          test "$(git -C source write-tree)" = "$expected"
+          git -C source diff --quiet
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = d0abdc0b9915584dd2c8fa72400993205df1924d
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          run_group actual_current_rail_status 4 '^Chats rail · live current search state through pending rotation ' tests/cloud_portal.cjs
+          run_group adjacent_current_rail_search 18 '^(Chats rail · (a new search starts|Down during search|failed paging retries|Retry channels|live refresh preserves|Unicode search limit recovery|Unicode whitespace exact limit)|Chats · resize preserves visible discovery)' tests/cloud_portal.cjs
+          if [ "$ENGINE" = chromium ]; then
+            run_group current_native_composition 2 '^Chats rail · Unicode whitespace native IME limit ' tests/cloud_portal.cjs
+          else
+            export STUDIO_STATIC_WEBKIT=1
+          fi
+          run_group current_exact_rail_pending_native_focus 6 '^(Delayed rail Down|Uninterrupted or renewed Down|Untrusted wheel|Ordinary desktop pending Down)' tests/rail_search_wheel_static.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" EXPECTED_TREE="$expected" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
