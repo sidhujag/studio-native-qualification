@@ -1,0 +1,154 @@
+name: Studio 1247 exact Learning lineage native qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1247-learning-current-c6245cce-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 84b848ea6d2ff9dbb803c742e27cf53cf6924775
+  STUDIO_QUAL_TREE: 176e60b3ffdd59f1e8329d8d5d895e8a28de7319
+jobs:
+  exact-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact public source and disposable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1247.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object studio/org_learning.py)" = abde020ba5055f0234c05b09fd91d75507ca496c
+          test "$(git -C source hash-object tests/test_org_learning.py)" = 0523b242d224b69e4f4e18bb7e7996b0ad52ac42
+          # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          groups = [
+              ('test_org_learning', 22, ['tests.test_org_learning.Learning.test_read_snapshot_reuses_direct_control_ancestors_without_hiding_withdrawal', 'tests.test_org_learning.Learning.test_empty_get_and_replay_never_write_or_award', 'tests.test_org_learning.Learning.test_all_42_members_can_initiate_and_only_authorized_role_can_start', 'tests.test_org_learning.Learning.test_simultaneous_distinct_metrics_conflict_requires_aster', 'tests.test_org_learning.Learning.test_independent_reviews_rejection_and_challenge_preserve_history', 'tests.test_org_learning.Learning.test_reviewers_retiring_before_adoption_require_a_fresh_check', 'tests.test_org_learning.Learning.test_owner_source_dedup_missing_cost_and_controls', 'tests.test_org_learning.Learning.test_negative_result_disproves_hypothesis_and_can_inform_next_method', 'tests.test_org_learning.Learning.test_simulations_are_rehearsals_only', 'tests.test_org_learning.Learning.test_both_periods_need_known_denominators_and_a_complete_window', 'tests.test_org_learning.Learning.test_boundaries_direction_and_hard_stops', 'tests.test_org_learning.Learning.test_validation_and_failed_actions_are_atomic', 'tests.test_org_learning.Learning.test_stopping_an_open_review_prevents_stale_verification', 'tests.test_org_learning.Learning.test_no_lesson_distribution_by_default_and_no_bounded_budget_claim_on_missing_cost', 'tests.test_org_learning.Learning.test_prior_window_and_method_are_fixed_by_version', 'tests.test_org_learning.Learning.test_threshold_uses_exact_counts_even_when_display_rounds_up', 'tests.test_org_learning.Learning.test_cannot_reroute_evidence_or_override_identity_by_payload', 'tests.test_org_learning.Onboarding.test_two_week_improvement_and_trial_withdrawal', 'tests.test_org_learning.Onboarding.test_two_week_improvement_and_control_withdrawal', 'tests.test_org_learning.Onboarding.test_small_unpaired_cohort_has_no_claim_and_cannot_be_backdated', 'tests.test_org_learning.Onboarding.test_after_the_fact_registration_is_descriptive_only', 'tests.test_org_learning.ConcurrentStudies.test_simultaneous_aster_choices_and_aggregate_uploads_have_one_winner']),
+              ('test_org_study_evidence', 12, ['tests.test_org_study_evidence.Controls.test_disputed_pilot_invalidates_every_later_comparison_before_tick', 'tests.test_org_study_evidence.Controls.test_proposed_control_only_establishes_a_descriptive_pilot', 'tests.test_org_study_evidence.Controls.test_unverified_artifact_label_cannot_win_consequential_adoption', 'tests.test_org_study_evidence.Controls.test_owner_cannot_change_the_predeclared_threshold_on_an_exact_repeat', 'tests.test_org_study_evidence.Controls.test_accepted_submission_then_private_revision', 'tests.test_org_study_evidence.Controls.test_signed_project_then_owner_hold_never_resurrects_earlier_receipt', 'tests.test_org_study_evidence.Succession.test_successor_repeats_across_restarts_then_ancestor_withdrawal_removes_both_descendants', 'tests.test_org_study_evidence.Succession.test_challenge_during_proposal_invalidates_packet_and_retains_fresh_choices', 'tests.test_org_study_evidence.Succession.test_verified_negative_repetition_retires_suggestion_without_erasing_prior_results', 'tests.test_org_study_evidence.Succession.test_repeat_against_the_winner_also_retires_it_for_its_original_control', 'tests.test_org_study_evidence.Succession.test_private_negative_retires_offer_until_withdrawn_without_publishing_the_review', 'tests.test_org_study_evidence.Succession.test_private_chained_negative_retires_original_offer_and_holds_inflight_repeat']),
+              ('test_org_study_resume', 5, ['tests.test_org_study_resume.ResumeStudy.test_old_resume_route_cannot_initiate_new_central_work', 'tests.test_org_study_resume.ResumeStudy.test_exact_historical_review_is_current_after_restart_and_settles_once', 'tests.test_org_study_resume.ResumeStudy.test_closed_study_never_accepts_old_revision', 'tests.test_org_study_resume.ResumeStudy.test_reassigned_review_keeps_exact_new_revision_and_reviewer', 'tests.test_org_study_resume.ResumeStudy.test_reader_eligibility_invalidates_exact_review']),
+              ('test_org_study_team', 7, ['tests.test_org_study_team.Team.test_study_proposal_validates_exact_people_and_method', 'tests.test_org_study_team.Team.test_collaborator_can_challenge_but_cannot_start_or_verify', 'tests.test_org_study_team.Team.test_solo_and_prior_replies_default_to_the_proposer', 'tests.test_org_study_team.Team.test_explicit_study_stop_by_collaborator_closes_only_that_study', 'tests.test_org_study_team.Team.test_no_implicit_authority_or_credit', 'tests.test_org_study_team.TeamJourney.test_repeat_chooses_new_people_without_rewriting_the_method', 'tests.test_org_study_team.TeamJourney.test_historical_study_lead_and_teammate_across_cold_reads']),
+              ('test_org_subject_learning', 7, ['tests.test_org_subject_learning.OwnerSubjects.test_exact_older_negative_remains_readable_without_starting_a_trial', 'tests.test_org_subject_learning.OwnerSubjects.test_same_subject_repeated_by_a_second_member_requires_a_new_result', 'tests.test_org_subject_learning.OwnerSubjects.test_cold_readers_choose_distinct_exact_evidence_without_starting_work', 'tests.test_org_subject_learning.OwnerSubjects.test_private_findings_do_not_enter_shared_lessons', 'tests.test_org_subject_learning.OwnerSubjects.test_private_repeat_retires_recommendation_but_preserves_study_history', 'tests.test_org_subject_learning.OwnerSubjects.test_temporary_reader_role_cannot_read_or_act_on_exact_study', 'tests.test_org_subject_learning.CommunitySubjects.test_independent_controls_with_the_same_kind_and_metric']),
+              ('test_cloud_learning', 22, ['tests.test_cloud_learning.Permissions.test_cold_read_is_private_local_metadata_and_never_grants_authority', 'tests.test_cloud_learning.Permissions.test_retired_central_draft_registration_never_offers_new_authority', 'tests.test_cloud_learning.Permissions.test_grant_requires_exact_confirmation_and_finite_limits', 'tests.test_cloud_learning.Permissions.test_concurrent_retries_leave_one_receipt_and_do_not_reinstate_revoked_access', 'tests.test_cloud_learning.Permissions.test_previously_displayed_team_cannot_change_before_or_after_confirmation', 'tests.test_cloud_learning.Permissions.test_simulated_reader_is_ineligible_even_under_a_team_permission', 'tests.test_cloud_learning.Permissions.test_gone_target_can_be_paused_then_revoked_and_late_cost_is_preserved', 'tests.test_cloud_learning.Integrations.test_retired_central_social_and_rpc_targets_never_grant_authority', 'tests.test_cloud_learning.Integrations.test_registered_healthy_servers_do_not_offer_old_rollout_but_real_service_targets_remain', 'tests.test_cloud_learning.Studies.test_owner_desk_reuses_bounded_study_page_without_changing_costs', 'tests.test_cloud_learning.Studies.test_outcome_labels_follow_unconfirmed_study_costs', 'tests.test_cloud_learning.Studies.test_only_distinct_owner_aggregate_reports_are_recorded', 'tests.test_cloud_learning.Studies.test_simulation_has_no_measured_results_or_owner_observations', 'tests.test_cloud_learning.Studies.test_stop_after_cold_review_projection_checks_revision_and_deduplicates', 'tests.test_cloud_learning.Studies.test_community_rollup_never_takes_owner_counts_or_keeps_a_withdrawn_result', 'tests.test_cloud_learning.OwnerRoute.test_older_studies_remain_reachable_with_full_desk_totals', 'tests.test_cloud_learning.OwnerRoute.test_owner_read_only_and_fresh_write_gate_without_dispatch', 'tests.test_cloud_learning.OwnerRoute.test_authorization_rechecked_after_workspace_lock', 'tests.test_cloud_learning.OwnerRoute.test_cold_receipt_replay_needs_fresh_auth_and_returns_current_board', 'tests.test_cloud_learning.OwnerRoute.test_refresh_failure_cannot_roll_back_a_revocation', 'tests.test_cloud_learning.OwnerRoute.test_withdraw_closed_result_and_replay_after_restart', 'tests.test_cloud_learning.OwnerRoute.test_study_only_owner_actions_and_exact_response_contract']),
+              ('test_agent_shared_learning', 7, ['tests.test_agent_shared_learning.SharedLearning.test_peer_reply_can_learn_without_owner_tools', 'tests.test_agent_shared_learning.SharedLearning.test_group_acknowledgement_can_learn_privately', 'tests.test_agent_shared_learning.SharedLearning.test_conversation_only_keeps_the_speakers_own_message_without_authorizing_lookups', 'tests.test_agent_shared_learning.SharedLearning.test_optional_quote_is_context_and_removing_it_preserves_the_current_source', 'tests.test_agent_shared_learning.SharedLearning.test_media_metadata_does_not_disqualify_an_observed_message', 'tests.test_agent_shared_learning.SharedLearning.test_group_delivery_failure_and_recovery_do_not_repeat_learning', 'tests.test_agent_shared_learning.SharedLearning.test_discarded_peer_source_is_not_reinstated_by_another_poll']),
+              ('test_agent_study_queue', 4, ['tests.test_agent_study_queue.HostedStudyQueue.test_terminal_history_and_indexless_mutation_migration', 'tests.test_agent_study_queue.HostedStudyQueue.test_current_fifo_later_waiting_history_and_cold_receipt', 'tests.test_agent_study_queue.SQLiteStudyQueue.test_terminal_history_and_indexless_mutation_migration', 'tests.test_agent_study_queue.SQLiteStudyQueue.test_current_fifo_later_waiting_history_and_cold_receipt']),
+              ('test_agent_team', 12, ['tests.test_agent_team.Team.test_parallel_extra_lanes_preserve_one_signed_input_catchup_per_actor', 'tests.test_agent_team.Team.test_sixteen_workers_use_distinct_slots_without_studio_or_extra_turns', 'tests.test_agent_team.Team.test_bound_across_distinct_signed_requests_and_no_duplicate_on_reopen', 'tests.test_agent_team.Team.test_parent_held_suspended_damaged_excluded_and_healthy_slots_in_original_order', 'tests.test_agent_team.Team.test_admin_retirement_rejected_at_poll_then_removed', 'tests.test_agent_team.Team.test_unavailable_slot_is_held_without_disclosing_or_resending', 'tests.test_agent_team.Team.test_bad_bound_or_exclusions_rejected_before_any_signed_action', 'tests.test_agent_team.Team.test_overlapping_sweeps_cannot_reissue_a_pending_request', 'tests.test_agent_team.Team.test_ambiguous_paid_receipt_preserves_charge_hold_only_for_that_slot', 'tests.test_agent_team.Team.test_command_bound_and_main_slot_exclusion', 'tests.test_agent_team.Team.test_public_resources_respect_individual_grants_and_wait_for_changes', 'tests.test_agent_team.Team.test_owner_only_configuration_omits_resources_on_the_same_public_decision']),
+          ]
+          runner = r"""
+          import sys, unittest
+          expected = int(sys.argv[1])
+          suite = unittest.defaultTestLoader.loadTestsFromNames(sys.argv[2:])
+          assert suite.countTestCases() == expected, (suite.countTestCases(), expected)
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.wasSuccessful() and result.testsRun == expected and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses, (result.testsRun, expected, result.skipped)
+          """
+          passed = 0
+          for i, (label, count, names) in enumerate(groups):
+              database = f'studio_1247_lane_{i}'
+              with psycopg.connect(admin, autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn = f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr == '127.0.0.1' and db.info.dbname == database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone() == ('studio_app', True)
+              try:
+                  env = dict(os.environ, STUDIO_TEST_PG_URL=dsn)
+                  print('QUAL_GROUP_START', label, count, flush=True)
+                  subprocess.run([sys.executable, '-B', '-c', runner, str(count), *names], env=env, check=True, timeout=600)
+                  passed += count
+                  print('QUAL_GROUP_PASS', label, count, flush=True)
+              finally:
+                  with psycopg.connect(admin, autocommit=True) as db:
+                      deadline = time.monotonic() + 30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s', (database,)).fetchone():
+                          if time.monotonic() >= deadline:
+                              raise RuntimeError('Disposable lane still has sessions: ' + database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          assert passed == 98
+          print('QUAL_TOTAL', passed, 'passed zero skips', flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-local.sh"
+
