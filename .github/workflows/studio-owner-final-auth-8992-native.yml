@@ -1,0 +1,207 @@
+name: Studio exact owner visual and standing SSH commit-fence qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-owner-final-auth-8992-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 89924756c3e6e07c8970255d848a92d83f9c2938
+  STUDIO_QUAL_TREE: 765ed0faded4c72bd91ed0450773586bcc122be1
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [baseline, owner_commit, ssh_access, visuals]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact public source and disposable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-local-reminder.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "1bbb8d5b549ccfe984082e268fc83a0517477438"
+          test -z "$(git -C source status --porcelain)"
+          if test "$LANE" = baseline; then
+            patch="$ci/studio-owner-final-auth-baseline-8992.patch.gz.b64"
+            bytes=3841
+            blob=0bb10e181af937d4cd5aefcb30b622a84219f42c
+            outer=5277169cb3217414be8546d78292e0e8320ed67aa5e9e95cc76106b8773649d6
+            raw_bytes=10954
+            raw=bd933cc1474c98371cb17496883b8429ed7bb0b35ef05addabd238d820798488
+            expected_tree=5dd28aff4be99608a1fbe87b66ea92905b2d5fea
+          else
+            patch="$ci/studio-owner-final-auth-candidate-8992.patch.gz.b64"
+            bytes=5177
+            blob=4ce3acacf572a280dce674e4e09d339cda642c4b
+            outer=65ac94deb7a371a1b581d96d0bb404298e3a3f939f66d9d50b39b0fd4d023912
+            raw_bytes=13878
+            raw=34d2fa9ec1b45ad70a4c875c42c76f39c2cec0f1f4d906fbd7ca16a7bf5ef1b3
+            expected_tree=765ed0faded4c72bd91ed0450773586bcc122be1
+          fi
+          test "$(wc -c < "$patch")" = "$bytes"
+          test "$(git hash-object "$patch")" = "$blob"
+          printf '%s  %s\n' "$outer" "$patch" | sha256sum -c -
+          base64 -d "$patch" | gzip -d > "$work/auth.patch"
+          test "$(wc -c < "$work/auth.patch")" = "$raw_bytes"
+          printf '%s  %s\n' "$raw" "$work/auth.patch" | sha256sum -c -
+          git -C source apply --index --check "$work/auth.patch"
+          git -C source apply --index "$work/auth.patch"
+          test "$(git -C source write-tree)" = "$expected_tree"
+          git -C source diff --exit-code
+          test "$(git -C source hash-object tests/test_owner_visual_ssh_commit.py)" = a7d6579f6121ee12bffdaa7ce8a174529a72db0d
+          if test "$LANE" != baseline; then
+            test "$(git -C source hash-object studio/cloud.py)" = 0ffb730cdd1558fa5c9fd302b6a9b22aa6c8d0cd
+            test "$(git -C source hash-object studio/cloud_resources.py)" = a0664981e6e11d2f8ed555951e9e1298220d7047
+            test "$(git -C source hash-object studio/cloud_servers.py)" = 82b8e7336ee1199e109dc8e5c8b954a27dfb3236
+          fi
+          manifest="$ci/studio-owner-final-auth-8992-native-manifest.json.gz.b64"
+          test "$(wc -c < "$manifest")" = "1281"
+          test "$(git hash-object "$manifest")" = afd3ffb1ac14cc300f3369be9a1e6d55e27e6a3a
+          printf '%s  %s\n' 'c88a83e7b09aafdc10ddf5fb22f650139a9a5dc73b4d23a47e803986ce8a76cb' "$manifest" | sha256sum -c -
+          base64 -d "$manifest" | gzip -d > "$work/manifest.json"
+          test "$(wc -c < "$work/manifest.json")" = "4377"
+          printf '%s  %s\n' '5c1ca0221e34741ce87e6b810397a8e64d120ceb5477758d43f3a19178f44280' "$work/manifest.json" | sha256sum -c -
+          # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          import json
+          with open(os.path.join(os.environ['CI_WORK'],'manifest.json')) as infile:
+              manifest=json.load(infile)
+          assert (manifest['baseline_tree'] if os.environ['LANE']=='baseline' else manifest['tree'])==os.environ['STUDIO_QUAL_TREE']
+          assert manifest['base']=='89924756c3e6e07c8970255d848a92d83f9c2938'
+          groups=manifest['lanes'][os.environ['LANE']]
+          runner=r"""
+          import json,sys,unittest
+          group=json.loads(sys.argv[1])
+          suite=unittest.defaultTestLoader.loadTestsFromName(group['module'])
+          def leaves(s):
+              if isinstance(s,unittest.TestSuite):
+                  for part in s: yield from leaves(part)
+              else: yield s.id()
+          actual=list(leaves(suite))
+          assert len(actual)==len(set(actual)), (group['module'],actual)
+          assert set(group['defined_ids'])==set(actual),(group['module'],set(group['defined_ids'])-set(actual),set(actual)-set(group['defined_ids']))
+          assert actual,group['module']
+          print('QUAL_DISCOVERED',group['module'],len(actual),json.dumps(actual),flush=True)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==len(actual) and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses and not result.errors,(group['module'],result.testsRun,len(actual),result.skipped,result.errors)
+          if group.get('expected_failures'):
+              got={case.id():trace.strip().splitlines()[-1] for case,trace in result.failures}
+              assert got=={k:'AssertionError: '+v for k,v in group['expected_failures'].items()},got
+              print('QUAL_BASELINE_REPRODUCED',group['module'],len(actual),json.dumps(got),flush=True)
+          else:
+              assert result.wasSuccessful(),result.failures
+              print('QUAL_MODULE_PASS',group['module'],len(actual),flush=True)
+          """
+          errors=[]
+          for i,group in enumerate(groups):
+              database=f'studio_meet_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  print('QUAL_GROUP_START',group['module'],len(group['defined_ids']),flush=True)
+                  subprocess.run([sys.executable,'-B','-c',runner,json.dumps(group)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
+                  errors.append((group['module'],str(exc)))
+                  print('QUAL_GROUP_FAIL',group['module'],str(exc),flush=True)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],len(groups),len(errors),json.dumps(errors),flush=True)
+          assert not errors,errors
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --exit-code
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$expected_tree" bash "$work/run-local.sh"
