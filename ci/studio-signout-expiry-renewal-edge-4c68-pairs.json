@@ -1,0 +1,39 @@
+{
+  "app": [
+    [
+      "// A slow response can postpone the next poll. Expire everything already\n// on screen on its own clock, including an open conversation.\nfunction useSession(user){",
+      "function confirmationWarning(needed){\n  const warning=$(\"reauth\"),prior=needed&&warning.hidden?pool.captureFocus():null;\n  warning.hidden=!needed;\n  return prior;\n}\n// A slow response can postpone the next poll. Expire everything already\n// on screen on its own clock, including an open conversation.\nfunction useSession(user){"
+    ],
+    [
+      "        $(\"reauth\").hidden=false;\n        hosting.update();\n        if($(\"resources\").open)pool.update();",
+      "        const prior=confirmationWarning(true);\n        hosting.update();\n        if($(\"resources\").open)pool.update(prior);"
+    ],
+    [
+      "  if(owner()&&Date.now()>=expires())$(\"reauth\").hidden=false;\n  if($(\"resources\").open)pool.update();",
+      "  const prior=owner()&&Date.now()>=expires()?confirmationWarning(true):null;\n  if($(\"resources\").open)pool.update(prior);"
+    ],
+    [
+      "  reauth.hidden=renewed;\n  // Renewal in another client",
+      "  const prior=confirmationWarning(!renewed);\n  // Renewal in another client"
+    ],
+    [
+      "  hosting.update();\n  if($(\"resources\").open)pool.update();\n}\n\nlet thread=null",
+      "  hosting.update();\n  if($(\"resources\").open)pool.update(prior);\n}\n\nlet thread=null"
+    ]
+  ],
+  "resources": [
+    [
+      "  function update(){\n    // A Settings refresh",
+      "  function captureFocus(){\n    const control=document.activeElement;\n    return resourceVisible()&&$(\"resources\").contains(control)?{control,reveal:elementPlacement(control)?.full}:null;\n  }\n  function update(prior){\n    // A Settings refresh"
+    ],
+    [
+      "    const reveal=retiring&&elementPlacement(active)?.full;",
+      "    // A newly shown confirmation notice may reflow an otherwise visible\n    // reader before its editing rights are retired. Keep that same visit.\n    const reveal=retiring&&(prior?.control===active?prior.reveal:elementPlacement(active)?.full);"
+    ],
+    [
+      "  return {reset:resetResources,hide:hideResources,update};",
+      "  return {reset:resetResources,hide:hideResources,update,captureFocus};"
+    ]
+  ],
+  "fixtureSuffix": "\n// A visible resource edit can sit at the precise reader edge when the\n// confirmation warning enlarges the Settings page. Deliberately parked\n// edits must not be treated as the same visible reader.\nfor(const width of [320,1180])for(const mode of [\"visible edge\",\"parked\"])test(\"Settings resource expiry · preserve pre-warning reader ownership \"+width+\" \"+mode,async t=>{\n const {p,user,posts,reads}=await resourcesPage(t,{width,wheel:true});\n await p.setViewportSize({width,height:440});\n const key=p.locator(\"#compute-key\"),refresh=p.locator(\"#resource-refresh\");\n await key.fill(\"fictional-unsaved-value\");\n await key.evaluate(e=>{e.focus({preventScroll:true});e.scrollIntoView({block:\"center\",inline:\"nearest\",behavior:\"instant\"});});\n const settle=()=>p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));\n await settle();\n const geometry=el=>el.evaluate(async e=>{\n   const {elementPlacement}=await import(\"/ui.js\"),r=e.getBoundingClientRect(),at=elementPlacement(e);\n   return {focus:e===document.activeElement,full:!!at?.full,hit:e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),top:r.top,bottom:r.bottom,height:innerHeight,scroll:scrollY,max:document.scrollingElement.scrollHeight-innerHeight};\n });\n let before=await geometry(key);assert.ok(before.focus&&before.full&&before.hit,JSON.stringify(before));\n if(mode===\"visible edge\"){\n   await key.evaluate(e=>{\n     const delta=e.getBoundingClientRect().bottom-innerHeight;\n     scrollBy({top:Math.floor(delta),behavior:\"instant\"});\n     if(e.getBoundingClientRect().bottom>innerHeight+.5)scrollBy({top:1,behavior:\"instant\"});\n   });\n   await settle();before=await geometry(key);\n   assert.ok(before.focus&&before.full&&before.hit&&before.bottom>=before.height-1,JSON.stringify(before));\n }else{\n   await p.evaluate(()=>{\n     window.expiryParkWheel=false;window.expiryParkEnd=false;\n     document.addEventListener(\"wheel\",e=>{if(e.isTrusted){expiryParkWheel=true;expiryParkEnd=false;}},{capture:true,passive:true});\n     document.addEventListener(\"scrollend\",e=>{if(expiryParkWheel&&e.isTrusted)expiryParkEnd=true;},{capture:true,passive:true});\n   });\n   // A native input can consume wheel motion locally. Use a visible neutral\n   // point in the document without changing the current keyboard focus.\n   const point=await p.evaluate(()=>{\n     const r=document.getElementById(\"compute-key\").getBoundingClientRect(),candidates=[[r.left/2,innerHeight/2],[innerWidth*.9,innerHeight/2],[innerWidth*.5,innerHeight/2]];\n     for(const [x,y] of candidates){const hit=document.elementFromPoint(x,y);if(!hit||hit.closest(\"input,button,textarea,select\"))continue;\n       let blocked=false;for(let e=hit;e&&e!==document.scrollingElement;e=e.parentElement)if(/auto|scroll/.test(getComputedStyle(e).overflowY)&&e.scrollHeight>e.clientHeight)blocked=true;\n       if(!blocked)return{x,y};\n     }throw Error(\"No neutral native document wheel point\");\n   });\n   await p.mouse.move(point.x,point.y);await p.mouse.wheel(0,100000);\n   await p.waitForFunction(()=>window.expiryParkWheel&&window.expiryParkEnd&&document.getElementById(\"compute-key\").getBoundingClientRect().bottom<0);\n   await settle();before=await geometry(key);\n   assert.ok(before.focus&&!before.full&&before.bottom<0,JSON.stringify(before));\n }\n const count=reads.filter(op=>op===\"resources\").length;\n user.fresh_until=now-1;await p.clock.fastForward(5300);await p.waitForSelector(\"#reauth\");\n await p.waitForFunction(()=>document.getElementById(\"compute-key\").disabled);\n await settle();const after=await geometry(refresh);\n console.log(\"RESOURCE_PRE_WARNING_OWNERSHIP\",JSON.stringify({width,mode,before,after}));\n assert.ok(after.focus&&await refresh.isEnabled(),JSON.stringify(after));\n if(mode===\"visible edge\")assert.ok(after.full&&after.hit,JSON.stringify(after));\n else assert.ok(!after.full&&after.bottom<0&&after.scroll>=Math.min(before.scroll,after.max)-2,JSON.stringify(after));\n assert.equal(await key.inputValue(),\"\");assert.deepEqual(posts,[]);\n assert.equal(reads.filter(op=>op===\"resources\").length,count);\n});\n"
+}
