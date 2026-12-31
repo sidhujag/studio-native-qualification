@@ -1,0 +1,81 @@
+name: Studio #1713 exact metadata-only selected asset preflight
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1713-current-metadata.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: ad5a6deddabec5f2e00a064af0a7d5e07e6e89d9
+  STUDIO_QUAL_TREE: 19ed12540c3eb5ecaf22631b61f21284a6ed7675
+  CANDIDATE_HEAD: 937f6145e06707332e33a20b6844408bbd4eaec0
+  EXPECTED_TREE: 595ab4230c569a79983da4fa2630c508843532f6
+jobs:
+  metadata-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify exact fixture and run metadata-only tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          work=$(mktemp -d /tmp/studio-preflight.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object studio/call_assets.py)" = eb2a7a86d3cb1d8078492a82e8d3d319099aaaaf
+          test "$(git -C source hash-object scripts/build_portal.py)" = f1c69520d934bdb8bd41f2e449f7c8e659f68771
+          test "$(git -C source hash-object scripts/stage_call_assets.py)" = 1958d00d53eb42087cc0da5030d4f776a95f0001
+          test ! -e source/tests/test_portal_asset_preflight.py
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$CANDIDATE_HEAD"
+          test "$(git -C source rev-parse FETCH_HEAD)" = "$CANDIDATE_HEAD"
+          case "$(git -C source rev-parse 'FETCH_HEAD^{tree}')" in bb844e56*) ;; *) exit 1 ;; esac
+          git -C source checkout FETCH_HEAD -- scripts/build_portal.py scripts/stage_call_assets.py tests/test_portal_asset_preflight.py
+          test "$(git -C source hash-object scripts/build_portal.py)" = 752c442af29e7dfe2255a41e127b6915de888573
+          test "$(git -C source hash-object scripts/stage_call_assets.py)" = ca6602a0c6553406704dae8dc676e049ca646cad
+          test "$(git -C source hash-object tests/test_portal_asset_preflight.py)" = 1f8d8379348dc80d080a5dc0a38a4c0588f572a6
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          test "$(git -C source diff --cached --name-only | paste -sd,)" = scripts/build_portal.py,scripts/stage_call_assets.py,tests/test_portal_asset_preflight.py
+          git -C source diff --quiet
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_meta
+          sudo chmod 0700 /home/studio_meta
+          uid=$(id -u studio_meta)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -j REJECT
+          sudo chown -R studio_meta:studio_meta "$work"
+          cd source
+          sudo -u studio_meta env -i HOME=/home/studio_meta USER=studio_meta LOGNAME=studio_meta LANG=C.UTF-8 LC_ALL=C.UTF-8 PATH=/usr/bin:/bin python3 -I -B - <<'PY'
+          import ast, pathlib, runpy, sys, unittest
+          # Never import or execute build_portal, stage_call_assets, call_assets,
+          # setup_org_models, media, or any repository entrypoint. The exact
+          # fixture extracts only four metadata helpers, with fictional path
+          # entries and fake strict selection; its static checks read source.
+          for path in ('scripts/build_portal.py','scripts/stage_call_assets.py','studio/call_assets.py',
+                       'tests/test_portal_asset_preflight.py'):
+              ast.parse(pathlib.Path(path).read_text(encoding='utf-8'),filename=path)
+          fixture=runpy.run_path('tests/test_portal_asset_preflight.py')
+          suite=unittest.defaultTestLoader.loadTestsFromTestCase(fixture['PortalAssetPreflight'])
+          ids=[test.id() for test in suite]
+          assert len(ids)==len(set(ids))==suite.countTestCases()==3,ids
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==3 and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print('EXACT_METADATA_FIXTURE_PASS',result.testsRun,flush=True)
+          PY
+          test "$(sudo -u studio_meta git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(sudo -u studio_meta git write-tree)" = "$EXPECTED_TREE"
+          sudo -u studio_meta git diff --exit-code
+          test -z "$(sudo -u studio_meta git ls-files --others --exclude-standard)"
