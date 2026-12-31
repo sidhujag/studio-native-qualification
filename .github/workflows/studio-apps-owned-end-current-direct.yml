@@ -131,7 +131,7 @@ jobs:
           set -euo pipefail
           cd "$WORK/source"
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = d6f4e540c103a3cdc37b0ac28a2a43e28564325b
+          test "$(git rev-parse 'HEAD^{tree}')" = 9b6880258980d56206e601110393f4437596a4c9
           test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
           git diff --quiet
           test -z "$(git diff --cached --name-only)"
@@ -228,7 +228,7 @@ jobs:
           esac
           test "$failed" = 0
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = d6f4e540c103a3cdc37b0ac28a2a43e28564325b
+          test "$(git rev-parse 'HEAD^{tree}')" = 9b6880258980d56206e601110393f4437596a4c9
           test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
           git diff --quiet
           test -z "$(git diff --cached --name-only)"
