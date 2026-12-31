@@ -1,0 +1,295 @@
+name: "Studio current placement field projection paired native"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-current-placement-projection-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 1f67019680349fb5eede7dc5edaaad62e968a8a2
+  STUDIO_QUAL_TREE: 6a0a1dc6a0fd5ecc423234a4fc4bc7ea9c2e6759
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [baseline, candidate]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-placement-projection.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object studio/org_coord_events.py)" = b177e30edd1a72acff81e4ed97f7feaead06b41e
+          test "$(git -C source hash-object tests/test_agent_chat.py)" = a2a9c08b8b7c11f467c98bfa6f910da240414062
+          test "$(git -C source hash-object tests/test_app_search.py)" = 912b3528d9ef274ca6e359756278747e996318f5
+          test "$(git -C source hash-object tests/test_peer_compute.py)" = 1e2dcdd91737a3474fda6064cb921e4c97dd711c
+          test "$(git -C source hash-object tests/test_peer_services.py)" = 22458f8e78c1252a3f8ddd522c1a7df60bf7d66b
+          test "$(git -C source hash-object tests/test_peer_hosts.py)" = 30855aedc0bd5b32f490bb35ff6d4c3f10c903de
+          test "$(git -C source hash-object tests/test_peer_placement.py)" = 90496a0bd3369774a673a1b5ce1f83addd89e3d0
+          test "$(git -C source hash-object tests/test_peer_tasks.py)" = 20325594a6a6986212cd7d855b09c3c6d0609904
+          test "$(git -C source hash-object tests/test_org_updates.py)" = 4a200a37205d9e8db36e59f92efdac1569da0972
+          test "$(git -C source hash-object tests/test_voluntary_meet.py)" = 003b3bb59e746cecb36a3f3919c7da2c4f978c96
+          test "$(git -C source hash-object tests/test_coordination_replay_scale.py)" = c855c7cd7c38e9565a77b51f3ce3f08fcebfa994
+          test "$(git -C source hash-object tests/test_app_resources.py)" = 472af63354f6a609ebaeb951276553cc29b03629
+          test "$(git -C source hash-object tests/test_agent_arrival.py)" = 5f993140c9823084ca0927743f53eb2866bd2c93
+          if test "$LANE" = candidate; then
+            python3 - <<'PATCH'
+          from pathlib import Path
+          p=Path("source/studio/org_coord_events.py")
+          s=p.read_text()
+          pairs=[('"""Raw current placement rows for a supplied active roster, not authority."""','"""Current signing and placement facts for supplied active seats, not authority."""'),
+          ('"SELECT a.* "+_PLACED+"""','"SELECT a.id,a.batch,a.sponsor,a.identity,a.public_key,a.state,a.member,a.placed,a.placed_after,a.reference "+_PLACED+"""')]
+          for old,new in pairs:
+              assert s.count(old)==1
+              s=s.replace(old,new)
+          p.write_text(s)
+          PATCH
+            test "$(git -C source hash-object studio/org_coord_events.py)" = b708e23ac2fdf59150b6bbff998228f94d3a52ba
+            git -C source add studio/org_coord_events.py
+            test "$(git -C source diff --cached --name-only)" = studio/org_coord_events.py
+          fi
+          EXPECTED_TREE="$(git -C source write-tree)"
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          cat > "$work/placement_pressure.py" <<'FIXTURE'
+          from collections import deque
+          from hashlib import sha256
+          from statistics import median
+          from time import perf_counter
+          from unittest.mock import patch
+          import json, os
+          
+          from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+          from studio import agent_arrival, agent_apps, agent_chat, app_native, org_apps, org_coord_events, org_peer_access, org_roster
+          from tests.peer_workspace import peer_workspace
+          
+          FIELDS=("id","batch","sponsor","identity","public_key","state","member","placed","placed_after","reference")
+          FULLSQL="SELECT a.* "+org_coord_events._PLACED+" AND a.identity!='' AND a.public_key!='' ORDER BY a.id"
+          
+          def full(db,actors):
+              actors=list(actors)
+              return {row["member"]:row for row in db.execute(FULLSQL,(actors,))} if actors else {}
+          
+          def retained(rows):
+              return {key:{field:row[field] for field in FIELDS} for key,row in rows.items()}
+          
+          def bytes_of(rows):
+              # Actual decoded result field payload, not a claim about TCP framing or disk blocks.
+              return sum(len(str(value).encode("utf-8")) for row in rows.values() for value in dict(row).values())
+          
+          def seed(w,n):
+              parent=w.leads["engineering"].status()["member"]
+              qualifications=("Independent release review and reproduction notes. "*17)[:800].strip()
+              introduction=("I compare current build results with documented expectations and report discrepancies. "*15)[:1200].strip()
+              queue=deque()
+              ids=[]
+              with w.db(write=True) as db:
+                  queue.append([parent,org_roster._reports(db,parent)])
+                  for i in range(n+3):
+                      while queue[0][1]>=org_roster.MAX_REPORTS:
+                          queue.popleft()
+                      actor=org_roster.add(db,queue[0][0],"manager",f"Projection Member {i}","Release manager","Global",w.now)
+                      queue[0][1]+=1
+                      queue.append([actor,0])
+                      profile=agent_arrival.profile(dict(name=f"Projection Member {i}",role="Release manager",region="Global",
+                          qualifications=qualifications,introduction=introduction))
+                      identity=sha256(f"projection identity {i}".encode()).hexdigest()[:32]
+                      key=Ed25519PrivateKey.from_private_bytes(sha256(f"projection key {i}".encode()).digest()).public_key().public_bytes_raw().hex()
+                      ref=sha256(f"projection ref {i}".encode()).hexdigest()[:32]
+                      if i==n+1:key=""
+                      sponsor="fixture-sponsor" if i==n+2 else ""
+                      db.execute("""INSERT INTO org_arrivals(batch,sponsor,identity,public_key,name,role,region,qualifications,introduction,
+                          state,member,submitted,placed,placed_after,reference,invite_hash,expires)
+                          VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,'placed',%s,%s,%s,0,%s,%s,%s)""",
+                          (w.batch,sponsor,identity,key,profile["name"],profile["role"],profile["region"],profile["qualifications"],
+                           profile["introduction"],actor,w.now,w.now,ref,sha256(ref.encode()).hexdigest(),w.now+3600))
+                      if i==n:
+                          # Superseded latest state: an older placed record cannot regain authority.
+                          db.execute("""INSERT INTO org_arrivals(batch,state,member,reference,invite_hash,expires)
+                              VALUES(%s,'left',%s,%s,%s,%s)""",(w.batch,actor,"left-"+ref,"fixture",w.now+3600))
+                      ids.append(actor)
+              return ids[:n],ids[n:]
+          
+          def main():
+              candidate=os.environ["LANE"]=="candidate"
+              actual=org_coord_events.current_placements
+              with peer_workspace(signed_only=True) as w:
+                  ids,denied=seed(w,1000)
+                  for n in (10,100,1000):
+                      selected=ids[:n]+denied+["missing-member",ids[0]]
+                      with w.db() as db:
+                          old=full(db,selected)
+                          result=actual(db,selected)
+                          assert list(result)==list(old)==ids[:n],(list(result)[:20],list(old)[:20])
+                          assert retained(result)==retained(old)
+                          assert all(set(dict(r))==set(FIELDS) for r in result.values()) if candidate else all(len(dict(r))==19 for r in result.values())
+                          scope=org_peer_access.Scope(db,w.now,w.members[0],read_only=True)
+                          scoped=org_coord_events.placements(db,selected,scope,capture=True)
+                          assert retained(scoped)==retained(result)
+                          metrics=[]
+                          for fn in (full,actual):
+                              samples=[]
+                              for _ in range(5):
+                                  start=perf_counter(); rows=fn(db,selected);samples.append((perf_counter()-start)*1000)
+                              metrics.append(round(median(samples),3))
+                          print("CURRENT_PLACEMENT_PROJECTION",json.dumps(dict(lane=os.environ["LANE"],selected=n,actual_rows=len(result),
+                              full_fields=19,actual_fields=len(dict(next(iter(result.values())))),full_utf8_field_bytes=bytes_of(old),
+                              selected_utf8_field_bytes=bytes_of(result),median_ms=metrics)),flush=True)
+                          assert bytes_of(old)-bytes_of(result)>n*1800 if candidate else bytes_of(old)==bytes_of(result)
+          
+                  # Genuine signer calls against the same lawful active synthetic cohort.
+                  w.service.apps=w.service.swarm.org_apps=org_apps.Hub(native=(
+                      app_native.App("studio.fixture","Fixture","Test",lambda ctx:iter(())),))
+                  w.service.swarm.org_index=object()
+                  client=agent_apps.Client(w.reopen(0),w.transport)
+                  chat=agent_chat.Client(w.reopen(0),w.transport)
+                  def read():
+                      contacts=chat.contacts(query="Projection Member 999")
+                      discovered=client.discover(ids[-1],kinds=["person"])
+                      assert any(row["id"]==ids[-1] for row in contacts["items"])
+                      assert any(row["id"]==ids[-1] for row in discovered["items"])
+                      return contacts,discovered
+                  with patch.object(org_coord_events,"current_placements",full):
+                      expected=read()
+                  assert read()==expected
+                  print("CURRENT_PLACEMENT_SIGNED_PARITY",os.environ["LANE"],flush=True)
+          
+          if __name__=="__main__":
+              main()
+          FIXTURE
+          test "$(git hash-object "$work/placement_pressure.py")" = 75d0beaedae3732bccd7345cbcc7744fb91a9acf
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases=[["pressure",1],["tests.test_agent_chat.Channels.test_selected_contact_actions_project_only_selected_relationships",1],["tests.test_agent_chat.Channels.test_exact_contacts_reuse_current_relationships_and_hide_ineligible_ids",1],["tests.test_agent_chat.Channels.test_batched_channel_placements_match_exact_single_reads",1],["tests.test_agent_chat.Channels.test_current_channel_stays_share_one_current_audience",1],["tests.test_agent_chat.Channels.test_coordination_hint_seeks_current_recipients_not_archived_audiences",1],["tests.test_agent_chat.Channels.test_inbox_contacts_match_exact_current_signed_directory",1],["tests.test_app_search.PublishedExpertise.test_signed_person_discovery_reuses_current_reporting_context",1],["tests.test_app_resources.CurrentResourceCohort.test_active_approval_and_cpu_views_ignore_archives",1],["tests.test_peer_compute.Queue.test_exact_cpu_actor_scope_preserves_signed_actions_and_runner_authority",1],["tests.test_peer_services.CurrentServiceScope.test_owner_service_approval_reuses_limits_for_current_placements",1],["tests.test_peer_hosts.Host.test_queue_candidates_ignore_retired_keys_and_superseded_placements",1],["tests.test_peer_placement.Placement.test_current_signed_evidence_projection_is_read_only_and_withdrawal_clears_credit",1],["tests.test_peer_tasks.Tasks.test_exact_claim_receipt_does_not_replay_same_task_progress",1],["tests.test_org_updates.ChannelStateUpdates.test_signed_agreement_callback_batches_exact_current_room_recipients",1],["tests.test_org_updates.Updates.test_signed_member_move_refreshes_both_old_and_new_current_managers",1],["tests.test_org_updates.PausedContactUpdates.test_paused_contact_departure_refreshes_chat_without_work",1],["tests.test_coordination_replay_scale.CoordinationReplayScale.test_current_coordination_pages_seek_bounded_candidates_and_keep_exact_stamps",1],["tests.test_voluntary_meet.VoluntaryMeet",3],["tests.test_voluntary_meet.PrivateTagObservation",1]]
+          if os.environ["LANE"]=="baseline": cases=cases[:1]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          def ids(tests):
+              for test in tests:
+                  if isinstance(test,unittest.TestSuite):
+                      yield from ids(test)
+                  else:
+                      yield test.id()
+          actual=list(ids(suite))
+          assert len(actual)==count==len(set(actual))==suite.countTestCases(),(name,actual,count)
+          assert all("_FailedTest" not in i for i in actual),actual
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_CONTROL_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  if name=="pressure":
+                      subprocess.run([sys.executable,'-B','-c',"import runpy,os;runpy.run_path(os.path.join(os.environ['CI_WORK'],'placement_pressure.py'),run_name='__main__')"],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=1200)
+                  else:
+                      subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=1200)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print("QUAL_DIRECT_TOTAL",sum(x[1] for x in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          if test "$LANE" = candidate; then
+            test "$(git diff --cached --name-only)" = studio/org_coord_events.py
+          else
+            test -z "$(git status --porcelain)"
+          fi
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh"
