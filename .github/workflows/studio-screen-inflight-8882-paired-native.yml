@@ -1,0 +1,195 @@
+name: "Studio exact current in-flight screen visual scope paired native"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-screen-inflight-8882-paired-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 88823218ec63722266af3a3b5d678805fbf606cc
+  STUDIO_QUAL_TREE: 21df327493db81703a827c82af12942926b5e962
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [baseline, corrected, adjacent]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-1602.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          EXPECTED_TREE="$STUDIO_QUAL_TREE"
+          while read -r path sha; do
+            case "$path" in t_*) path="tests/test_${path#t_}.py";; s_*) path="studio/${path#s_}.py";; esac
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          s_cloud_screen 05df9ff7137192413eb6f124eb31332a8a55f3a5
+          t_client_screen bbec9dc36922b1fff840b5a3f2664f854c8d3f0a
+          s_cloud_ring 2fb5c7348688ac7c16a93340dc644d43385e0ca6
+          t_call_media 4ebe6e13e3d0b7068e7e52b0fd4c4c11c9bf18fa
+          t_cloud_ring ce625a3e7d71c31c45fcb4e37113b9aa6008a178
+          t_live_screen a76aa49341cc5d18da214ccf3e4c0e0387150dac
+          s_cloud_voice 961f6cdb73fe4949eb1ccae4a8373132f8231dae
+          s_call_media 65c8926bd10c4ffeec626c5f622239e5c87f20a4
+          s_org_attendance abaa444f8b37d065f3e6155b5be1e0860a4672b4
+          s_org_voice_access 4b44f029ff65daf1e43a2bd051176ada69a1f4da
+          s_cloud_worker_stream a0e1865f7f1aae45b4d7704a7a2d21725b7efb2b
+          PINS
+          cat > "$work/overlay.json" <<'JSON'
+          {"head":"88823218ec63722266af3a3b5d678805fbf606cc","tree":"21df327493db81703a827c82af12942926b5e962","oldSrc":"05df9ff7137192413eb6f124eb31332a8a55f3a5","oldTest":"bbec9dc36922b1fff840b5a3f2664f854c8d3f0a","srcSha":"bf752c7c5fcbd0791d3907550af3b382c258a2f5","testSha":"bce7ded656e791ffbbb4dcb65812d234a269a9da","source":{"before1":"def read(service, ticket, request, *, meeting=False):\n    \"\"\"Read only the current, explicitly requested surface. No replay after a stop.\"\"\"\n    revision = service.vault.metadata()[\"revision\"]\n    with store.database(service.swarm.db_path) as db:\n        call, _ = cloud_voice.current(db, service, ticket, int(time.time()), revision=revision)\n        if not request or bool(call[\"room\"]) != meeting:\n            raise ValueError\n        scope = _scope(db, call, request)\n    with cloud_ring._db(service) as pg:","after1":"def _read_scope(service, ticket, request, meeting):\n    revision = service.vault.metadata()[\"revision\"]\n    with store.database(service.swarm.db_path) as db:\n        call, _ = cloud_voice.current(db, service, ticket, int(time.time()), revision=revision)\n        if not request or bool(call[\"room\"]) != meeting:\n            raise ValueError\n        return _scope(db, call, request)\n\n\ndef read(service, ticket, request, *, meeting=False):\n    \"\"\"Read only the current, explicitly requested surface. No replay after a stop.\"\"\"\n    scope = _read_scope(service, ticket, request, meeting)\n    with cloud_ring._db(service) as pg:","before2":"    if row and row[1]:\n        return cloud_ring._packet(service, (scope, \"\", row[0]), \"screen\", data=row[1])[\"jpeg\"]","after2":"    if row and row[1]:\n        frame = cloud_ring._packet(service, (scope, \"\", row[0]), \"screen\", data=row[1])[\"jpeg\"]\n        if _read_scope(service, ticket, request, meeting) != scope:\n            raise _NoScreen\n        return frame"},"fixture":{"anchor":"@skipUnless(os.getenv(\"STUDIO_TEST_PG_URL\"), \"Needs the disposable PostgreSQL fixture.\")\nclass Meeting(TestCase):","insert":"    async def _inflight_visual(self, replacement=False):\n        from contextlib import contextmanager\n        from concurrent.futures import ThreadPoolExecutor\n        from studio import cloud_ring\n\n        await self.decide({\"screen\": True})\n        sender = \"11\"*16\n        scope, audience = cloud_screen._claim(self.host, self.link, sender)\n        self.assertEqual(audience, \"private\")\n        self.addCleanup(cloud_screen._clear, self.host, scope, sender)\n        cloud_screen._update(self.host, self.link, scope, sender, video.grey())\n        self.assertEqual(self.frame(), video.PHOTO)\n        original=cloud_ring._db\n        transitions=[]\n\n        def transition():\n            stopped=cloud_voice.process(self.caller, ring.TICKET, dict(tools=[media.request({}, \"stop-race\")]))\n            if replacement:\n                return stopped, cloud_voice.process(self.caller, ring.TICKET,\n                    dict(tools=[media.request({\"screen\": True}, \"new-race\")]))\n            return stopped, None\n\n        @contextmanager\n        def interpose(service, **kwargs):\n            if not transitions:\n                # The real first workspace read has already closed. A\n                # separately executing API commits the current visual change\n                # before the actual volatile encrypted frame SELECT.\n                transitions.append(None)\n                with ThreadPoolExecutor(1) as worker:\n                    transitions[0]=worker.submit(transition).result(timeout=5)\n                with original(service,**kwargs) as pg:\n                    row=pg.execute(\"SELECT frame,updated>clock_timestamp()-interval '2 seconds' FROM studio_screen WHERE scope=%s\",(scope,)).fetchone()\n                    self.assertTrue(row and row[0] and row[1], \"Old encrypted frame must still be fresh after committed change\")\n                    self.assertNotIn(video.grey(),bytes(row[0]))\n                    yield pg\n            else:\n                with original(service,**kwargs) as pg:\n                    yield pg\n\n        with patch.object(cloud_ring,\"_db\",side_effect=interpose):\n            with self.assertRaises(ValueError):\n                self.frame()\n        self.assertEqual(len(transitions),1)\n        with self.assertRaises(ValueError):\n            self.frame()\n        if replacement:\n            new=await self.f.agent.screen_request()\n            self.assertNotEqual(new[\"scope\"],scope)\n            self.assertEqual(new[\"scope\"],media.output(transitions[0][1])[\"screen\"])\n            current, _ = cloud_screen._claim(self.host,self.link,\"12\"*16)\n            self.addCleanup(cloud_screen._clear,self.host,current,\"12\"*16)\n            cloud_screen._update(self.host,self.link,current,\"12\"*16,video.grey(18))\n            self.assertEqual(cloud_screen.read(self.caller,ring.TICKET,\"new-race\"),b64encode(video.grey(18)).decode())\n        else:\n            self.assertIsNone(await self.f.agent.screen_request())\n\n    async def test_inflight_screen_frame_cannot_cross_committed_stop(self):\n        await self._inflight_visual()\n\n    async def test_inflight_screen_frame_cannot_cross_committed_replacement(self):\n        await self._inflight_visual(replacement=True)\n\n\n","append":"\n\n    def test_inflight_screen_frame_cannot_cross_meet_regrant(self):\n        from contextlib import contextmanager\n        from concurrent.futures import ThreadPoolExecutor\n        from studio import cloud_ring\n\n        ticket=self.visit.ticket\n        self.m.change(True)\n        shown=cloud_voice.process(self.service,ticket,dict(tools=[media.request({\"screen\":True})]),\n                                 meeting=True,stage_ready=True)\n        self.assertEqual(shown[\"presentation\"],{\"screen\":True})\n        sender=\"13\"*16\n        scope,audience=cloud_screen._claim(self.service,self.link,sender)\n        self.assertEqual(audience,\"meeting\")\n        self.addCleanup(cloud_screen._clear,self.service,scope,sender)\n        cloud_screen._update(self.service,self.link,scope,sender,video.grey())\n        self.assertEqual(cloud_screen.read(self.service,ticket,\"view_1\",meeting=True),video.PHOTO)\n        original=cloud_ring._db\n        changes=[]\n\n        def regrant():\n            self.m.change(False)\n            self.m.change(True)\n\n        @contextmanager\n        def interpose(service,**kwargs):\n            if not changes:\n                changes.append(True)\n                with ThreadPoolExecutor(1) as worker:\n                    worker.submit(regrant).result(timeout=5)\n                with original(service,**kwargs) as pg:\n                    row=pg.execute(\"SELECT frame,updated>clock_timestamp()-interval '2 seconds' FROM studio_screen WHERE scope=%s\",(scope,)).fetchone()\n                    self.assertTrue(row and row[0] and row[1], \"Old encrypted frame must still be fresh after committed regrant\")\n                    self.assertNotIn(video.grey(),bytes(row[0]))\n                    yield pg\n            else:\n                with original(service,**kwargs) as pg:\n                    yield pg\n\n        with patch.object(cloud_ring,\"_db\",side_effect=interpose):\n            with self.assertRaises(ValueError):\n                cloud_screen.read(self.service,ticket,\"view_1\",meeting=True)\n        self.assertEqual(changes,[True])\n        with self.assertRaises(ValueError):\n            cloud_screen.read(self.service,ticket,\"view_1\",meeting=True)\n"}}
+          JSON
+          python3 - "$work/source" "$work/overlay.json" "$LANE" <<'PY'
+          import hashlib,json,pathlib,sys
+          root=pathlib.Path(sys.argv[1]);spec=json.loads(pathlib.Path(sys.argv[2]).read_text());lane=sys.argv[3]
+          def gitblob(s):
+              b=s.encode("utf-8");return hashlib.sha1(b"blob "+str(len(b)).encode()+b"\0"+b).hexdigest()
+          def replace(s,old,new):
+              assert s.count(old)==1
+              return s.replace(old,new,1)
+          test=root/"tests/test_client_screen.py"
+          s=test.read_text()
+          assert gitblob(s)==spec["oldTest"]
+          f=spec["fixture"];s=replace(s,f["anchor"],f["insert"]+f["anchor"])+f["append"]
+          assert gitblob(s)==spec["testSha"];test.write_text(s)
+          if lane!="baseline":
+              p=root/"studio/cloud_screen.py";s=p.read_text();assert gitblob(s)==spec["oldSrc"]
+              f=spec["source"];s=replace(replace(s,f["before1"],f["after1"]),f["before2"],f["after2"])
+              assert gitblob(s)==spec["srcSha"];p.write_text(s)
+          PY
+          git -C source add tests/test_client_screen.py
+          if [ "$LANE" = baseline ]; then
+            EXPECTED_TREE=3a3c24a81d947573488b202d488baa21e4c8c440
+          else
+            git -C source add studio/cloud_screen.py
+            EXPECTED_TREE=cfc11612f67068a772b8fa9f0d4ac2147cc4e256
+          fi
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          git -C source diff --quiet
+          test -z "$(git -C source ls-files --others --exclude-standard)"
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          import json
+          cases=[("tests."+n,c) for n,c in {"baseline":[["test_client_screen",10]],"corrected":[["test_client_screen",10]],"adjacent":[["test_call_media",20],["test_cloud_ring",23],["test_live_screen",17]]}[os.environ['LANE']]]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          assert suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          if os.environ["LANE"]=="baseline":
+              expected={"test_inflight_screen_frame_cannot_cross_committed_stop","test_inflight_screen_frame_cannot_cross_committed_replacement","test_inflight_screen_frame_cannot_cross_meet_regrant"}
+              assert not result.errors and {t._testMethodName for t,m in result.failures}==expected,(result.failures,result.errors)
+              assert all("ValueError not raised" in m for t,m in result.failures),result.failures
+              print("QUAL_EXPECTED_BASELINE_FAILURES",name,sorted(expected),flush=True)
+          else:
+              assert result.wasSuccessful(),(result.failures,result.errors)
+              print("QUAL_MODULE_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),3 if os.environ['LANE']=='baseline' else 0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh"
