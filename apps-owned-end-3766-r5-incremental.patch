@@ -1,0 +1,123 @@
+diff --git a/tests/apps_native_panel.cjs b/tests/apps_native_panel.cjs
+index 99a84ff..a19ac04 100644
+--- a/tests/apps_native_panel.cjs
++++ b/tests/apps_native_panel.cjs
+@@ -1590,17 +1590,29 @@
+  }
+  await p.waitForTimeout(150);const chosen=await geometry();
+  if(mode==="clipped"||mode==="wheel")assert.equal(chosen.y,0);else assert.equal(chosen.y,pending.y,JSON.stringify({pending,chosen}));
+- await pane.evaluate(el=>{window.updateFocusScroll={reveals:[],writes:[]};const native=Element.prototype.scrollIntoView;Element.prototype.scrollIntoView=function(...args){if(el.contains(this)&&this.matches(".ap-row,.ap-btn,.ap-search input"))updateFocusScroll.reveals.push(this.className);return native.apply(this,args);};const position=Object.getOwnPropertyDescriptor(Element.prototype,"scrollTop");Object.defineProperty(el,"scrollTop",{configurable:true,get(){return position.get.call(this);},set(value){updateFocusScroll.writes.push(value);return position.set.call(this,value);}});});
++ await pane.evaluate(el=>{window.updateFocusScroll={reveals:[],writes:[],restores:[]};const native=Element.prototype.scrollIntoView;Element.prototype.scrollIntoView=function(...args){if(el.contains(this)&&this.matches(".ap-row,.ap-btn,.ap-search input"))updateFocusScroll.reveals.push(this.className);return native.apply(this,args);};const position=Object.getOwnPropertyDescriptor(Element.prototype,"scrollTop");Object.defineProperty(el,"scrollTop",{configurable:true,get(){return position.get.call(this);},set(value){const before=position.get.call(this);updateFocusScroll.writes.push(value);const result=position.set.call(this,value);updateFocusScroll.restores.push({before,value,after:position.get.call(this),max:this.scrollHeight-this.clientHeight});return result;}});});
+  await p.evaluate(()=>fx.finish());const current=p.locator(".ap-list .ap-row").filter({hasText:"Current exact release"});await current.waitFor();
+  const after=await geometry(),motion=await p.evaluate(()=>updateFocusScroll);console.log("UPDATES_MOTION",JSON.stringify({width,mode,before,pending,chosen,after,motion}));
+  assert.ok(await current.evaluate(el=>el===document.activeElement));
+  if(mode==="boundary wheel"){
+    assert.ok(after.visible,JSON.stringify(after));
+    assert.equal(motion.reveals.length,1);
+    await settledUpdateVisible(current);
+  }else{
+    assert.equal(after.y,Math.min(chosen.y,after.max),JSON.stringify({chosen,after}));
+-   assert.deepEqual(motion.reveals,[]);assert.deepEqual(motion.writes,[]);
++   assert.deepEqual(motion.reveals,[]);
++   if(mode==="native return keys"){
++     // Native focus or content replacement may itself shift the viewport.
++     // Permit only a real correction to the reader’s chosen clamped offset.
++     const target=Math.min(chosen.y,after.max);
++     assert.ok(motion.writes.length<=1,JSON.stringify(motion));
++     assert.equal(motion.restores.length,motion.writes.length);
++     for(const restore of motion.restores){
++       assert.notEqual(restore.before,target);assert.equal(restore.value,target);
++       assert.equal(restore.after,target);assert.equal(restore.max,after.max);
++     }
++     if(motion.writes.length)assert.deepEqual(motion.writes,[target]);
++   }else assert.deepEqual(motion.writes,[]);
+  }
+  assert.equal(await filter.inputValue(),"release");
+  assert.deepEqual((await calls(p,"updates")).map(d=>d.after??0),[0,12,12]);assert.deepEqual(await calls(p,"changes"),[]);assert.deepEqual(await calls(p,"call"),[]);assert.deepEqual(await calls(p,"acknowledge"),[]);
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+index ff45f41..1862ce5 100644
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -23069,70 +23069,80 @@
+  const requests=[];await p.route("**/*",r=>{requests.push(r.request().url());return r.abort();});
+  t.after(()=>p.close());await p.emulateMedia({forcedColors:forced,colorScheme:scheme,reducedMotion:"reduce"});
+  const fs=require("node:fs"),css=["style","apps","knowledge"].map(name=>fs.readFileSync(path.join(__dirname,"../portal",name+".css"),"utf8")).join("\n");
++ const shelfSource=fs.readFileSync(path.join(__dirname,"../portal/thread-files.js"),"utf8");
++ assert.ok(shelfSource.includes('const categories={media:"Media",files:"Files",links:"Links"};')&&shelfSource.includes('const tab=button("shelf-tab",categories[key]);'));
+  const groups={
+   roster:'<div class="segments roster-mode"><button id="roster" aria-pressed="true">Example A</button><button id="roster-other" aria-pressed="false">Example B</button></div>',
+   task:'<div class="task-filter"><button id="task" aria-pressed="true">Example A</button><button id="task-other" aria-pressed="false">Example B</button></div>',
+   segment:'<div class="ap-panel" style="height:auto"><div class="ap-segments"><button id="segment" class="ap-btn ap-segment" aria-pressed="true">Example A</button><button id="segment-other" class="ap-btn ap-segment" aria-pressed="false">Example B</button></div></div>',
+   library:'<div id="knowledge" open style="width:100%;height:auto"><div id="knowledge-filters"><button id="library" aria-pressed="true">Example A</button><button id="library-other" aria-pressed="false">Example B</button></div></div>',
+-  shelf:'<div class="shelf-tabs"><button id="shelf" class="shelf-tab" role="tab" aria-selected="true">Example A</button><button id="shelf-other" class="shelf-tab" role="tab" aria-selected="false">Example B</button></div>'
++  // The shelf has three fixed captions, not authored option text.
++  shelf:'<div class="thread-shelf"><div class="shelf-tabs" role="tablist"><button id="shelf" class="shelf-tab" role="tab" aria-selected="true">Media</button><button id="shelf-other" class="shelf-tab" role="tab" aria-selected="false">Files</button><button id="shelf-third" class="shelf-tab" role="tab" aria-selected="false">Links</button></div></div>'
+  };
+  const measure=item=>item.evaluate(el=>{
+    const s=getComputedStyle(el),r=el.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(el);const parts=[...range.getClientRects()].filter(q=>q.width&&q.height);
+    return {label:el.textContent,labelWidth:range.getBoundingClientRect().width,decoration:s.textDecorationLine,thickness:s.textDecorationThickness,decorationColor:s.textDecorationColor,outline:[s.outlineStyle,s.outlineWidth],weight:s.fontWeight,
+     rect:[r.width,r.height],focused:document.activeElement===el&&el.matches(":focus-visible"),root:document.documentElement.scrollWidth,
+     hit:parts.length>0&&parts.every(q=>q.left>=-.5&&q.right<=innerWidth+.5&&q.top>=-.5&&q.bottom<=innerHeight+.5&&el.contains(document.elementFromPoint(q.x+q.width/2,q.y+q.height/2)))};
+  });
+  const ids=["task","segment","library","shelf","roster"],expected=forced==="active"?"underline":"none";
+  for(const id of ids){
+    await p.setContent(`<meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><main class="shell">${groups[id]}</main>`);
+    if(scale===2)await p.locator("main").evaluate(root=>{const nodes=[root,...root.querySelectorAll("*")],sizes=nodes.map(el=>parseFloat(getComputedStyle(el).fontSize));nodes.forEach((el,i)=>el.style.setProperty("font-size",sizes[i]*2+"px","important"));});
+    const item=p.locator("#"+id),attr=id==="shelf"?"aria-selected":"aria-pressed";await item.scrollIntoViewIfNeeded();
+    const on=await measure(item),selectedPixels=await item.screenshot({animations:"disabled"});
+    await item.evaluate((el,attr)=>el.setAttribute(attr,"false"),attr);await p.waitForTimeout(160);
+    const off=await measure(item),neutral=await item.screenshot({animations:"disabled"});
+    await item.evaluate((el,attr)=>el.setAttribute(attr,"true"),attr);await p.waitForTimeout(160);
+-   assert.equal(on.label,"Example A");assert.equal(off.label,on.label);assert.deepEqual(on.rect,off.rect);assert.ok(on.hit&&off.hit&&!on.focused&&!off.focused,JSON.stringify({id,on,off}));assert.equal(on.root,width);assert.equal(off.root,width);
++   assert.equal(on.label,id==="shelf"?"Media":"Example A");assert.equal(off.label,on.label);assert.deepEqual(on.rect,off.rect);assert.ok(on.hit&&off.hit&&!on.focused&&!off.focused,JSON.stringify({id,on,off}));assert.equal(on.root,width);assert.equal(off.root,width);
+    assert.notDeepEqual(selectedPixels,neutral,"The same static control must look different when selected");
+    assert.equal(on.decoration,expected);assert.equal(off.decoration,"none");
+    if(forced==="active"){
+      // WebKit can retain the page's dark palette even with a light OS preference.
+      // Compare against the resolved system ink, then isolate the painted marker.
+      const ink=await item.evaluate(el=>{
+        const probe=document.createElement("span");
+        probe.style.cssText="position:absolute;forced-color-adjust:none;color:ButtonText";
+        el.append(probe);const value=getComputedStyle(probe).color;probe.remove();return value;
+      });
+      assert.equal(on.thickness,"2px");assert.equal(on.decorationColor,ink);
+      await item.evaluate(el=>el.style.textDecorationLine="none");
+      const unmarked=await item.screenshot({animations:"disabled"});
+      await item.evaluate(el=>el.style.removeProperty("text-decoration-line"));
+      // The selected fill or a stronger weight alone can make the images
+      // differ. Require a label width of ink at 3:1 against the undrawn frame.
+      const inkPixels=await p.evaluate(async frames=>{
+        const [marked,bare]=await Promise.all(frames.map(async png=>{
+          const image=new Image();image.src="data:image/png;base64,"+png;await image.decode();
+          const {naturalWidth:w,naturalHeight:h}=image,ctx=new OffscreenCanvas(w,h).getContext("2d");
+          ctx.drawImage(image,0,0);
+          return ctx.getImageData(0,0,w,h).data;
+        }));
+        const linear=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;};
+        const light=(p,i)=>.2126*linear(p[i])+.7152*linear(p[i+1])+.0722*linear(p[i+2])+.05;
+        let pixels=0;
+        for(let i=0;i<marked.length;i+=4){
+          const ratio=light(marked,i)/light(bare,i);
+          if(ratio>=3||ratio<=1/3)pixels++;
+        }
+        return pixels;
+      },[selectedPixels,unmarked].map(buffer=>buffer.toString("base64")));
+      assert.ok(inkPixels>=on.labelWidth,JSON.stringify({id,inkPixels,labelWidth:on.labelWidth}));
+    }
+    if(id==="shelf")assert.notEqual(on.weight,off.weight,"Existing shelf selected font weight remains unchanged");
+    if(process.env.STUDIO_PASS58_SHOTS){const fs=require("node:fs"),name=width+"-"+height+"-"+scale+"-"+forced+"-"+scheme+"-"+id;fs.writeFileSync(path.join(process.env.STUDIO_PASS58_SHOTS,name+"-on.png"),selectedPixels);fs.writeFileSync(path.join(process.env.STUDIO_PASS58_SHOTS,name+"-off.png"),neutral);}
+    await nextAction(p);const selected=await measure(p.locator("#"+id));
+    assert.ok(selected.focused&&selected.hit,JSON.stringify(selected));assert.deepEqual(selected.outline,["solid","2px"]);assert.equal(selected.decoration,expected);
+    await nextAction(p);const alternate=await measure(p.locator("#"+id+"-other"));
+    assert.ok(alternate.focused&&alternate.hit,JSON.stringify(alternate));assert.deepEqual(alternate.outline,["solid","2px"]);assert.equal(alternate.decoration,"none");
+    assert.equal(await p.locator("#"+id).getAttribute(attr),"true");assert.equal(await p.locator("#"+id+"-other").getAttribute(attr),"false");
++   if(id==="shelf"){
++     assert.equal(alternate.label,"Files");
++     await nextAction(p);const third=await measure(p.locator("#shelf-third"));
++     assert.equal(third.label,"Links");assert.ok(third.focused&&third.hit,JSON.stringify(third));
++     assert.deepEqual(third.outline,["solid","2px"]);assert.equal(third.decoration,"none");
++     assert.equal(await p.locator("#shelf-third").getAttribute(attr),"false");
++   }
+  }
+  assert.deepEqual(requests,[]);
+ });
