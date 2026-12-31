@@ -1,0 +1,102 @@
+{
+  "base": "3aa07f0fe6a64df8d3f6eda004b6f3c9d818a029",
+  "tree": "2c20ba44274991568761b744ce440008e846f18e",
+  "lanes": {
+    "apps": [
+      {
+        "module": "tests.test_agent_app_turn",
+        "defined_ids": [
+          "tests.test_agent_app_turn.AppTurn.test_report_source_withdrawal_fences_reply_without_repeating_app_call",
+          "tests.test_agent_app_turn.AppTurn.test_fresh_private_reply_has_no_catalog_model_or_provider_overhead",
+          "tests.test_agent_app_turn.AppTurn.test_native_json_shaped_reply_is_not_an_app_operation",
+          "tests.test_agent_app_turn.AppTurn.test_native_app_own_action_text_carries_to_next_private_stage_only",
+          "tests.test_agent_app_turn.AppTurn.test_flag_is_explicit",
+          "tests.test_agent_app_turn.AppTurn.test_select_inspect_call_and_remember_only_a_pointer_across_restarts",
+          "tests.test_agent_app_turn.AppTurn.test_browse_from_blank_phrase_preserves_selected_provider_and_id",
+          "tests.test_agent_app_turn.AppTurn.test_private_phrase_cannot_be_copied_to_directory",
+          "tests.test_agent_app_turn.AppTurn.test_unapproved_change_is_not_a_model_option",
+          "tests.test_agent_app_turn.AppTurn.test_native_search_and_exact_continuation_do_not_expose_write_options",
+          "tests.test_agent_app_turn.AppTurn.test_withdrawn_source_is_checked_before_reporting_without_storing_the_query_or_answer",
+          "tests.test_agent_app_turn.AppTurn.test_source_withdrawn_after_precheck_stops_delivery_and_a_cold_retry",
+          "tests.test_agent_app_turn.AppTurn.test_new_match_after_empty_search_stops_report",
+          "tests.test_agent_app_turn.AppTurn.test_unrelated_addition_preserves_empty_search",
+          "tests.test_agent_app_turn.AppTurn.test_second_match_changes_count_at_delivery_and_on_cold_retry",
+          "tests.test_agent_app_turn.AppTurn.test_http_transport_conflict_at_delivery_does_not_block_a_later_question",
+          "tests.test_agent_app_turn.AppTurn.test_unrelated_withdrawal_preserves_the_answer_and_the_exact_receipt",
+          "tests.test_agent_app_turn.AppTurn.test_only_readable_menu_items_and_a_subscribe_only_app",
+          "tests.test_agent_app_turn.AppTurn.test_stale_unfollow_cannot_remove_a_new_subscription",
+          "tests.test_agent_app_turn.AppTurn.test_next_page_is_an_explicit_choice_and_never_an_unselected_call",
+          "tests.test_agent_app_turn.AppTurn.test_targeted_discovery_keeps_later_usable_match_after_private_only_first_page",
+          "tests.test_agent_app_turn.AppTurn.test_empty_exhausted_targeted_search_still_offers_the_enabled_directory",
+          "tests.test_agent_app_turn.AppTurn.test_lost_service_result_reopens_exact_receipt_and_lost_delivery_does_not_repeat_it",
+          "tests.test_agent_app_turn.AppTurn.test_no_redispatch_even_when_provider_outcome_is_unknown",
+          "tests.test_agent_app_turn.AppTurn.test_failed_app_status_is_delivered_but_does_not_credit_the_model",
+          "tests.test_agent_app_turn.AppTurn.test_a_status_without_a_native_body_can_answer_an_ordinary_dm",
+          "tests.test_agent_app_turn.AppTurn.test_suspended_worker_returns_after_recovery_and_compaction",
+          "tests.test_agent_app_turn.AppTurn.test_inflight_operation_never_blocks_the_event_permanently",
+          "tests.test_agent_app_turn.AppTurn.test_off_on_between_inspection_and_invocation_is_not_the_same_grant",
+          "tests.test_agent_app_turn.AppTurn.test_withdrawal_after_call_and_before_report_keeps_details_out_of_model",
+          "tests.test_agent_app_turn.AppTurn.test_withdrawal_at_delivery_prevents_a_published_answer",
+          "tests.test_agent_app_turn.AppTurn.test_follow_only_on_demand_and_check_updates_without_automatic_consumption",
+          "tests.test_agent_app_turn.AppTurn.test_one_answer_across_all_app_steps_and_private_backup",
+          "tests.test_agent_app_turn.AppTurn.test_unconfirmed_delivery_does_not_rank_until_exact_acknowledgment",
+          "tests.test_agent_app_turn.AppTurn.test_failed_app_decision_counts_once_with_all_prior_charges",
+          "tests.test_agent_app_turn.AppReportSourcePost.test_current_app_result_reaches_model_and_owner_once",
+          "tests.test_agent_app_turn.AppReportSourcePost.test_reapproved_app_cannot_share_old_result_after_connect",
+          "tests.test_agent_app_turn.AppReportSourcePost.test_withdrawn_native_source_cannot_reach_model_after_connect",
+          "tests.test_agent_app_turn.AppReportSourcePost.test_lost_exact_source_read_does_not_dispatch"
+        ]
+      }
+    ],
+    "boundary": [
+      {
+        "module": "tests.test_agent_signed_source_dispatch.SourceDispatch.test_selected_shared_page_withdrawn_at_connect",
+        "defined_ids": [
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_selected_shared_page_withdrawn_at_connect"
+        ]
+      },
+      {
+        "module": "tests.test_agent_signed_source_dispatch.SourceDispatch.test_source_verifier_requires_explicit_true",
+        "defined_ids": [
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_source_verifier_requires_explicit_true"
+        ]
+      },
+      {
+        "module": "tests.test_agent_signed_source_dispatch.SourceDispatch.test_local_revocation_during_positive_proof_never_posts",
+        "defined_ids": [
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_local_revocation_during_positive_proof_never_posts"
+        ]
+      },
+      {
+        "module": "tests.test_agent_signed_source_dispatch.SourceDispatch.test_non_callable_verifier_does_not_reserve",
+        "defined_ids": [
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_non_callable_verifier_does_not_reserve"
+        ]
+      },
+      {
+        "module": "tests.test_agent_signed_source_dispatch.SourceDispatch.test_combined_page_and_preview_denies_changed_page",
+        "defined_ids": [
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_combined_page_and_preview_denies_changed_page"
+        ]
+      },
+      {
+        "module": "tests.test_agent_signed_source_dispatch.SourceDispatch.test_current_preview_healthy",
+        "defined_ids": [
+          "tests.test_agent_signed_source_dispatch.SourceDispatch.test_current_preview_healthy"
+        ]
+      },
+      {
+        "module": "tests.test_native_pg_apps.NativeApps.test_receipts_and_canonical_search_exact_private_owner_and_participant",
+        "defined_ids": [
+          "tests.test_native_pg_apps.NativeApps.test_receipts_and_canonical_search_exact_private_owner_and_participant"
+        ]
+      },
+      {
+        "module": "tests.test_native_pg_apps.NativeApps.test_native_provider_view_exact_stamp_and_revoked_guest",
+        "defined_ids": [
+          "tests.test_native_pg_apps.NativeApps.test_native_provider_view_exact_stamp_and_revoked_guest"
+        ]
+      }
+    ]
+  }
+}
