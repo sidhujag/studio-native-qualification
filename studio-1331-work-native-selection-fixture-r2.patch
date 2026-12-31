@@ -1,0 +1,50 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -60672,7 +60672,11 @@
+  let desired=marker.y;
+  async function wheel(delta){
+    const old=await sample();
+-   await p.evaluate(()=>{window.workEvidenceWheel=false;window.workEvidenceEnd=false;window.addEventListener("wheel",e=>{if(e.isTrusted)window.workEvidenceWheel=true;},{once:true,capture:true,passive:true});document.addEventListener("scrollend",()=>{if(workEvidenceWheel)workEvidenceEnd=true;},{once:true});});
++   await p.evaluate(target=>{window.workEvidenceWheel=false;window.workEvidenceEnd=false;
++   const wheel=e=>{if(e.isTrusted){window.workEvidenceWheel=true;window.removeEventListener("wheel",wheel,true);}};
++   const end=()=>{if(workEvidenceWheel&&scrollY===target){workEvidenceEnd=true;document.removeEventListener("scrollend",end);}};
++   window.addEventListener("wheel",wheel,{capture:true,passive:true});document.addEventListener("scrollend",end);
++ },old.scroll+delta);
+    await p.mouse.wheel(0,delta);await p.waitForFunction(()=>window.workEvidenceEnd&&window.workEvidenceWheel);
+    const moved=await sample();assert.equal(moved.scroll,old.scroll+delta);assert.equal(moved.focus,initial.focus);return moved;
+  }
+diff --git a/tests/work_description_selection.cjs b/tests/work_description_selection.cjs
+--- a/tests/work_description_selection.cjs
++++ b/tests/work_description_selection.cjs
+@@ -54,13 +54,24 @@
+ }
+ async function select(p,locator,backward=false){
+  await locator.scrollIntoViewIfNeeded();
+- const before=await locator.evaluate((e,backward)=>{
+-  const n=e.firstChild,s=document.getSelection();
+-  s.setBaseAndExtent(n,backward?15:2,n,backward?2:15);
++ const points=await locator.evaluate((e,backward)=>{
++  const n=e.firstChild,r=document.createRange();
++  const at=i=>{r.setStart(n,i);r.collapse(true);const g=r.getBoundingClientRect();return {x:g.x,y:g.y+g.height/2};};
++  window.selectionGesture=[];
++  for(const type of ["mousedown","mouseup"])document.addEventListener(type,ev=>selectionGesture.push({type,trusted:ev.isTrusted}),{once:true,capture:true});
++  return {start:at(backward?15:2),end:at(backward?2:15),length:n.length};
++ },backward);
++ await p.mouse.move(points.start.x,points.start.y);await p.mouse.down();
++ await p.mouse.move(points.end.x,points.end.y,{steps:8});await p.mouse.up();
++ const before=await locator.evaluate(e=>{
++  const s=document.getSelection(),n=e.firstChild;
+   window.beforeAnchor=s.anchorNode;window.beforeFocus=s.focusNode;
+-  return {text:s.toString(),anchor:s.anchorOffset,focus:s.focusOffset,inside:e.contains(s.anchorNode)&&e.contains(s.focusNode)};
+- },backward);
+- assert.ok(before.text.length>5&&before.inside,JSON.stringify(before));return before;
++  return {text:s.toString(),anchor:s.anchorOffset,focus:s.focusOffset,inside:s.anchorNode===n&&s.focusNode===n,gesture:selectionGesture};
++ });
++ assert.ok(before.text.length>5&&before.text.length<points.length&&before.inside,JSON.stringify({points,before}));
++ assert.ok(backward?before.anchor>before.focus:before.anchor<before.focus,JSON.stringify({points,before}));
++ assert.deepEqual(before.gesture,[{type:"mousedown",trusted:true},{type:"mouseup",trusted:true}]);
++ return before;
+ }
+ for(const width of [320,1180])for(const mode of ["summary forward","summary backward","expected forward","expected backward","newer expected","outside newer","changed case","removed current"])
+ test("Work task description native selection "+width+" "+mode,async t=>{
