@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: a64a84f03e93dd034dbe82dbd0ec82e4c4e57ead
-  STUDIO_QUAL_TREE: 69b8a9ef69a84730b183f44bfca0907cd4e6ce7f
+  STUDIO_QUAL_HEAD: 533f7b7bd4e998a5b11391b1b253b299bca50c9c
+  STUDIO_QUAL_TREE: 216aa81ec255da9869803defbda0d45715e820b5
 jobs:
   exact-native:
     strategy:
@@ -57,7 +57,7 @@ jobs:
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git -C source rev-parse 'HEAD^{tree}')" = 69b8a9ef69a84730b183f44bfca0907cd4e6ce7f
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 216aa81ec255da9869803defbda0d45715e820b5
           test -z "$(git -C source status --porcelain)"
           test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
           EXPECTED_TREE="$STUDIO_QUAL_TREE"
@@ -94,7 +94,7 @@ jobs:
           set -euo pipefail
           cd "$WORK/source"
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 69b8a9ef69a84730b183f44bfca0907cd4e6ce7f
+          test "$(git rev-parse 'HEAD^{tree}')" = 216aa81ec255da9869803defbda0d45715e820b5
           test "$(git write-tree)" = "$EXPECTED_TREE"
           git diff --quiet
           test -z "$(git status --porcelain)"
@@ -151,7 +151,7 @@ jobs:
           esac
           test "$failed" = 0
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 69b8a9ef69a84730b183f44bfca0907cd4e6ce7f
+          test "$(git rev-parse 'HEAD^{tree}')" = 216aa81ec255da9869803defbda0d45715e820b5
           test "$(git write-tree)" = "$EXPECTED_TREE"
           git diff --quiet
           test -z "$(git ls-files --others --exclude-standard)"
