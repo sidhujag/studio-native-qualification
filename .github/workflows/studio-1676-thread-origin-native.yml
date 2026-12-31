@@ -1,0 +1,98 @@
+name: Exact native thread-origin logical stripe paired
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1676-thread-origin-native.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      STUDIO_QUAL_HEAD: 4ea79ee69b8557cf8caf7fb6ee8fc9dc928e440c
+      STUDIO_QUAL_TREE: 36f67104b889061c476ed002da860eef87e0799c
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. This overlay is test-only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD" 505ae5c7dd264f3355a6b610b499813372220bfd
+          git -C source checkout --detach "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object portal/style.css)" = 32cf4c954c71365eeecdc7c0dc59e1ba618c9fc5
+          test "$(git -C source hash-object tests/thread_origin_direction_static.cjs)" = f9c359e596b94d916d8ceefd7de36f24b2ddc3f1
+          git -C source show 505ae5c7dd264f3355a6b610b499813372220bfd:portal/style.css > "$work/baseline.css"
+          test "$(git hash-object "$work/baseline.css")" = 9519b3700c603d06dfbee677267943f45a6029c2
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          export NODE_PATH="$WORK/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$WORK/browsers"
+          if [ "$ENGINE" = webkit ]; then export STUDIO_STATIC_WEBKIT=1; else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          node --test --test-timeout=90000 --test-reporter=tap tests/thread_origin_direction_static.cjs | tee "$WORK/candidate.tap"
+          grep -Fx '# tests 8' "$WORK/candidate.tap"
+          grep -Fx '# pass 8' "$WORK/candidate.tap"
+          grep -Fx '# fail 0' "$WORK/candidate.tap"
+          grep -Fx '# skipped 0' "$WORK/candidate.tap"
+          cp "$WORK/baseline.css" portal/style.css
+          set +e
+          node --test --test-timeout=90000 --test-reporter=tap tests/thread_origin_direction_static.cjs | tee "$WORK/baseline.tap"
+          status=${PIPESTATUS[0]}
+          set -e
+          test "$status" = 1
+          grep -Fx '# tests 8' "$WORK/baseline.tap"
+          grep -Fx '# pass 4' "$WORK/baseline.tap"
+          grep -Fx '# fail 4' "$WORK/baseline.tap"
+          grep -Fx '# skipped 0' "$WORK/baseline.tap"
+          test "$(grep -Ec '^not ok [0-9]+ - Thread excerpt reading stripe .* rtl$' "$WORK/baseline.tap")" = 4
+          git restore portal/style.css
+          test -z "$(git status --porcelain)"
+          echo "QUAL_THREAD_STRIPE $ENGINE candidate8 baseline4 expected RTL failures"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" WORK="$work" ENGINE="$ENGINE" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run.sh"

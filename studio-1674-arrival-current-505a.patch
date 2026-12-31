@@ -1,0 +1,13 @@
+diff --git a/studio/org_arrival_mail.py b/studio/org_arrival_mail.py
+index 667da6690571570e92c8440f865829bb8f2fc4ec..4718209b7791199e8ffa76e72476929cdc0535b8 100644
+--- a/studio/org_arrival_mail.py
++++ b/studio/org_arrival_mail.py
+@@ -467,7 +467,7 @@
+             except (ValueError,PermissionError):
+                 return None
+         return _card_audience(db,now,applicant,room,scope=card_scope)
+-    extra = org_chat.replay_filter(db)
++    extra = org_chat.replay_filter()
+     if _installed(db, "org_portable_relay"):
+         extra += " AND NOT EXISTS (SELECT 1 FROM org_portable_relay rly WHERE rly.event=e.id)"
+     # A text-only signed replay already excludes marked owner mail before
