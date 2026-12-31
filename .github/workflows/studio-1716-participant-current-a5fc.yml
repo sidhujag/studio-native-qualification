@@ -1,0 +1,371 @@
+name: Studio exact participant Retry and public task row projection
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1716-participant-current-a5fc.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 31c3f8d2c6dc531a07b683b25e0269fc118c001b
+  STUDIO_QUAL_TREE: 5f2e7ca4afee46b1336e183172f8bfc136e6f5fc
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [recovery, projection, reorder, held, terminal]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-channel-resource-media.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact isolated exact published candidate only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 5f2e7ca4afee46b1336e183172f8bfc136e6f5fc
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/participants.css')" = fa36267cd81c270784b32fa5e8f6cbcfba18e1f4
+          test "$(git -C source hash-object 'portal/participants.js')" = e3883a59a06fdf69eab30c850e7b0bd6c2abc833
+          test ! -e "source/tests/participant_task_list_projection_static.cjs"
+          test "$(git -C source hash-object 'tests/participants.cjs')" = 16ff5cdd339e169ec7b3c152f439db962e5f8737
+          cat > "$work/overlay.patch" <<'OVERLAY'
+          diff --git a/portal/participants.css b/portal/participants.css
+          index fa36267cd81c270784b32fa5e8f6cbcfba18e1f4..4be8a098f1bd9ecb273c18b790b6590e8d833a57 100644
+          --- a/portal/participants.css
+          +++ b/portal/participants.css
+          @@ -285,6 +285,7 @@
+           #participant-home .ph-chat:has(>.ph-notice>button){overflow:auto}
+           #participant-home .ph-chat>.ph-notice:has(>button){flex:none;max-height:none}
+           #participant-home .ph-inline{padding:4px 6px;color:var(--mint);text-decoration:underline;text-underline-offset:3px}
+          +#participant-home>.ph-notice>button[aria-disabled=true]{opacity:.52;cursor:default}
+           /* Let a long audience scroll separately from the decision. */
+           #participant-home .ph-compose .ph-notice{
+             max-height:max(112px,26dvh);margin:0 0 4px;padding:4px 10px;line-height:1.3;
+          diff --git a/portal/participants.js b/portal/participants.js
+          index e3883a59a06fdf69eab30c850e7b0bd6c2abc833..b83217d46929503451e12bcab8a187d336844b8e 100644
+          --- a/portal/participants.js
+          +++ b/portal/participants.js
+          @@ -999,11 +999,14 @@
+               // this task panel. An unrelated room rename must not retire a held link.
+               const discussions=type==="task"?taskDiscussions(item):null;
+               // An unrelated roster change should leave a detail panel intact.
+          +    // The public Tasks list uses the same current read-only row projection
+          +    // as the member view; unrelated activity and portraits are not rendered.
+               const signature=JSON.stringify(type==="person"?
+                 [person,directoryNames.get(id),visible.map(taskRow),pages,overview.before]:
+                 type==="people"?[group,group?.members.map(member),group&&[owner,...group.people,...group.members.map(member)]
+                   .map(p=>channelNames.get(p?.id)),overview.owner_portrait,overview.portrait]:
+                 type==="task"?[item,item?.workers.map(member),item&&workerNames(item),taskMarks.get(key),discussions]:
+          +      type==="tasks"?[visible.map(taskRow),pages,overview.before]:
+                 [visible,overview.members,pages,overview.before]);
+               if(this.version===signature){
+                 // Another channel can change this caption without changing a single
+          @@ -2177,6 +2180,14 @@
+                 fit();
+               }
+               const path=wanted,cursor=path.at(-1);
+          +    // Keep the exact Retry and its focus while this read owns recovery.
+          +    // An ordinary poll may already be checking the same requested page.
+          +    const retry=notice.querySelector("button");
+          +    if(retry&&retry.getAttribute("aria-disabled")!=="true"){
+          +      retry.setAttribute("aria-disabled","true");
+          +      const progress=showProgress(node("span"),"Checking your workspace…","Still checking your workspace…",{announce:false});
+          +      notice.firstChild.replaceWith(progress);
+          +    }
+               let next;
+               try{
+                 next=cursor?await api("channel-list",null,"&before="+encodeURIComponent(cursor)):await api("channel-list");
+          @@ -2199,8 +2210,17 @@
+                   retryPane=[sidebar,side,base].find(pane=>pane.contains(active));
+                   const reveal=retryPane&&elementPlacement(active)?.full&&
+                     !(list.contains(active)&&directoryReader.moved(active));
+          -        notice.replaceChildren("Couldn’t update your workspace. ",button("ph-inline","Try again",()=>refresh()));
+          +        const retry=button("ph-inline","Try again",()=>{
+          +          if(retry.getAttribute("aria-disabled")!=="true")refresh();
+          +        });
+          +        notice.replaceChildren("Couldn’t update your workspace. ",retry);
+                   if(reveal&&!elementPlacement(active)?.full)active.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
+          +      }else{
+          +        // Repeated failure restores the same action, without replacing the
+          +        // keyboard stop that a previous recovery had temporarily disabled.
+          +        const retry=notice.querySelector("button");
+          +        notice.firstChild.replaceWith(document.createTextNode("Couldn’t update your workspace. "));
+          +        retry.removeAttribute("aria-disabled");
+                 }
+                 return;
+               }
+          diff --git a/tests/participant_task_list_projection_static.cjs b/tests/participant_task_list_projection_static.cjs
+          new file mode 100644
+          index 0000000000000000000000000000000000000000..089eecbbb042f896c56d02f565352e2f55632b9d
+          --- /dev/null
+          +++ b/tests/participant_task_list_projection_static.cjs
+          @@ -0,0 +1,74 @@
+          +const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict"),{test}=require("node:test");
+          +const root=path.join(__dirname,"../portal"),source=fs.readFileSync(path.join(root,process.env.STUDIO_PARTICIPANT_SOURCE||"participants.js"),"utf8");
+          +const ui=import("data:text/javascript;base64,"+Buffer.from(fs.readFileSync(path.join(root,"ui.js"),"utf8")).toString("base64"));
+          +function extract(name){const a=source.indexOf("  function "+name+"("),b=source.indexOf("\n  }",a);assert.ok(a>=0&&b>a,name);return source.slice(a,b+4);}
+          +async function fixture(){
+          + const {memberDisplayName,authoredDisplayName,taskLabel,countLabel}=await ui;
+          + let made=0;const visits=[];
+          + class El{
+          +   constructor(tag,cls="",value=""){this.tagName=tag;this.className=cls;this.own=String(value??"");this.children=[];this.dataset={};this.parent=null;this.scrollTop=0;this.clientHeight=500;this.clientTop=0;this.classList={add:n=>this.className+=" "+n};}
+          +   append(...nodes){for(let n of nodes){if(typeof n==="string")n=new El("#text","",n);if(n.parent)n.remove();n.parent=this;this.children.push(n);}}
+          +   remove(){if(this.parent){this.parent.children.splice(this.parent.children.indexOf(this),1);this.parent=null;}}
+          +   replaceWith(n){const p=this.parent,i=p.children.indexOf(this);p.children[i]=n;n.parent=p;this.parent=null;}
+          +   replaceChildren(...nodes){for(const n of [...this.children])n.remove();this.own="";this.append(...nodes);}
+          +   get parentElement(){return this.parent;}get firstElementChild(){return this.children[0];}get lastElementChild(){return this.children.at(-1);}get firstChild(){return this.children[0];}get nextSibling(){return this.parent?.children[this.parent.children.indexOf(this)+1]||null;}
+          +   get textContent(){return this.own+this.children.map(n=>n.textContent).join("");}set textContent(v){this.replaceChildren();this.own=String(v);}
+          +   get isConnected(){return this===panel||!!this.parent&&this.parent.isConnected;}
+          +   contains(n){return n===this||!!n?.parent&&this.contains(n.parent);}
+          +   matches(s){return s.split(".").filter(Boolean).every(k=>k===this.tagName||this.className.split(" ").includes(k.split("[")[0]));}
+          +   querySelector(selector){
+          +     const scope=selector.startsWith(":scope > "),s=scope?selector.slice(9):selector;const parts=s.split(/ > | /),match=(el,part)=>part.startsWith(".")?el.className.split(" ").includes(part.slice(1)):part.startsWith("#")?el.id===part.slice(1):el.tagName===part;
+          +     const walk=(el,i,direct)=>{for(const child of el.children){if(match(child,parts[i])){if(i===parts.length-1)return child;const nested=walk(child,i+1,false);if(nested)return nested;}if(!direct){const nested=walk(child,i,false);if(nested)return nested;}}return null;};
+          +     return walk(this,0,scope);
+          +   }
+          +   insertBefore(item,next){if(item.parent)item.remove();const i=next?this.children.indexOf(next):this.children.length;item.parent=this;this.children.splice(i,0,item);}
+          +   getBoundingClientRect(){return {top:0,bottom:40,height:40,width:500};}
+          +   shape(){return [this.tagName,this.className,this.own,this.id,this.dataset,this.dir,this.children.map(n=>n.shape())];}
+          +   isEqualNode(other){return !!other&&JSON.stringify(this.shape())===JSON.stringify(other.shape());}
+          +   focus(){document.activeElement=this;}
+          + }
+          + const panel=new El("section"),body=new El("body"),document={body,activeElement:body};
+          + const node=(tag,cls,value)=>{made++;return new El(tag,cls,value);};
+          + const button=(cls,label,click)=>{const b=node("button",cls,label);b.onclick=click;return b;};
+          + const control=(label,click)=>button("ph-control",label,click);
+          + const make=Function("document","node","button","control","memberDisplayName","authoredDisplayName","taskState","count","visit",`
+          + let overview={members:[],tasks:[]},pages=[],wanted=[],main={},directoryNames=new Map(),taskMarks=new Map();
+          + const noListedMembers="No listed members",member=id=>overview.members.find(m=>m.id===id),task=key=>overview.tasks.find(t=>t.key===key),
+          +   workerNames=t=>t.workers.map(id=>directoryNames.get(id)?.label),info=type=>({type}),inspect=entry=>visit(entry),
+          +   showMenu=()=>{},back=()=>{},refresh=()=>{},watchInfoReaders=()=>{},captureTaskAnchor=()=>null,restoreTaskAnchor=()=>{},
+          +   fullyVisible=()=>false,elementPlacement=()=>null,innerHeight=500,restoreRowFocus=el=>el.focus();
+          + ${["heading","taskTitle","taskRow","taskButton","taskPager","renderInfo"].map(extract).join("\n")}
+          + const updateRows=${source.match(/^function updateRows\(feed,rows\)\{[\s\S]*?^\}/m)[0]};
+          + const retainPager=${source.match(/^function retainPager\(pager,next\)\{[\s\S]*?^\}/m)[0]};
+          + const uniqueAnchors=${source.match(/^function uniqueAnchors\(rows\)\{[\s\S]*?^\}/m)[0]};
+          + const retainActions=${source.match(/^function retainActions\(container,rows\)\{[\s\S]*?^\}/m)[0]};
+          + return (el)=>{
+          +   const state={el,type:"tasks"};
+          +   return (value,names,marks,path=[])=>{overview=value;directoryNames=names;taskMarks=marks;pages=path;renderInfo.call(state);};
+          + }; `);
+          + const draw=make(document,node,button,control,memberDisplayName,authoredDisplayName,taskLabel,countLabel,entry=>visits.push(entry))(panel);
+          + return {draw,panel,document,visits,count:()=>made};
+          +}
+          +const tasks=()=>Array.from({length:64},(_,i)=>({key:"task:"+i,title:"Fictional task "+i,state:"assigned",workers:["a"],updated_at:1,links:[]}));
+          +const names=()=>new Map([["a",{label:"Fictional member A"}],["b",{label:"Fictional member B"}]]);
+          +test("Public Tasks skips detached nodes on unrelated member and non-rendered task activity",async()=>{
+          + const f=await fixture(),value={tasks:tasks(),members:[{id:"a",name:"A"},{id:"b",name:"B",role:"Observer"}]},labels=names(),marks=new Map();
+          + f.draw(value,labels,marks);const pane=f.panel.children[1],old=[...pane.children],count=f.count();old[30].focus();
+          + value.members[1]={...value.members[1],role:"Updated observer"};
+          + value.tasks[7]={...value.tasks[7],updated_at:2,links:[{id:1,thread:"group:1"}]};
+          + f.draw(value,labels,marks);const extra=f.count()-count;console.log("PUBLIC_TASK_REDRAW_NODES",extra);
+          + assert.equal(extra,0);assert.equal(f.panel.children[1],pane);assert.equal(f.document.activeElement,old[30]);
+          + assert.deepEqual(pane.children,old);old[30].onclick({detail:0});assert.equal(f.visits[0].key,"task:30");
+          +});
+          +test("Current task display names, exact marker, status, order and page still update",async()=>{
+          + const f=await fixture(),value={tasks:tasks().slice(0,3),members:[{id:"a"},{id:"b"}]},labels=names(),marks=new Map();
+          + f.draw(value,labels,marks);let pane=f.panel.children[1];const before=[...pane.children];
+          + value.members[0]={...value.members[0],name:"Renamed member"};labels.set("a",{label:"Renamed member"});
+          + value.tasks[1]={...value.tasks[1],title:value.tasks[0].title};marks.set("task:0","Task #0");marks.set("task:1","Task #1");f.draw(value,labels,marks);
+          + assert.match(pane.children[1].textContent,/Renamed member/);assert.match(pane.children[1].textContent,/Task #1/);
+          + assert.notEqual(pane.children[1],before[1]);
+          + value.tasks[1]={...value.tasks[1],state:"completed"};f.draw(value,labels,marks);
+          + assert.match(pane.children[1].textContent,/Completed/i);
+          + value.tasks=[value.tasks[1],value.tasks[0],value.tasks[2]];f.draw(value,labels,marks);assert.equal(pane.children[0].dataset.anchor,"task:task:1");
+          + value.before=100;f.draw(value,labels,marks);assert.match(f.panel.textContent,/Public tasks · Page 1/);assert.match(f.panel.textContent,/Older tasks/);
+          +});
+          diff --git a/tests/participants.cjs b/tests/participants.cjs
+          index 16ff5cdd339e169ec7b3c152f439db962e5f8737..0b91b67c4362d5fd6dda915aa50cfdf2b3d8717e 100644
+          --- a/tests/participants.cjs
+          +++ b/tests/participants.cjs
+          @@ -8630,3 +8630,59 @@
+            assert.ok(await people.evaluate(el=>el===document.activeElement));assert.equal(await draft.inputValue(),"Keep this fictional channel draft");
+            await noParticipantWrites(p);
+           });
+          +
+          +// A current passive directory recovery must not advertise an active retry
+          +// or an old failure while the exact requested page is already being read.
+          +for(const width of [320,1180])for(const mode of ["success","refusal","newer"])
+          +test("Participant workspace · held automatic directory recovery "+width+" "+mode,async t=>{
+          + const p=await mount(t,width,"UTC",{height:620,passiveDirectory:true});
+          + await p.clock.install();await menu(p,width);
+          + const search=p.getByRole("searchbox"),notice=p.locator("#participant-home > .ph-notice"),retry=button(p,"Try again");
+          + await search.focus();
+          + await p.evaluate(async()=>{fixture.calls.length=0;fixture.directoryError=503;await home.refresh();});
+          + await retry.waitFor();await retry.focus();
+          + const original=await retry.elementHandle();
+          + assert.ok(await original.evaluate(e=>e===document.activeElement));
+          + await p.evaluate(mode=>{
+          +   if(mode==="refusal")fixture.directoryError=503;else delete fixture.directoryError;
+          +   fixture.holdDirectory=true;delete fixture.releaseDirectory;fixture.pending=home.refresh();
+          + },mode);
+          + await p.waitForFunction(()=>typeof fixture.releaseDirectory==="function");
+          + try{
+          +   const pending={text:await notice.innerText(),disabled:await retry.getAttribute("aria-disabled"),
+          +     focused:await original.evaluate(e=>e===document.activeElement),count:await p.evaluate(()=>fixture.calls.length)};
+          +   // Activate the still-focused control by native keyboard even in the
+          +   // baseline, where it can dispatch an unnecessary second read.
+          +   await p.keyboard.press("Enter");await p.waitForTimeout(40);
+          +   const after=await p.evaluate(()=>fixture.calls.length);
+          +   console.log("PARTICIPANT_DIRECTORY_PENDING",JSON.stringify({width,mode,pending,after}));
+          +   assert.match(pending.text,/Checking your workspace…/);assert.equal(pending.disabled,"true");
+          +   assert.ok(pending.focused);assert.equal(pending.count,2);assert.equal(after,2);
+          +   await p.clock.fastForward(2100);await notice.getByText("Still checking your workspace…",{exact:true}).waitFor();
+          +   if(mode==="newer"){await search.focus();await search.fill("Ana");}
+          + }finally{
+          +   await p.evaluate(async()=>{fixture.releaseDirectory();await fixture.pending;});
+          + }
+          + if(mode==="refusal"){
+          +   assert.ok(await original.evaluate(e=>e.isConnected&&e===document.activeElement));
+          +   assert.equal(await retry.getAttribute("aria-disabled"),null);
+          +   assert.match(await notice.innerText(),/Couldn’t update your workspace/);
+          +   await p.evaluate(()=>{delete fixture.directoryError;});await p.keyboard.press("Enter");
+          +   await retry.waitFor({state:"detached"});
+          +   assert.ok(await search.evaluate(e=>e===document.activeElement));
+          +   assert.equal(await p.evaluate(()=>fixture.calls.length),3);
+          + }else{
+          +   await retry.waitFor({state:"detached"});
+          +   assert.ok(await search.evaluate(e=>e===document.activeElement));
+          +   if(mode==="newer")assert.equal(await search.inputValue(),"Ana");
+          +   else{
+          +     await p.evaluate(()=>{fixture.holdDirectory=true;delete fixture.releaseDirectory;fixture.pending=home.refresh();});
+          +     await p.waitForFunction(()=>typeof fixture.releaseDirectory==="function");
+          +     assert.equal(await notice.textContent(),"");
+          +     await p.evaluate(async()=>{fixture.releaseDirectory();await fixture.pending;});
+          +     assert.equal(await notice.textContent(),"");
+          +     assert.equal(await p.evaluate(()=>fixture.calls.length),3);
+          +   }
+          + }
+          + assert.ok(await p.evaluate(()=>fixture.calls.every(c=>c.op==="channel-list"&&c.body==null)));
+          +});
+          OVERLAY
+          test "$(git hash-object "$work/overlay.patch")" = 871ce651364ec38d1952ec71bc0602d93139c46a
+          git -C source apply --check --index "$work/overlay.patch"
+          git -C source apply --index "$work/overlay.patch"
+          EXPECTED_TREE="$(git -C source write-tree)"
+          test "$EXPECTED_TREE" = 2c601a8abe442c681a54aca5205a5abf39accdd1
+          echo "CANDIDATE_TREE $EXPECTED_TREE"
+          test "$(git -C source hash-object 'portal/participants.js')" = b83217d46929503451e12bcab8a187d336844b8e
+          test "$(git -C source hash-object 'portal/participants.css')" = 4be8a098f1bd9ecb273c18b790b6590e8d833a57
+          test "$(git -C source hash-object 'tests/participants.cjs')" = 0b91b67c4362d5fd6dda915aa50cfdf2b3d8717e
+          test "$(git -C source hash-object 'tests/participant_task_list_projection_static.cjs')" = 089eecbbb042f896c56d02f565352e2f55632b9d
+          test "$(git -C source hash-object 'portal/ui.js')" = 744875837f724e58e44f3956552adcf9a7ed1235
+          test "$(git -C source hash-object 'portal/chat.js')" = 008dfce843073108a206d337d0fcf09f8cf8282f
+          test "$(git -C source hash-object 'portal/message-edits.js')" = 61b712183f0ebecca31361aa2c04fdfcd9d06992
+          test "$(git -C source hash-object 'portal/media.js')" = 4bec2271d90bffca6bea02c83d1c2291277b7c09
+          test "$(git -C source hash-object 'portal/work.js')" = e14b084833948d233a0dfed3313e464d7fef4ab1
+          test "$(git -C source hash-object 'portal/portraits.js')" = 568051c8cad529155a25622cfc8fa678c950da30
+          test "$(git -C source hash-object 'portal/portrait-image.js')" = 49551ac571a4b17f1a852689f4492fb615eab9db
+          test "$(git -C source hash-object 'portal/style.css')" = 195f9874b90a27efbf9581c0512d9b2bf00cf2be
+          test "$(git -C source hash-object 'portal/portraits.css')" = 2c9cc46c5f35b86853bc6002e81f6708a035a705
+          test "$(git -C source hash-object 'portal/syscoin.svg')" = 8f4f77d3b4ae68bf15ac0347a7c544cc8dcbafb3
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 5f2e7ca4afee46b1336e183172f8bfc136e6f5fc
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          test "$(git diff --cached --name-only | sort | paste -sd ' ')" = 'portal/participants.css portal/participants.js tests/participant_task_list_projection_static.cjs tests/participants.cjs'
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          node --check portal/participants.js
+          node --check tests/participants.cjs
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          case "$LANE" in
+            recovery) run_group pending6 6 '^Participant workspace · held automatic directory recovery ' tests/participants.cjs ;;
+            projection) run_group projection4 4 '^Independent participant public Tasks (retains unchanged keyboard row|replaces changed displayed row and retains its focus) at ' tests/participants.cjs
+              run_group people2 2 '^Participant People · visible label and exact current count ' tests/participants.cjs
+              run_group allocation2 2 '^(Public Tasks skips detached nodes|Current task display names)' tests/participant_task_list_projection_static.cjs ;;
+            reorder) run_group reorder4 4 '^Participant workspace · (still-current formerly visible directory row remains visible after reorder|moved visible same task remains keyboard visible after read) at ' tests/participants.cjs ;;
+            held) run_group held6 6 '^Public task inner discussion held exact action · (320|1180) Space (sibling|ambiguous sibling|changed)$' tests/participants.cjs ;;
+            terminal) run_group recovery6 6 '^Participant workspace · failed page recovery with ' tests/participants.cjs
+              run_group terminal4 4 '^Participant terminal workspace · retry focus prior retry (401|403) at ' tests/participants.cjs ;;
+            *) exit 1 ;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 5f2e7ca4afee46b1336e183172f8bfc136e6f5fc
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          test "$(git diff --cached --name-only | sort | paste -sd ' ')" = 'portal/participants.css portal/participants.js tests/participant_task_list_projection_static.cjs tests/participants.cjs'
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-browser.sh"
+
