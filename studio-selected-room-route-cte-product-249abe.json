@@ -1,0 +1,28 @@
+{
+  "base": "249abe96d2417225cd944f8c986df63094b2c195",
+  "tree": "77822fc0fe554a4fd9d70600c1c0e599bd3558d8",
+  "files": [
+    {
+      "path": "studio/org_replies.py",
+      "pre": "bad6faa3ac6179a3034b707b70a1ec712f4d73b8",
+      "post": "9868229705629dd0c6a1df759155da3153edfa79",
+      "edits": [
+        {
+          "old": "    if events is not None:\n        cursor+=\" AND r.event IN (SELECT value::bigint FROM jsonb_array_elements_text(%(events)s::jsonb))\"",
+          "new": "    if events is not None:\n        cursor+=\" AND r.event IN (SELECT value::bigint FROM jsonb_array_elements_text(%(events)s::jsonb))\"\n    if rooms is not None:\n        # A route without a parent can only belong to its own room. Keep\n        # nested requests until their exact author/return-room join below.\n        cursor += \"\"\" AND (r.question IS NOT NULL OR r.room IN\n            (SELECT value::bigint FROM jsonb_array_elements_text(%(rooms)s::jsonb)))\"\"\""
+        }
+      ]
+    },
+    {
+      "path": "tests/test_agent_chat.py",
+      "pre": "f6d52e3f4d901eb50f9dcdb4437aa66c48e37e86",
+      "post": "65ab321d081c313b1bfd0e239431c30059ba3211",
+      "edits": [
+        {
+          "old": "                actual=org_replies.pending(db,now,include_waiting=True,group_status=True,rooms=[room])\n                self.assertEqual([dict(r) for r in actual],[dict(r) for r in expected])",
+          "new": "                from tests.native_pg_metrics import measure_reads\n                with measure_reads() as work:\n                    actual=org_replies.pending(db,now,include_waiting=True,group_status=True,rooms=[room])\n                self.assertEqual([dict(r) for r in actual],[dict(r) for r in expected])\n                def cte(plan):\n                    if plan.get(\"Subplan Name\")==\"CTE open_routes\":\n                        yield plan[\"Actual Rows\"]\n                    for part in plan.get(\"Plans\",[]):\n                        yield from cte(part)\n                large=[n for plan in work.plans for n in cte(plan)]\n                self.assertEqual(large,[2],\"Selected room materialized unrelated standalone open routes\")"
+        }
+      ]
+    }
+  ]
+}
