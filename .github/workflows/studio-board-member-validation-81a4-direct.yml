@@ -1,0 +1,197 @@
+name: Exact Board blank department and current member validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-board-member-validation-81a4-direct.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 2515803b66680c037b37104a0c493f342233adbf
+  STUDIO_QUAL_TREE: 6739db824f9b78b452e64d8a3e94d3a5d4f1c9fd
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            lane: native-member
+          - engine: chromium
+            lane: native-wheel
+          - engine: chromium
+            lane: grant-picker
+          - engine: chromium
+            lane: permission-recovery
+          - engine: webkit
+            lane: native-member
+          - engine: webkit
+            lane: native-wheel
+          - engine: webkit
+            lane: grant-picker
+          - engine: webkit
+            lane: permission-recovery
+          - engine: chromium
+            lane: board-static
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. This overlay is test-only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 6739db824f9b78b452e64d8a3e94d3a5d4f1c9fd
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C "$work/source" hash-object 'portal/app.js')" = 'a21bcb5f870202fe4f10bb751e67dc66121daeb6'
+          test "$(git -C "$work/source" hash-object 'portal/learning.js')" = 'bf9789eb0470ac2c0b2acbee59918250931e493b'
+          test "$(git -C "$work/source" hash-object 'portal/apps.css')" = '7160ce9c6267f1699ee947b80474c5488ab9e369'
+          test "$(git -C "$work/source" hash-object 'portal/participants.css')" = '9e5e93a4e590a0b3cc30b21151e91fc658fb6284'
+          test "$(git -C "$work/source" hash-object 'portal/index.html')" = 'd8e3126c219370fe734e13e7188dc0a652f9435f'
+          test "$(git -C "$work/source" hash-object 'portal/chat.js')" = 'dd93a7fc05bfbcf10fd89147b29ccab8e01d421f'
+          test "$(git -C "$work/source" hash-object 'portal/chat-nav.js')" = 'e5b7cd0e91bc3ec4c89197bf7a73caba55c8c2da'
+          test "$(git -C "$work/source" hash-object 'portal/worklog.js')" = '969a1b6cbd72d2a244248123ef8654f6b5a12910'
+          test "$(git -C "$work/source" hash-object 'portal/team-board.js')" = 'c7d8ca208cfd59fffc0602a9dd92384e6f0f0453'
+          test "$(git -C "$work/source" hash-object 'portal/ui.js')" = 'db8c7cbe5c19c965bd2a6e73b4715e7a55f1947a'
+          test "$(git -C "$work/source" hash-object 'portal/style.css')" = 'be55086d5fcdacbcb93c05a414d050535421eb51'
+          test "$(git -C "$work/source" hash-object 'portal/apps.js')" = '23c6638766203dcdb42bc6bdd564ca3b5e334cc3'
+          test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = '86da569f4d0041da0a5fd4bb90e2d1ef5dbe6400'
+          test "$(git -C "$work/source" hash-object 'tests/team_board_department_location_static.cjs')" = '8c2461b724b3b95c0c65f81f52d064c9daf337a0'
+          test "$(git -C "$work/source" hash-object 'tests/apps_native_panel.cjs')" = '209d80aea3195d859f1fea60a0f1143d474ae99a'
+          test "$(git -C "$work/source" hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
+          test "$(git -C "$work/source" hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct-engine.cjs"
+          # WebKit's real mouse wheel is unavailable in a touch-only context.
+          # This test-only direct adapter changes that one modality solely
+          # for the dedicated 320x220 native mouse-wheel lane. No product
+          # or fixture assertion changes; actual tap cases remain touch-enabled.
+          python3 - "$direct" "$work/direct-desktop-wheel.cjs" <<'PY'
+          import pathlib,sys
+          source=pathlib.Path(sys.argv[1]).read_text()
+          old="newPage({...opts,offline:false,ignoreHTTPSErrors:true})"
+          assert source.count(old)==1
+          pathlib.Path(sys.argv[2]).write_text(source.replace(old,"newPage({...opts,hasTouch:false,isMobile:false,offline:false,ignoreHTTPSErrors:true})"))
+          PY
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 6739db824f9b78b452e64d8a3e94d3a5d4f1c9fd
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            if [ "$LANE" = native-member ]; then
+              export NODE_OPTIONS="--require=$WORK/direct-engine.cjs"
+            elif [ "$LANE" = native-wheel ]; then
+              export NODE_OPTIONS="--require=$WORK/direct-desktop-wheel.cjs"
+            else
+              export NODE_OPTIONS="--require=$WORK/engine.cjs"
+            fi
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$ENGINE" = webkit ] && [[ "$LANE" == static-* ]]; then
+            export STUDIO_STATIC_WEBKIT=1
+            unset NODE_OPTIONS
+          fi
+          case "$LANE" in
+            native-member)
+              run_group native-identity 12 '^Native member (?!references · long duplicate IDs)(references|picker|validation)' tests/apps_native_panel.cjs
+              run_group native-authority 5 '^(Member annotation|A native member write|An ordinary untrusted annotation|Open native member matches)' tests/apps_native_panel.cjs
+              ;;
+            native-wheel)
+              run_group native-wheel 1 '^Native member references · long duplicate IDs' tests/apps_native_panel.cjs
+              ;;
+            grant-picker)
+              run_group grant-picker 15 '^Agent permissions · (shared member lookup|keyboard selection returns|duplicate long member IDs)' tests/cloud_portal.cjs
+              ;;
+            permission-recovery)
+              run_group permission-recovery 6 '^Access permission keyboard recovery · (invalid|conflict|auth)' tests/cloud_portal.cjs
+              ;;
+            board-static)
+              run_group board-label 14 '.' tests/team_board_department_location_static.cjs
+              ;;
+            *) exit 1 ;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 6739db824f9b78b452e64d8a3e94d3a5d4f1c9fd
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
