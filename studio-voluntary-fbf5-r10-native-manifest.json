@@ -1,0 +1,242 @@
+{
+  "base": "fbf5d5d52fb76350931f27cff1beffa14ad5bda7",
+  "lanes": {
+    "allowance": [
+      {
+        "defined_ids": [
+          "tests.test_agent_own_status_context.OwnStatus.test_actual_active_work_switch_and_schedule_without_reporter_or_private_arguments",
+          "tests.test_agent_own_status_context.OwnStatus.test_fresh_idle_is_implicit_but_working_to_idle_is_a_real_update",
+          "tests.test_agent_own_status_context.OwnStatus.test_native_stream_only_updates_changed_private_status_without_a_response",
+          "tests.test_agent_own_status_context.OwnStatus.test_own_route_allowance_uses_actual_window_peer_reserve_and_no_private_payer_data"
+        ],
+        "module": "tests.test_agent_own_status_context"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_inference.Personal.test_blind_comparison_withdrawal_rollback_and_cold_replay",
+          "tests.test_agent_inference.Personal.test_conflicting_trusted_receipt_rolls_back_only_its_own_mutation",
+          "tests.test_agent_inference.Personal.test_grant_removed_at_dispatch_boundary_does_not_send",
+          "tests.test_agent_inference.Personal.test_incompatible_data_tools_and_wrong_authority_block_before_charge",
+          "tests.test_agent_inference.Personal.test_llama_constrains_small_choices_without_compiling_the_full_hosted_schema",
+          "tests.test_agent_inference.Personal.test_llama_loopback_real_http_without_credentials_or_redirects",
+          "tests.test_agent_inference.Personal.test_measured_latency_price_and_failures_cannot_move_a_different_payer",
+          "tests.test_agent_inference.Personal.test_messages_wire_keeps_counted_cache_and_hides_reasoning",
+          "tests.test_agent_inference.Personal.test_no_advantage_from_retrying_a_failed_check_or_only_missing_answers",
+          "tests.test_agent_inference.Personal.test_one_final_receipt_cannot_price_two_attempts_or_clear_a_second_hold",
+          "tests.test_agent_inference.Personal.test_pending_send_deduped_in_sibling_and_restored_copy",
+          "tests.test_agent_inference.Personal.test_reconcile_preserves_outer_rollback_and_all_receipt_dependent_effects",
+          "tests.test_agent_inference.Personal.test_responses_proposes_only_an_approved_tool",
+          "tests.test_agent_inference.Personal.test_revocation_holds_result_and_retains_usage",
+          "tests.test_agent_inference.Personal.test_revoked_then_identically_reapproved_does_not_release_the_old_answer",
+          "tests.test_agent_inference.Personal.test_rolling_shared_allowance_and_replay_id",
+          "tests.test_agent_inference.Personal.test_two_agents_choose_before_first_call_and_change_after_reopen",
+          "tests.test_agent_inference.Personal.test_zero_token_receipt_alone_does_not_mean_no_bill"
+        ],
+        "module": "tests.test_agent_inference"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_payer_window.HostedWindow.test_current_payer_window_and_expiry_migrate_on_existing_writes",
+          "tests.test_agent_payer_window.HostedWindow.test_late_reconciled_real_receipt_keeps_exact_standing_window",
+          "tests.test_agent_payer_window.HostedWindow.test_pre_account_dispatch_count_and_indexless_read",
+          "tests.test_agent_payer_window.HostedWindow.test_settled_only_payer_windows_remain_bounded_after_analyze",
+          "tests.test_agent_payer_window.SQLiteWindow.test_current_payer_window_and_expiry_migrate_on_existing_writes",
+          "tests.test_agent_payer_window.SQLiteWindow.test_late_reconciled_real_receipt_keeps_exact_standing_window",
+          "tests.test_agent_payer_window.SQLiteWindow.test_pre_account_dispatch_count_and_indexless_read",
+          "tests.test_agent_payer_window.SQLiteWindow.test_settled_only_payer_windows_remain_bounded_after_analyze"
+        ],
+        "module": "tests.test_agent_payer_window"
+      }
+    ],
+    "live_sdk": [
+      {
+        "defined_ids": [
+          "tests.test_agent_live_sdk.Live.test_lost_primary_paid_start_is_not_retried_or_released",
+          "tests.test_agent_live_sdk.Live.test_meet_activation_without_usage_preserves_unknown_meter",
+          "tests.test_agent_live_sdk.Live.test_meet_blocks_private_function_in_a_group",
+          "tests.test_agent_live_sdk.Live.test_meet_blocks_remote_urls_in_view_tool_output",
+          "tests.test_agent_live_sdk.Live.test_meet_caption_and_current_screen_receipt_bind_to_matching_function_call",
+          "tests.test_agent_live_sdk.Live.test_meet_current_presentation_can_go_only_to_its_request",
+          "tests.test_agent_live_sdk.Live.test_meet_does_not_send_unauthorized_tool_results",
+          "tests.test_agent_live_sdk.Live.test_meet_early_rate_limit_is_unknown_without_receipt",
+          "tests.test_agent_live_sdk.Live.test_meet_host_cannot_forge_native_lookup_result",
+          "tests.test_agent_live_sdk.Live.test_meet_keeps_selected_fields_and_meter_but_never_provider_text_or_snapshot",
+          "tests.test_agent_live_sdk.Live.test_meet_local_notepad_stays_between_worker_and_reasoning_provider",
+          "tests.test_agent_live_sdk.Live.test_meet_local_reminder_stays_between_worker_and_reasoning_provider",
+          "tests.test_agent_live_sdk.Live.test_meet_lost_session_ack_never_starts_again",
+          "tests.test_agent_live_sdk.Live.test_meet_native_tool_result_never_uses_host_callback",
+          "tests.test_agent_live_sdk.Live.test_meet_prohibits_a_second_open_and_ignores_excess_tool_authority",
+          "tests.test_agent_live_sdk.Live.test_meet_rejects_initial_history_and_private_channel_tools",
+          "tests.test_agent_live_sdk.Live.test_meet_start_audio_and_terminal_receipt",
+          "tests.test_agent_live_sdk.Live.test_meet_withdrawal_before_tool_output_closes_without_continuing",
+          "tests.test_agent_live_sdk.Live.test_meet_withdrawal_while_paid_handshake_settles_without_admission",
+          "tests.test_agent_live_sdk.Live.test_preloaded_terminal_suppresses_primary_pcm",
+          "tests.test_agent_live_sdk.Live.test_primary_pcm_local_captions_and_usage_without_private_browser_payload",
+          "tests.test_agent_live_sdk.Live.test_primary_rate_limit_error_has_no_second_account_or_false_refusal",
+          "tests.test_agent_live_sdk.Live.test_primary_terminal_after_revocation_withholds",
+          "tests.test_agent_live_sdk.Live.test_private_after_post_withdrawal_drops_hint_and_answer_only",
+          "tests.test_agent_live_sdk.Live.test_private_context_ack_order_and_duplicate_on_primary_stream",
+          "tests.test_agent_live_sdk.Live.test_private_grant_revoked_at_dispatch_sends_nothing",
+          "tests.test_agent_live_sdk.Live.test_private_invalid_usage_before_context_ack_never_opens_media",
+          "tests.test_agent_live_sdk.Live.test_private_no_memory_still_observes_terminal",
+          "tests.test_agent_live_sdk.Live.test_private_rate_limit_before_context_ack_cools_and_drains_once",
+          "tests.test_agent_live_sdk.Live.test_private_rejects_unapproved_scope_and_injected_headers_before_dispatch",
+          "tests.test_agent_live_sdk.Live.test_private_usage_before_context_ack_survives_unmetered_close",
+          "tests.test_agent_live_sdk.Live.test_private_uses_one_official_worker_pcm_stream",
+          "tests.test_agent_live_sdk.Live.test_reusing_an_internal_grant_cannot_release_the_earlier_unknown",
+          "tests.test_agent_live_sdk.Live.test_signed_child_real_operator_receipt_binds_each_cost_to_original_slot",
+          "tests.test_agent_live_sdk.SourceChecks.test_native_source_proof_reuses_exact_multilingual_selector"
+        ],
+        "module": "tests.test_agent_live_sdk"
+      },
+      {
+        "defined_ids": [
+          "tests.test_operator_voice_wire.Wire.test_meet_eof_closes_provider_and_settles",
+          "tests.test_operator_voice_wire.Wire.test_meet_normal_closure",
+          "tests.test_operator_voice_wire.Wire.test_paired_command_refuses_even_a_valid_signed_private_offer"
+        ],
+        "module": "tests.test_operator_voice_wire"
+      }
+    ],
+    "ordinary_attention": [
+      {
+        "defined_ids": [
+          "tests.test_agent_native_ordinary.Ordinary.test_actual_reflection_alone_completes_choice_and_iteration",
+          "tests.test_agent_native_ordinary.Ordinary.test_blank_reflection_is_not_completed_work_for_any_ordinary_driver",
+          "tests.test_agent_native_ordinary.Ordinary.test_decide_natural_response_is_not_an_action_and_actual_help_is_explicit",
+          "tests.test_agent_native_ordinary.Ordinary.test_direct_private_text_and_optional_reflection_keep_one_native_paid_turn",
+          "tests.test_agent_native_ordinary.Ordinary.test_direct_reflection_only_does_not_invent_authored_text",
+          "tests.test_agent_native_ordinary.Ordinary.test_empty_paid_reflection_keeps_exact_charge_but_not_work_success",
+          "tests.test_agent_native_ordinary.Ordinary.test_explicit_intermediate_reflection_is_own_memory_before_work_finishes",
+          "tests.test_agent_native_ordinary.Ordinary.test_explicit_native_preference_does_not_change_valid_text_or_widen_authority",
+          "tests.test_agent_native_ordinary.Ordinary.test_native_local_effect_never_retains_raw_or_escaped_configured_key",
+          "tests.test_agent_native_ordinary.Ordinary.test_native_local_timer_and_reflection_share_actual_private_context",
+          "tests.test_agent_native_ordinary.Ordinary.test_nonassigned_iteration_native_actual_tool_then_natural_answer",
+          "tests.test_agent_native_ordinary.Ordinary.test_only_a_preference_is_not_completed_work_even_after_restart",
+          "tests.test_agent_native_ordinary.Ordinary.test_private_native_history_function_opens_own_note_with_existing_allowance",
+          "tests.test_agent_native_ordinary.Ordinary.test_profile_revision_after_payment_cannot_publish_text_or_start_a_tool",
+          "tests.test_agent_native_ordinary.Ordinary.test_source_revision_after_provider_settlement_cannot_complete_empty_work"
+        ],
+        "module": "tests.test_agent_native_ordinary"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_observation_attention.Attention.test_active_team_worker_considers_durable_replay_and_respects_privacy",
+          "tests.test_agent_observation_attention.Attention.test_attention_lane_not_starved_by_busy_shared_board",
+          "tests.test_agent_observation_attention.Attention.test_changed_page_before_attention_dispatch_gets_no_paid_replacement",
+          "tests.test_agent_observation_attention.Attention.test_changed_split_child_never_reserves_or_dispatches_replacement",
+          "tests.test_agent_observation_attention.Attention.test_current_actionable_receipt_keeps_original_observations",
+          "tests.test_agent_observation_attention.Attention.test_explicit_zero_charge_is_not_a_paid_failure_fence",
+          "tests.test_agent_observation_attention.Attention.test_indivisible_unfunded_item_does_not_block_short_later_observation",
+          "tests.test_agent_observation_attention.Attention.test_later_page_cannot_disclose_after_original_placement_leaves",
+          "tests.test_agent_observation_attention.Attention.test_lost_signed_reply_receipt_considers_only_exact_original_once",
+          "tests.test_agent_observation_attention.Attention.test_mixed_withheld_rows_have_safe_deliberate_disposition",
+          "tests.test_agent_observation_attention.Attention.test_new_attention_is_offered_after_older_pages_were_deliberately_left_pending",
+          "tests.test_agent_observation_attention.Attention.test_new_event_independent_idle_wake_and_private_lesson",
+          "tests.test_agent_observation_attention.Attention.test_new_observations_behind_deferred_page_are_independently_eligible",
+          "tests.test_agent_observation_attention.Attention.test_no_inference_for_idle_observations_or_agent_decline",
+          "tests.test_agent_observation_attention.Attention.test_ordinary_choice_recovery_does_not_apply_until_checkpoint",
+          "tests.test_agent_observation_attention.Attention.test_paid_failure_remains_fenced_after_original_page_is_repacked",
+          "tests.test_agent_observation_attention.Attention.test_retained_native_callback_and_authored_display_share_canonical_relevance",
+          "tests.test_agent_observation_attention.Attention.test_selected_later_page_does_not_dispatch_changed_page",
+          "tests.test_agent_observation_attention.Attention.test_split_pages_do_not_pay_again_for_unchanged_deferred_items_after_retention",
+          "tests.test_agent_observation_attention.Attention.test_typed_callback_private_awareness_and_unauthorized_other_placement",
+          "tests.test_agent_observation_attention.Attention.test_unfunded_full_page_splits_without_call_or_repeating_deferred_items",
+          "tests.test_agent_observation_attention.Attention.test_unknown_attention_receipt_has_no_disposition_or_automatic_retry",
+          "tests.test_agent_observation_attention.Attention.test_unknown_later_page_remains_single_unresolved_allocation",
+          "tests.test_agent_observation_attention.Attention.test_wake_approval_does_not_widen_on_legacy_or_revoked_grant",
+          "tests.test_agent_observation_attention.Attention.test_wake_stays_idle_after_exhausted_daily_calls",
+          "tests.test_agent_observation_attention.Attention.test_zero_tokens_without_actual_cost_remain_conservatively_fenced"
+        ],
+        "module": "tests.test_agent_observation_attention"
+      }
+    ],
+    "rtc": [
+      {
+        "defined_ids": [
+          "tests.test_agent_anam_transport.SignedMedia.test_actual_meet_local_tool_result_remains_private_and_reopenable"
+        ],
+        "module": "tests.test_agent_anam_transport.SignedMedia.test_actual_meet_local_tool_result_remains_private_and_reopenable"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_anam_transport.SignedMedia.test_cached_group_source_withdrawn_during_renderer_observer"
+        ],
+        "module": "tests.test_agent_anam_transport.SignedMedia.test_cached_group_source_withdrawn_during_renderer_observer"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_anam_transport.SignedMedia.test_joint_renderer_context_and_recall_withdrawn_during_observer"
+        ],
+        "module": "tests.test_agent_anam_transport.SignedMedia.test_joint_renderer_context_and_recall_withdrawn_during_observer"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_anam_transport.ReopenedSignedUtterance.test_cached_group_source_withdrawn_during_renderer_observer"
+        ],
+        "module": "tests.test_agent_anam_transport.ReopenedSignedUtterance.test_cached_group_source_withdrawn_during_renderer_observer"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_anam_transport.ReopenedSignedUtterance.test_joint_renderer_context_and_recall_withdrawn_during_observer"
+        ],
+        "module": "tests.test_agent_anam_transport.ReopenedSignedUtterance.test_joint_renderer_context_and_recall_withdrawn_during_observer"
+      }
+    ],
+    "signed_mail": [
+      {
+        "defined_ids": [
+          "tests.test_agent_mail_pricing.MailPricing.test_cheaper_preview_route_only_before_an_attempt_and_without_an_override",
+          "tests.test_agent_mail_pricing.MailPricing.test_dm_prices_visible_slots_and_attachment_limits",
+          "tests.test_agent_mail_pricing.MailPricing.test_group_media_prices_authorized_memory_without_a_private_lookup",
+          "tests.test_agent_mail_pricing.MailPricing.test_group_omits_private_guidance_at_the_exact_limit",
+          "tests.test_agent_mail_pricing.MailPricing.test_incompatible_alternatives_leave_media_pending_and_text_can_proceed"
+        ],
+        "module": "tests.test_agent_mail_pricing"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_active_call_context.ActiveCallContext.test_completed_phrase_and_interrupted_draft_reach_next_dm_group_and_private_work",
+          "tests.test_agent_active_call_context.ActiveCallContext.test_full_window_carries_a_private_cross_source_reflection_on_the_same_paid_turn"
+        ],
+        "module": "tests.test_agent_active_call_context"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_mail_sender.Sender.test_ambiguous_or_unsafe_contact_labels_are_not_sender_identity",
+          "tests.test_agent_mail_sender.Sender.test_contact_refresh_keeps_pending_answer",
+          "tests.test_agent_mail_sender.Sender.test_current_colleague_in_another_reporting_branch_has_exact_sender",
+          "tests.test_agent_mail_sender.Sender.test_departed_colleague_cannot_supply_a_pending_sender",
+          "tests.test_agent_mail_sender.Sender.test_extractive_reply_does_not_echo_the_sender_header",
+          "tests.test_agent_mail_sender.Sender.test_identical_private_questions_keep_distinct_senders_after_restart",
+          "tests.test_agent_mail_sender.Sender.test_long_first_line_and_restart_before_model_dispatch",
+          "tests.test_agent_mail_sender.Sender.test_missing_current_contact_uses_only_sender_id",
+          "tests.test_agent_mail_sender.Sender.test_pre_upgrade_goal_keeps_pending_answer",
+          "tests.test_agent_mail_sender.Sender.test_private_fyi_and_contacts_stay_out_of_group_and_owner_context",
+          "tests.test_agent_mail_sender.Sender.test_structured_ambiguous_or_unsafe_contact_labels_are_not_sender_identity",
+          "tests.test_agent_mail_sender.Sender.test_structured_cold_local_history_keeps_current_sender_without_forwarding",
+          "tests.test_agent_mail_sender.Sender.test_structured_identical_private_questions_keep_sender_in_price_and_inference",
+          "tests.test_agent_mail_sender.Sender.test_structured_missing_current_contact_uses_only_sender_id",
+          "tests.test_agent_mail_sender.Sender.test_structured_native_channel_distinguishes_identical_addressed_posts",
+          "tests.test_agent_mail_sender.Sender.test_structured_receipt_recovers_after_contact_refresh"
+        ],
+        "module": "tests.test_agent_mail_sender"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_mail_group_sender.GroupSender.test_group_cold_history_and_lost_delivery",
+          "tests.test_agent_mail_group_sender.GroupSender.test_group_missing_ambiguous_and_unsafe_labels",
+          "tests.test_agent_mail_group_sender.GroupSender.test_group_only_signed_id_uses_no_contact_fetch",
+          "tests.test_agent_mail_group_sender.GroupSender.test_group_owner_and_human_sender",
+          "tests.test_agent_mail_group_sender.GroupSender.test_group_plain_and_structured_distinct_current_sender",
+          "tests.test_agent_mail_group_sender.GroupSender.test_group_plain_contact_refresh_before_dispatch_and_after_receipt",
+          "tests.test_agent_mail_group_sender.GroupSender.test_group_same_body_ambient_is_not_current_sender",
+          "tests.test_agent_mail_group_sender.GroupSender.test_group_structured_price_and_inference_use_exact_sender",
+          "tests.test_agent_mail_group_sender.GroupSender.test_human_group_builtin_rank_uses_original_label_and_material"
+        ],
+        "module": "tests.test_agent_mail_group_sender"
+      }
+    ]
+  },
+  "tree": "10647e57246a27115b5fe60ae78f1f8fa9028472"
+}
