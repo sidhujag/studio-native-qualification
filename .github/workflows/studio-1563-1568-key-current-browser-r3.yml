@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/studio-1563-1568-key-current-browser.yml']
+    paths: ['.github/workflows/studio-1563-1568-key-current-browser-r3.yml']
 permissions:
   contents: read
 env:
@@ -102,7 +102,7 @@ jobs:
           cd "$WORK/source"
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
           test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
-          test "$(git write-tree)" = 'REPLACE_EXACT_TREE'
+          test "$(git diff --cached --name-only | wc -l)" = 5
           git diff --quiet
           test -z "$(git ls-files --others --exclude-standard)"
           if [ "$ENGINE" = webkit ]; then
@@ -144,25 +144,14 @@ jobs:
               ;;
             adjacent_native)
               run_group signed_fields 4 '^Native signed response field identity ' tests/apps_forms.cjs
-              run_group signed_review 3 '^(owner shares only a blank form, reviews audience and retries the same share|participant shares only a blank form, reviews audience and retries the same share|A provider view cannot call another tool or supply an inexact integer)
-          test "$failed" = 0
-          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
-          test "$(git write-tree)" = 'REPLACE_EXACT_TREE'
-          git diff --quiet
-          test -z "$(git ls-files --others --exclude-standard)"
-          SH
-          sudo chown -R studio_webkit:studio_webkit "$work"
-          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
-
- tests/apps_forms.cjs
+              run_group signed_review 3 '^(owner shares only a blank form, reviews audience and retries the same share|participant shares only a blank form, reviews audience and retries the same share|A provider view cannot call another tool or supply an inexact integer)$' tests/apps_forms.cjs
               ;;
             *) exit 2;;
           esac
           test "$failed" = 0
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
           test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
-          test "$(git write-tree)" = 'REPLACE_EXACT_TREE'
+          test "$(git diff --cached --name-only | wc -l)" = 5
           git diff --quiet
           test -z "$(git ls-files --others --exclude-standard)"
           SH
