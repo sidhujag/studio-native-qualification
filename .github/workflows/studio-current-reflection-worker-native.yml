@@ -1,0 +1,112 @@
+name: Studio current reflection and worker schema native qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-current-reflection-worker-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: ee684ab6477c9c777c9efff8d77c325b2b8b37bd
+  STUDIO_QUAL_TREE: 7a9453595d6c2f28d97cff451db2bf44a1f2d38c
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [worker_queue, worker_transfer, reflection, recall, paging]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact public source and disposable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-local-reminder.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          while read -r hash path; do
+            test "$(git -C source hash-object "$path")" = "$hash"
+          done <<'PINS'
+          43f93ba9ab5f990ac944e64a4f0f2d74f8b2801d studio/agent_memory.py
+          c8ebb6059e095b00bd8e2eb417c4ef1694f196dd tests/test_agent_memory_setup.py
+          f000b330755481fb97777510c9e53b880e52c0c0 studio/agent.py
+          55a71d19c55e95149e09bfeed601e74b4af885dc studio/agent_activity.py
+          e4660ba6dbb5c36dc74b01a03d8b62b653ad1352 studio/agent_iterative.py
+          76f2fee30395b490289a73c76012d6a6c564a772 studio/agent_store.py
+          0354499cc4f60b220a2848df91d7beff486bdead tests/test_agent_activity_scale.py
+          a84f4c888d1c1663ee8f6950186af37327daccd4 tests/test_agent_attention_offer_history.py
+          7b309ed77c9585ba90b412fe53345f27adc515c4 tests/test_agent_goal_queue.py
+          cfd6531b18c1e80c45b236c68732cf4847f0c099 tests/test_agent_iterative.py
+          adcacc10e6cc9f257145f6178dcf559a9f983a23 tests/test_agent_work_context.py
+          PINS
+          for part in 1 2; do
+            manifest="$ci/studio-current-reflection-worker-native-part$part.json"
+            case "$part" in
+              1) length=10599; gitpin=3de835ca6e08f781318f080a40b5771006dc1596; expected=13a8dcf0728bb23a0bdaec3ea29827fc6eab16d75c85749db3c5953c2f492b27 ;;
+              2) length=9278; gitpin=eeca8bbc03ca082d59a9ffb4e7e60b88963f4a18; expected=388eea81a0c37941ac27032208f177109c3b1d4f84705dbad8e746eef7d96255 ;;
+            esac
+            test "$(wc -c < "$manifest")" = "$length"
+            test "$(git hash-object "$manifest")" = "$gitpin"
+            printf '%s  %s\n' "$expected" "$manifest" | sha256sum -c -
+            cp "$manifest" "$work/"
+          done
+          # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          harness="$ci/studio-current-reflection-worker-native-run-local.sh"
+          test "$(git hash-object "$harness")" = '8b2b14e011b98e92ba86ee0afb5b0b7360d0d56d'
+          printf '%s  %s\n' 'bba43100e34851458de9ffaf5aa60446a6009a22a68b73d0b5da86884a134623' "$harness" | sha256sum -c -
+          cp "$harness" "$work/run-local.sh"
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-local.sh"
