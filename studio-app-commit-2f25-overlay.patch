@@ -1,0 +1,163 @@
+--- a/studio/cloud_apps.py
++++ b/studio/cloud_apps.py
+@@ -150,11 +150,12 @@
+ 
+ class _Session:
+     """Pin the original caller from admission to dispatch and disclosure."""
+-    def __init__(self, service, actor, authorize, *, fresh=None, fields=None):
++    def __init__(self, service, actor, authorize, *, fresh=None, fields=None, confirm_commit=None):
+         if not actor or not getattr(service, "apps", None):
+             raise PermissionError()
+         self.service, self.actor, self.authorize = service, actor, authorize
+         self.fresh, self.fields, self.intent = fresh, fields, None
++        self.confirm_commit = confirm_commit
+         self.controls = self.requires_fresh = False
+         self.response_changed = False
+         self.identity = None
+@@ -297,7 +298,11 @@
+         return service.identity.validate(token) == user and int(time.time()) < user.expires_at
+     def fresh():
+         return service.identity.validate(token, fresh=True) == user and int(time.time()) < user.expires_at
+-    session = _Session(service, actor, active, fresh=fresh)
++    def confirm_commit(pg):
++        if actor == "owner":
++            return service.identity.confirm_owner_commit(token, user, pg, fresh=False)
++        return service.identity.confirm_current_commit(token, user, pg)
++    session = _Session(service, actor, active, fresh=fresh, confirm_commit=confirm_commit)
+     call = None
+     if data.get("action") == "call" and isinstance(data.get("app"), str):
+         call = service.apps.native.get(data["app"])
+--- a/studio/org_app_results.py
++++ b/studio/org_app_results.py
+@@ -334,6 +334,8 @@
+                     VALUES(%s,%s,%s,%s,%s,%s,%s,%s,'unconfirmed',%s,%s)""",
+                     (*key, digest(data), data["app"], data["revision"], access.binding,
+                      data["tool"], data["version"], now, canonical_casefold(data["tool"])))
++                if session.confirm_commit is not None and not session.confirm_commit(db._pg):
++                    raise PermissionError()
+             reserved = True
+             return True
+ 
+--- a/tests/test_studio_apps.py
++++ b/tests/test_studio_apps.py
+@@ -19,6 +19,18 @@
+ CALL = dict(action="call", request_id=REQ, tool=TOOL["name"], version=TOOL["version"], arguments={"floor":2})
+ 
+ 
++def commit_identity(service, validate):
++    """Use the fixture's ordinary session authority at the same commit boundary."""
++    def current(token, expected, pg):
++        return (validate(token)==expected and pg is service.swarm.db_path.pool.local.connection
++                and not pg.autocommit)
++    def owner(token, expected, pg, *, fresh=True):
++        return not fresh and expected.role=="owner" and current(token,expected,pg)
++    def human(token, expected, pg):
++        return expected.role in ("participant","viewer") and current(token,expected,pg)
++    return SimpleNamespace(validate=validate, confirm_owner_commit=owner, confirm_current_commit=human)
++
++
+ def reviewed_preference(api, target, token="owner", **changes):
+     """An intentional current preference choice, never a stale replay."""
+     item = next(a for a in api(dict(action="catalog"), token)["items"] if a["id"] == target["app"])
+@@ -45,7 +57,7 @@
+         self.guest = cloud_identity.Principal(room.actor,"participant",2**60,0)
+         self.show = {"owner": self.owner, "guest": self.guest}
+         self.service.config.model = ""
+-        self.service.identity = SimpleNamespace(validate=self.show.get)
++        self.service.identity = commit_identity(self.service,self.show.get)
+         self.calls = []
+         self.discovery = self.enterContext(patch.object(app_mcp, "discovery",
+             return_value=[TOOL,dict(TOOL,name="hidden",description="Hidden tool details")]))
+@@ -442,6 +454,31 @@
+                 self.assertEqual(waited,[i])
+                 self.assertEqual(len(self.calls),int(i=="current"))
+ 
++    def test_external_reservation_requires_current_commit_authority(self):
++        for token, hook in (("owner","confirm_owner_commit"),("guest","confirm_current_commit")):
++            with self.subTest(token=token):
++                target = self.open(token)
++                body = dict(CALL, **target, request_id=REQ+token)
++                principal = self.show[token]
++                prior = len(self.calls)
++                def canceled(selected, expected, pg, **kwargs):
++                    self.assertEqual((selected,expected),(token,principal))
++                    self.assertIs(pg,self.service.swarm.db_path.pool.local.connection)
++                    self.assertFalse(pg.autocommit)
++                    self.assertEqual(kwargs,{"fresh":False} if token=="owner" else {})
++                    return False
++                with patch.object(self.service.identity,hook,side_effect=canceled) as check:
++                    with self.assertRaises(PermissionError):
++                        self.api(body,token)
++                    check.assert_called_once()
++                self.assertEqual(len(self.calls),prior)
++                with store.database(self.service.swarm.db_path) as db:
++                    self.assertIsNone(db.execute("SELECT 1 FROM org_app_results WHERE request=%s",(body["request_id"],)).fetchone())
++                result=self.api(body,token)["item"]
++                self.assertEqual(result["state"],"succeeded")
++                self.assertEqual(self.api(body,token)["item"],result)
++                self.assertEqual(len(self.calls),prior+1)
++
+     def test_enable_from_shared_result_checks_that_exact_operation_at_save(self):
+         target = self.open()
+         self.api(dict(CALL, **target))
+--- a/tests/test_app_directory.py
++++ b/tests/test_app_directory.py
+@@ -23,7 +23,7 @@
+         room = self.t = setup_fixture(self,setup.Apps())
+         self.p, self.service = room.p, room.service
+         self.fresh = True
+-        self.service.identity = SimpleNamespace(validate=self.validate)
++        self.service.identity = setup.commit_identity(self.service,self.validate)
+         self.entry = room.entry
+         self.entry.update(managed=True, coordinator=True)
+         self.t.install()
+--- a/tests/test_app_chat_stamp.py
++++ b/tests/test_app_chat_stamp.py
+@@ -8,7 +8,7 @@
+ from studio import org_app_chat, org_apps, org_chat, org_people
+ from tests.peer_workspace import peer_workspace
+ from tests.app_pg_observe import measured_read, indexes, advance_identity
+-from tests.test_studio_apps import ANSWER, CALL, GRANT, REQ, TOOL, reviewed_preference
++from tests.test_studio_apps import ANSWER, CALL, GRANT, REQ, TOOL, reviewed_preference, commit_identity
+ 
+ 
+ class Refresh:
+@@ -126,7 +126,7 @@
+             service = w.service
+             identities = dict(owner=cloud_identity.Principal("owner@example.invalid","owner",2**60,0),
+                               guest=cloud_identity.Principal(guest,"participant",2**60,0))
+-            service.identity = SimpleNamespace(validate=lambda token, **kw: identities.get(token))
++            service.identity = commit_identity(service,lambda token, **kw: identities.get(token))
+             worker = w.agents[0]
+             key = "agent:" + agent_arrival.public_key(worker)
+             config = w.root/"apps.json"
+@@ -222,7 +222,7 @@
+             owner = cloud_identity.Principal("owner@example.org", "owner", 2**60, 0)
+             guest = cloud_identity.Principal(guest_id, "participant", 2**60, 0)
+             identities = dict(owner=owner, guest=guest)
+-            service.identity = SimpleNamespace(validate=lambda token, **kw: identities.get(token))
++            service.identity = commit_identity(service,lambda token, **kw: identities.get(token))
+             key = "agent:" + agent_arrival.public_key(w.agents[0])
+             config = w.root / "apps.json"
+             long_name, long_title = "a"*128, "😀"*200
+--- a/tests/test_native_pg_apps.py
++++ b/tests/test_native_pg_apps.py
+@@ -12,6 +12,7 @@
+ from studio.agent_store import digest
+ from studio.text_rules import canonical_casefold
+ from tests.native_pg_fixture import native_workspace
++from tests.test_studio_apps import commit_identity
+ 
+ 
+ class NativeApps(TestCase):
+@@ -37,8 +38,8 @@
+         self.save_config()
+         self.service=SimpleNamespace(pool=self.pool,swarm=SimpleNamespace(db_path=self.workspace),
+                                      config=SimpleNamespace(deployment="fixture"),
+-                                     apps=org_apps.Hub(self.path,owner="fixture"),
+-                                     identity=SimpleNamespace(validate=lambda token,**_:self.users.get(token)))
++                                     apps=org_apps.Hub(self.path,owner="fixture"))
++        self.service.identity=commit_identity(self.service,lambda token,**_:self.users.get(token))
+         with self.workspace.org_database(write=True) as db:
+             self.room=db.execute("INSERT INTO org_chat_groups(title,creator,created_at) VALUES(%s,%s,%s) RETURNING id",
+                                  ("Fixture room","owner",100)).fetchone()[0]

@@ -1,0 +1,338 @@
+name: "Studio no-ref ordinary Apps commit authorization overlay"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-app-commit-overlay.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 2f25fbb4b32c077529c30a577947c112b8aaae01
+  STUDIO_QUAL_TREE: 08441ae9713245471af4bae0612208cbcde702ba
+  STUDIO_OVERLAY_TREE: c7f59ceddef2ad7a5e3ed219da08c89cb48eaa40
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [focal]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-native-gate.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          cat > overlay.patch <<'OVERLAY'
+          --- a/studio/cloud_apps.py
+          +++ b/studio/cloud_apps.py
+          @@ -150,11 +150,12 @@
+           
+           class _Session:
+               """Pin the original caller from admission to dispatch and disclosure."""
+          -    def __init__(self, service, actor, authorize, *, fresh=None, fields=None):
+          +    def __init__(self, service, actor, authorize, *, fresh=None, fields=None, confirm_commit=None):
+                   if not actor or not getattr(service, "apps", None):
+                       raise PermissionError()
+                   self.service, self.actor, self.authorize = service, actor, authorize
+                   self.fresh, self.fields, self.intent = fresh, fields, None
+          +        self.confirm_commit = confirm_commit
+                   self.controls = self.requires_fresh = False
+                   self.response_changed = False
+                   self.identity = None
+          @@ -297,7 +298,11 @@
+                   return service.identity.validate(token) == user and int(time.time()) < user.expires_at
+               def fresh():
+                   return service.identity.validate(token, fresh=True) == user and int(time.time()) < user.expires_at
+          -    session = _Session(service, actor, active, fresh=fresh)
+          +    def confirm_commit(pg):
+          +        if actor == "owner":
+          +            return service.identity.confirm_owner_commit(token, user, pg, fresh=False)
+          +        return service.identity.confirm_current_commit(token, user, pg)
+          +    session = _Session(service, actor, active, fresh=fresh, confirm_commit=confirm_commit)
+               call = None
+               if data.get("action") == "call" and isinstance(data.get("app"), str):
+                   call = service.apps.native.get(data["app"])
+          --- a/studio/org_app_results.py
+          +++ b/studio/org_app_results.py
+          @@ -334,6 +334,8 @@
+                               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,'unconfirmed',%s,%s)""",
+                               (*key, digest(data), data["app"], data["revision"], access.binding,
+                                data["tool"], data["version"], now, canonical_casefold(data["tool"])))
+          +                if session.confirm_commit is not None and not session.confirm_commit(db._pg):
+          +                    raise PermissionError()
+                       reserved = True
+                       return True
+           
+          --- a/tests/test_studio_apps.py
+          +++ b/tests/test_studio_apps.py
+          @@ -19,6 +19,18 @@
+           CALL = dict(action="call", request_id=REQ, tool=TOOL["name"], version=TOOL["version"], arguments={"floor":2})
+           
+           
+          +def commit_identity(service, validate):
+          +    """Use the fixture's ordinary session authority at the same commit boundary."""
+          +    def current(token, expected, pg):
+          +        return (validate(token)==expected and pg is service.swarm.db_path.pool.local.connection
+          +                and not pg.autocommit)
+          +    def owner(token, expected, pg, *, fresh=True):
+          +        return not fresh and expected.role=="owner" and current(token,expected,pg)
+          +    def human(token, expected, pg):
+          +        return expected.role in ("participant","viewer") and current(token,expected,pg)
+          +    return SimpleNamespace(validate=validate, confirm_owner_commit=owner, confirm_current_commit=human)
+          +
+          +
+           def reviewed_preference(api, target, token="owner", **changes):
+               """An intentional current preference choice, never a stale replay."""
+               item = next(a for a in api(dict(action="catalog"), token)["items"] if a["id"] == target["app"])
+          @@ -45,7 +57,7 @@
+                   self.guest = cloud_identity.Principal(room.actor,"participant",2**60,0)
+                   self.show = {"owner": self.owner, "guest": self.guest}
+                   self.service.config.model = ""
+          -        self.service.identity = SimpleNamespace(validate=self.show.get)
+          +        self.service.identity = commit_identity(self.service,self.show.get)
+                   self.calls = []
+                   self.discovery = self.enterContext(patch.object(app_mcp, "discovery",
+                       return_value=[TOOL,dict(TOOL,name="hidden",description="Hidden tool details")]))
+          @@ -442,6 +454,31 @@
+                           self.assertEqual(waited,[i])
+                           self.assertEqual(len(self.calls),int(i=="current"))
+           
+          +    def test_external_reservation_requires_current_commit_authority(self):
+          +        for token, hook in (("owner","confirm_owner_commit"),("guest","confirm_current_commit")):
+          +            with self.subTest(token=token):
+          +                target = self.open(token)
+          +                body = dict(CALL, **target, request_id=REQ+token)
+          +                principal = self.show[token]
+          +                prior = len(self.calls)
+          +                def canceled(selected, expected, pg, **kwargs):
+          +                    self.assertEqual((selected,expected),(token,principal))
+          +                    self.assertIs(pg,self.service.swarm.db_path.pool.local.connection)
+          +                    self.assertFalse(pg.autocommit)
+          +                    self.assertEqual(kwargs,{"fresh":False} if token=="owner" else {})
+          +                    return False
+          +                with patch.object(self.service.identity,hook,side_effect=canceled) as check:
+          +                    with self.assertRaises(PermissionError):
+          +                        self.api(body,token)
+          +                    check.assert_called_once()
+          +                self.assertEqual(len(self.calls),prior)
+          +                with store.database(self.service.swarm.db_path) as db:
+          +                    self.assertIsNone(db.execute("SELECT 1 FROM org_app_results WHERE request=%s",(body["request_id"],)).fetchone())
+          +                result=self.api(body,token)["item"]
+          +                self.assertEqual(result["state"],"succeeded")
+          +                self.assertEqual(self.api(body,token)["item"],result)
+          +                self.assertEqual(len(self.calls),prior+1)
+          +
+               def test_enable_from_shared_result_checks_that_exact_operation_at_save(self):
+                   target = self.open()
+                   self.api(dict(CALL, **target))
+          --- a/tests/test_app_directory.py
+          +++ b/tests/test_app_directory.py
+          @@ -23,7 +23,7 @@
+                   room = self.t = setup_fixture(self,setup.Apps())
+                   self.p, self.service = room.p, room.service
+                   self.fresh = True
+          -        self.service.identity = SimpleNamespace(validate=self.validate)
+          +        self.service.identity = setup.commit_identity(self.service,self.validate)
+                   self.entry = room.entry
+                   self.entry.update(managed=True, coordinator=True)
+                   self.t.install()
+          --- a/tests/test_app_chat_stamp.py
+          +++ b/tests/test_app_chat_stamp.py
+          @@ -8,7 +8,7 @@
+           from studio import org_app_chat, org_apps, org_chat, org_people
+           from tests.peer_workspace import peer_workspace
+           from tests.app_pg_observe import measured_read, indexes, advance_identity
+          -from tests.test_studio_apps import ANSWER, CALL, GRANT, REQ, TOOL, reviewed_preference
+          +from tests.test_studio_apps import ANSWER, CALL, GRANT, REQ, TOOL, reviewed_preference, commit_identity
+           
+           
+           class Refresh:
+          @@ -126,7 +126,7 @@
+                       service = w.service
+                       identities = dict(owner=cloud_identity.Principal("owner@example.invalid","owner",2**60,0),
+                                         guest=cloud_identity.Principal(guest,"participant",2**60,0))
+          -            service.identity = SimpleNamespace(validate=lambda token, **kw: identities.get(token))
+          +            service.identity = commit_identity(service,lambda token, **kw: identities.get(token))
+                       worker = w.agents[0]
+                       key = "agent:" + agent_arrival.public_key(worker)
+                       config = w.root/"apps.json"
+          @@ -222,7 +222,7 @@
+                       owner = cloud_identity.Principal("owner@example.org", "owner", 2**60, 0)
+                       guest = cloud_identity.Principal(guest_id, "participant", 2**60, 0)
+                       identities = dict(owner=owner, guest=guest)
+          -            service.identity = SimpleNamespace(validate=lambda token, **kw: identities.get(token))
+          +            service.identity = commit_identity(service,lambda token, **kw: identities.get(token))
+                       key = "agent:" + agent_arrival.public_key(w.agents[0])
+                       config = w.root / "apps.json"
+                       long_name, long_title = "a"*128, "😀"*200
+          --- a/tests/test_native_pg_apps.py
+          +++ b/tests/test_native_pg_apps.py
+          @@ -12,6 +12,7 @@
+           from studio.agent_store import digest
+           from studio.text_rules import canonical_casefold
+           from tests.native_pg_fixture import native_workspace
+          +from tests.test_studio_apps import commit_identity
+           
+           
+           class NativeApps(TestCase):
+          @@ -37,8 +38,8 @@
+                   self.save_config()
+                   self.service=SimpleNamespace(pool=self.pool,swarm=SimpleNamespace(db_path=self.workspace),
+                                                config=SimpleNamespace(deployment="fixture"),
+          -                                     apps=org_apps.Hub(self.path,owner="fixture"),
+          -                                     identity=SimpleNamespace(validate=lambda token,**_:self.users.get(token)))
+          +                                     apps=org_apps.Hub(self.path,owner="fixture"))
+          +        self.service.identity=commit_identity(self.service,lambda token,**_:self.users.get(token))
+                   with self.workspace.org_database(write=True) as db:
+                       self.room=db.execute("INSERT INTO org_chat_groups(title,creator,created_at) VALUES(%s,%s,%s) RETURNING id",
+                                            ("Fixture room","owner",100)).fetchone()[0]
+          OVERLAY
+          git -C source apply --check "$work/overlay.patch"
+          git -C source apply "$work/overlay.patch"
+          git -C source add -u
+          test "$(git -C source write-tree)" = "$STUDIO_OVERLAY_TREE"
+          git -C source diff --quiet
+          while read -r path sha; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          studio/cloud_apps.py d080d32572c48cdd9a53fc975894961fe4d2e236
+          studio/org_app_results.py 536a9968e42c637d7b38f948b28646ea5752865d
+          tests/test_studio_apps.py 6ca8627a92d2ff8578ecaaf420e191d80a92397c
+          tests/test_app_directory.py b1048fa5268b51fd3a8809717d28dcee17ee11fa
+          tests/test_app_chat_stamp.py f79ec622c76c222bb51eb84ad296efb98252e739
+          tests/test_native_pg_apps.py 6b0c05121e082228131aa06d4b7709cbf582eafc
+          studio/cloud_identity.py 21bdee148fff48e0ad6f88b750884957807fbb54
+          studio/app_mcp.py 656f2505daa7a832133abfc71a9aa5796b054cc1
+          studio/org_apps.py 54bdf85b9515384b20b53b4191a0d0c4035e91bb
+          studio/pg_workspace.py 96e0fe5783ac7f2b300fd1309b6567a8e3554069
+          tests/test_cloud_people.py f3f25e282d0f525fa60599a7bee673d4401276ab
+          studio/pg_store.py 805e0bed3969d07ff1687fdb6d92a9785d44bd05
+          studio/cloud_people.py 64a353f6a0aeff7e0b8fe365977e1c1f774ce966
+          PINS
+          grep -Fx 'FORMAT = 9' source/studio/pg_workspace.py
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases={'focal':[('tests.test_studio_apps.Apps.test_external_reservation_requires_current_commit_authority',1)]}[os.environ['LANE']]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          loader=unittest.TestLoader()
+          suite=loader.loadTestsFromName(name)
+          assert not loader.errors,loader.errors
+          assert count>0 and suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          def ids(s):
+              if isinstance(s,unittest.TestSuite):
+                  for child in s: yield from ids(child)
+              else: yield s.id()
+          chosen=list(ids(suite))
+          assert len(chosen)==count and len(set(chosen))==count,chosen
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print('QUAL_CONTROL_PASS',name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=1800)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_EXACT_TOTAL',os.environ['LANE'],sum(n for _,n in cases),0,0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test "$(git write-tree)" = "$STUDIO_OVERLAY_TREE"
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" STUDIO_OVERLAY_TREE="$STUDIO_OVERLAY_TREE" bash "$work/run-local.sh"
