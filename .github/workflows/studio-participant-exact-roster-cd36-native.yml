@@ -1,0 +1,335 @@
+name: "Participant exact roster and historical byline native"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-participant-exact-roster-cd36-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: cd36c3792d13fa6381fc46090842bd11c68b797d
+  STUDIO_QUAL_TREE: 7b3846cddd970d096c1183e03abc323bb9e4fb7e
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [channel]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact public source and disposable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-local-reminder.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "cd36c3792d13fa6381fc46090842bd11c68b797d"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "7b3846cddd970d096c1183e03abc323bb9e4fb7e"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object studio/org_people_view.py)" = 920326e8b81fd70be75b1d4cc4cd078013784032
+          test "$(git -C source hash-object tests/test_org_people_view.py)" = 9e8ee02a3296c0adda184a94c180275f51345387
+          cat > "$work/overlay.patch" <<'OVERLAY'
+          diff --git a/studio/org_people_view.py b/studio/org_people_view.py
+          index 920326e8b81fd70be75b1d4cc4cd078013784032..882ac19ce85738be1498c4b8d9d17cd86f30c57e 100644
+          --- a/studio/org_people_view.py
+          +++ b/studio/org_people_view.py
+          @@ -13,12 +13,13 @@
+           _TASK_PAGE = 40
+           
+           
+          -def _members(db):
+          -    if org_founder.pending(db):
+          +def _members(db, ids=None):
+          +    if ids is not None and not ids or org_founder.pending(db):
+                   return {}
+          +    selected = "" if ids is None else " AND m.id=ANY(%s::text[])"
+               return {row["id"]:dict(row) for row in db.execute(f"""SELECT id,name,role FROM {org_roster.active_source(db,"m")}
+          -        WHERE active=1 AND NOT EXISTS(SELECT 1 FROM org_reading WHERE member_id=m.id)
+          -        ORDER BY m.ordinal""")}
+          +        WHERE active=1 AND NOT EXISTS(SELECT 1 FROM org_reading WHERE member_id=m.id){selected}
+          +        ORDER BY m.ordinal""", () if ids is None else (sorted(ids),))}
+           
+           
+           def _names(members):
+          @@ -33,7 +34,7 @@
+                   AND active=0 AND NOT EXISTS(SELECT 1 FROM org_reading WHERE member_id=m.id)""", (sorted(ids),)))
+           
+           
+          -def _visible(db, now, ids, rooms, names, *, committed=False):
+          +def _visible(db, now, ids, rooms, names, *, committed=False, resolve_members=False):
+               """Recheck the original events, even when using the index to find candidates."""
+               if not ids:
+                   return {}
+          @@ -46,7 +47,10 @@
+                     AND NOT EXISTS(SELECT 1 FROM org_simulated_events WHERE id=e.id)"""+org_chat.replay_filter(),
+                   arguments))
+               rows = [r for r in rows if r["thread"] in rooms and r["id"] > rooms[r["thread"]].after]
+          -    names.update(org_people.names(db,{r["member_id"] for r in rows}-names.keys()))
+          +    missing = {r["member_id"] for r in rows}-names.keys()
+          +    names.update(org_people.names(db, missing))
+          +    if resolve_members:
+          +        names.update({key:row["name"] for key,row in _members(db,missing-names.keys()).items()})
+               # Only an agent reading its history can retain a retired member's byline.
+               # Participant views and fresh replies still require an available author.
+               archived = {r["member_id"] for r in rows if rooms[r["thread"]].retain_authors}
+          @@ -78,9 +82,10 @@
+           class _Room:
+               """A single stay. Never page an owner's view and try to redact it afterward."""
+           
+          -    def __init__(self, db, now, grant, names, *, committed=False, retain_authors=False):
+          +    def __init__(self, db, now, grant, names, *, committed=False, retain_authors=False, resolve_members=False):
+                   self.db, self.now, self.grant, self.names = db, now, grant, names
+                   self.retain_authors = retain_authors
+          +        self.resolve_members = resolve_members
+                   self.committed=committed
+                   self.thread = "group:"+str(grant["id"])
+                   self.after = grant["joined_after"]
+          @@ -91,7 +96,8 @@
+           
+               def _exclude(self, ids):
+                   # Excluded parents also exclude every descendant from counts and pages.
+          -        visible = _visible(self.db,self.now,ids,{self.thread:self},self.names,committed=self.committed)
+          +        visible = _visible(self.db,self.now,ids,{self.thread:self},self.names,committed=self.committed,
+          +                           resolve_members=self.resolve_members)
+                   return set(ids)-visible.keys()
+           
+               def recent(self, before=None, *, latest=False):
+          @@ -274,7 +280,7 @@
+           def verify_reply(db, now, actor, group_id, event):
+               grant = _channel(db,actor,group_id)
+               store.integer(event,1,_MAX_ID,"message")
+          -    room = _Room(db,now,grant,_names(_members(db)))
+          +    room = _Room(db,now,grant,_names({}),resolve_members=True)
+               if event not in room.discussion.visible([event]):
+                   raise store.Conflict("Reopen the conversation to choose an available message.")
+               return event
+          @@ -285,11 +291,12 @@
+               for value in (before,root):
+                   if value is not None:
+                       store.integer(value,1,_MAX_ID,"message")
+          -    members = _members(db)
+          -    room = _Room(db,now,grant,_names(members))
+          -    result = room.page(before,root)
+               agents = [row[0] for row in db.execute("""SELECT member_id FROM org_chat_members
+          -              WHERE group_id=%s ORDER BY ordinal""",(group_id,)) if row[0] in members]
+          +              WHERE group_id=%s ORDER BY ordinal""",(group_id,))]
+          +    members = _members(db,agents)
+          +    room = _Room(db,now,grant,_names(members),resolve_members=True)
+          +    result = room.page(before,root)
+          +    agents = [key for key in agents if key in members]
+               result["group"] = dict(id=group_id,title=grant["title"],revision=grant["revision"],
+                                      members=agents,people=org_portraits.people(db,group_id))
+               return result
+          diff --git a/tests/test_org_people_view.py b/tests/test_org_people_view.py
+          index 9e8ee02a3296c0adda184a94c180275f51345387..6ae67a2c6e0ee1ca259844d223448b6338419442 100644
+          --- a/tests/test_org_people_view.py
+          +++ b/tests/test_org_people_view.py
+          @@ -70,6 +70,50 @@
+                       self.assertEqual(page["items"][-1]["reply"]["id"],child)
+                       self.assertNotIn("earlier",str(page))
+           
+          +    def test_exact_participant_page_and_reply_do_not_transfer_unrelated_roster(self):
+          +        from unittest.mock import patch
+          +        from studio import org_roster
+          +        from studio.client_roster import _name_key
+          +        with store.database(self.path,write=True) as db:
+          +            root=post(db,self.g,"Current authored source.",author="engineering")
+          +            child=post(db,self.g,"Current reply.",parent=root)
+          +            org_chat.change(db,NOW,dict(action="remove_group",group_id=self.g,revision=version(db,self.g),
+          +                                        members=["engineering"]))
+          +            db.execute("UPDATE org_members SET name='Renamed author' WHERE id='engineering'")
+          +        original=view._members
+          +        def snapshot():
+          +            rows=[]
+          +            def observed(db,*args,**kwargs):
+          +                result=original(db,*args,**kwargs)
+          +                rows.append(len(result))
+          +                return result
+          +            with store.database(self.path) as db, patch.object(view,"_members",side_effect=observed):
+          +                page=view.conversation(db,NOW,self.sam,self.g)
+          +                reply=view.verify_reply(db,NOW,self.sam,self.g,child)
+          +                self.assertEqual(reply,child)
+          +                self.assertEqual([item["id"] for item in page["items"]],[root,child])
+          +                self.assertEqual(page["names"],{"engineering":"Renamed author","owner":"Owner"})
+          +                self.assertEqual(page["group"]["members"],["coordinator"])
+          +            return (page,reply),sum(rows)
+          +        expected,small=snapshot()
+          +        with store.database(self.path,write=True) as db:
+          +            names=[f"Local fixture person {i}" for i in range(256)]
+          +            db.executemany(org_roster._INSERT,(
+          +                (f"fixture-{i}","engineering","engineering","staff",name,"Synthetic specialist",
+          +                 "Global","Synthetic personality","Synthetic interests",NOW) for i,name in enumerate(names)))
+          +            db.executemany(org_roster._RESERVE,((_name_key(name),None) for name in names))
+          +        actual,large=snapshot()
+          +        self.assertEqual(actual,expected)
+          +        print("PARTICIPANT_ROSTER_PROJECTED_ROWS",small,large,flush=True)
+          +        with self.subTest(projection="unrelated active roster"):
+          +            self.assertEqual(large,small)
+          +            self.assertLessEqual(large,4)
+          +        with store.database(self.path,write=True) as db:
+          +            self.assertIn("fixture-255",{m["id"] for m in view.overview(db,NOW,self.sam)["members"]})
+          +            db.execute("UPDATE org_members SET active=0,retired_at=%s WHERE id='engineering'",(NOW,))
+          +            self.assertEqual(view.conversation(db,NOW,self.sam,self.g)["items"],[])
+          +            self.assertRaises(store.Conflict,view.verify_reply,db,NOW,self.sam,self.g,child)
+          +
+               def test_read_only_participant_view_without_optional_active_index(self):
+                   with store.database(self.path,write=True) as db:
+                       post(db,self.g,"Visible note.",author="engineering")
+          OVERLAY
+          test "$(git hash-object "$work/overlay.patch")" = 07c58a166e3f6adc924751ce3ea52e572c7d3a28
+          git -C source apply --check --index "$work/overlay.patch"
+          git -C source apply --index "$work/overlay.patch"
+          test "$(git -C source hash-object studio/org_people_view.py)" = 882ac19ce85738be1498c4b8d9d17cd86f30c57e
+          test "$(git -C source hash-object tests/test_org_people_view.py)" = 6ae67a2c6e0ee1ca259844d223448b6338419442
+          test "$(git -C source hash-object studio/org_people.py)" = 57af96be8562c04535a1e04280b91bd0ef0ec318
+          test "$(git -C source hash-object studio/org_people_chat.py)" = 9d6422055f81c44538a6b2c7566c6511d1868277
+          test "$(git -C source hash-object studio/org_roster.py)" = 688f18c44e4a72523b43075a9f0a51f6403f5566
+          test "$(git -C source hash-object studio/org_founder.py)" = 165643741ddc8b59ee4206ff11198c3be0c97366
+          test "$(git -C source hash-object studio/org_chat.py)" = cf5cd66b66207d41573ea8eb24a7da878cda7141
+          test "$(git -C source hash-object studio/org_discussions.py)" = 72709f0540ca17b266d0f7b015f973b602ed081f
+          test "$(git -C source hash-object studio/org_portraits.py)" = 6493f30ab1ead5df36cd152f994c1902ec673395
+          test "$(git -C source hash-object studio/org_store.py)" = 641458ab8b6a8aaebadf3bac446fa30bcdfdeed2
+          test "$(git -C source hash-object studio/pg_workspace.py)" = 96e0fe5783ac7f2b300fd1309b6567a8e3554069
+          test "$(git -C source hash-object tests/seeded_roster.py)" = f262a735414e5d07feccf9b6db3ac9ee9944bd0b
+          test "$(git -C source hash-object tests/test_cloud_people.py)" = 8fa309c75409a30d04d0c4f3aa28ce835f09f226
+          test "$(git -C source hash-object tests/test_org_people_chat.py)" = a52a3f194bc8177f7b513f407137ffc5e34bc906
+          test "$(git -C source hash-object tests/test_org_people_media.py)" = d2e961fdc6e79524a0bb186ab47d80221d23e526
+          EXPECTED_TREE="$(git -C source write-tree)"
+          test "$EXPECTED_TREE" = 905741d523859b5c398f13ab91f3a76419094044
+          echo "CANDIDATE_TREE $EXPECTED_TREE"
+          test "$(git -C source diff --cached --name-only | sort | paste -sd ' ')" = 'studio/org_people_view.py tests/test_org_people_view.py'
+          git -C source diff --quiet
+          # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          import json
+          cases={'channel':[('tests.test_org_people_view.Channel',15)],'tasks':[('tests.test_org_people_view.PublicTasks',9)],'baseline':[('tests.test_org_people_view.Channel.test_exact_participant_page_and_reply_do_not_transfer_unrelated_roster',1)],'people':[('tests.test_cloud_people.Channels',21)],'chat':[('tests.test_org_people_chat.HumanChat',21),('tests.test_org_people_chat.LongerNameTag',2)],'media':[('tests.test_org_people_media.Preview',8)]}[os.environ['LANE']]
+          from pathlib import Path
+          source=Path('studio/org_people_view.py')
+          candidate=source.read_bytes()
+          baseline=os.environ['LANE']=='baseline'
+          if baseline:
+              source.write_bytes(subprocess.check_output(['git','show','HEAD:studio/org_people_view.py']))
+              assert subprocess.check_output(['git','hash-object',str(source)],text=True).strip()=='920326e8b81fd70be75b1d4cc4cd078013784032'
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          assert suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          if os.environ['LANE']=='baseline':
+              assert result.testsRun==1 and not result.errors and len(result.failures)==1, result.failures
+              assert all('test_exact_participant_page_and_reply_do_not_transfer_unrelated_roster' in str(test) and 'AssertionError' in tb and 'unrelated active roster' in str(test) for test,tb in result.failures)
+              print('BASELINE_EXPECTED_TRANSFER_ONLY_FAILURES',len(result.failures),flush=True)
+          else:
+              assert result.wasSuccessful(),(result.failures,result.errors)
+              print("QUAL_MODULE_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          if baseline:
+              source.write_bytes(candidate)
+              assert subprocess.check_output(['git','hash-object',str(source)],text=True).strip()=='882ac19ce85738be1498c4b8d9d17cd86f30c57e'
+          else:
+              print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test "$(git diff --cached --name-only | sort | paste -sd ' ')" = 'studio/org_people_view.py tests/test_org_people_view.py'
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh"
