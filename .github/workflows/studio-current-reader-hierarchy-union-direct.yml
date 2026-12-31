@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: c06ecba45cd477e5d255dd8cb9dc3318efd8ac9a
+  STUDIO_QUAL_HEAD: 9ae9b267c72d10a0c0166947418fc314c6be6037
 jobs:
   exact-native:
     strategy:
@@ -56,7 +56,7 @@ jobs:
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git -C source rev-parse 'HEAD^{tree}')" = 1cdb6625c8987e30402ce745a908c964aae17d55
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 442cf0ca0efe7663af6581cf514b2a6b9291105d
           test -z "$(git -C source status --porcelain)"
           test "$(git -C source hash-object portal/app.js)" = 285d1a8dee20870af5c13accaa57d62842bd5b3c
           test "$(git -C source hash-object portal/chat-nav.js)" = e46b39b4d985421f30589f72730fb5a6d451f8d4
@@ -96,7 +96,7 @@ jobs:
           test "$(git -C source hash-object 'tests/support/draft_reader.cjs')" = 9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0
           test "$(git -C source hash-object 'portal/participants.css')" = 4287fce40d5c09a24dd54c6e6307f8e4ca10ace8
           test "$(git -C source hash-object 'portal/thread-files.js')" = c8c39d3138a6438a9f6164436d2914fdc7795f8a
-          STUDIO_QUAL_TREE=1cdb6625c8987e30402ce745a908c964aae17d55
+          STUDIO_QUAL_TREE=442cf0ca0efe7663af6581cf514b2a6b9291105d
           EXPECTED_TREE="$STUDIO_QUAL_TREE"
           direct="$ci/webkit-native-direct-engine.cjs"
           test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
