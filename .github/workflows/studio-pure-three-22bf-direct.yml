@@ -1,0 +1,99 @@
+name: Studio exact quantity, HTTP date and Knowledge rank pure controls
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-pure-three-22bf-direct.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 2de126c215e37b8efb7a7df38e38a022b5046ea9
+  STUDIO_QUAL_TREE: 79fb8c8e3b7f55e96ce9528e4a4260f0c55fd41b
+jobs:
+  exact-pure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated pure tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-pure-three.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object 'portal/learning.js')" = 'af9a091c58e78f710f6103efa1ca0d8aae4ff893'
+          test "$(git -C source hash-object 'studio/model.py')" = 'd6343b8f46a49de3190fc8ffa548fc0897106f1f'
+          test "$(git -C source hash-object 'studio/org_library_view.py')" = '95617ac730e1396f4ef1a247194e251b28bb1fe3'
+          test "$(git -C source hash-object 'tests/learning_quantity_format.cjs')" = '7c57a24b4349ec2295b094e880ae35bfaddcacc3'
+          test "$(git -C source hash-object 'tests/test_org_library_rank.py')" = '9d656a4b427c32c53a40e9f8e961470179066a77'
+          test "$(git -C source hash-object 'tests/test_retry_after_date.py')" = 'ada099145a8b93b31cec4f3884f4cb2b75e11905'
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          test "$("$work/node-v$version-linux-x64/bin/node" --version)" = "v$version"
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/pure.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          echo "PURE_EXACT $(git rev-parse HEAD) $(git write-tree)"
+          node --test --test-reporter=tap tests/learning_quantity_format.cjs | tee "$WORK/node.tap"
+          grep -Fx "# tests 12" "$WORK/node.tap"
+          grep -Fx "# pass 12" "$WORK/node.tap"
+          grep -Fx "# fail 0" "$WORK/node.tap"
+          grep -Fx "# skipped 0" "$WORK/node.tap"
+          grep -Fx "# cancelled 0" "$WORK/node.tap"
+          "$WORK/venv/bin/python" -B - <<'PY'
+          import sys, unittest
+          assert sys.version_info[:3] == (3,14,11)
+          names = ["tests.test_client_terms", "tests.test_org_library_rank", "tests.test_retry_after_date"]
+          result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromNames(names))
+          assert result.testsRun == 8 and result.wasSuccessful()
+          assert not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          print("PURE_PYTHON_PASS 8")
+          PY
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" WORK="$work" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/pure.sh"
