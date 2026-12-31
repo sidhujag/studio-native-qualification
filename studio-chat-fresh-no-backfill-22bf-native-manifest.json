@@ -1,0 +1,114 @@
+{
+  "base": "22bf3f642d7290077a47cee844758cbec3e67fa4",
+  "tree": "38c28b46e9f2fb642183357ddf86b3837b9a2cfb",
+  "lanes": {
+    "startup": [
+      {
+        "module": "tests.test_org_roster.RosterTests.test_workspace_bootstrap_rolls_back_schema_and_team_together",
+        "defined_ids": [
+          "tests.test_org_roster.RosterTests.test_workspace_bootstrap_rolls_back_schema_and_team_together"
+        ]
+      },
+      {
+        "module": "tests.test_native_pg_workspace.NativeWorkspace.test_concurrent_fresh_seed_is_one_native_schema",
+        "defined_ids": [
+          "tests.test_native_pg_workspace.NativeWorkspace.test_concurrent_fresh_seed_is_one_native_schema"
+        ]
+      },
+      {
+        "module": "tests.test_native_pg_workspace.NativeWorkspace.test_restart_uses_the_existing_schema_without_running_ddl",
+        "defined_ids": [
+          "tests.test_native_pg_workspace.NativeWorkspace.test_restart_uses_the_existing_schema_without_running_ddl"
+        ]
+      },
+      {
+        "module": "tests.test_native_pg_workspace.NativeWorkspace.test_previous_format_is_rejected_before_workspace_and_service_mutation",
+        "defined_ids": [
+          "tests.test_native_pg_workspace.NativeWorkspace.test_previous_format_is_rejected_before_workspace_and_service_mutation"
+        ]
+      },
+      {
+        "module": "tests.test_native_pg_workspace.NativeWorkspace.test_fresh_format_seven_and_current_service_restart_preserve_namespace",
+        "defined_ids": [
+          "tests.test_native_pg_workspace.NativeWorkspace.test_fresh_format_seven_and_current_service_restart_preserve_namespace"
+        ]
+      }
+    ],
+    "recall": [
+      {
+        "module": "tests.test_org_arrival_recall.Recall",
+        "defined_ids": [
+          "tests.test_org_arrival_recall.Recall.test_current_signed_anchor_uses_actual_authorized_communication",
+          "tests.test_org_arrival_recall.Recall.test_repeated_owner_questions_keep_their_original_sources_but_not_derived_answers",
+          "tests.test_org_arrival_recall.Recall.test_exact_signed_recall_seeks_known_messages_not_every_current_peer",
+          "tests.test_org_arrival_recall.Recall.test_exact_ids_preserve_order_past_the_first_page_and_reject_invalid_lists",
+          "tests.test_org_arrival_recall.Recall.test_other_participants_isolated_sensitive_and_simulated_events_are_omitted",
+          "tests.test_org_arrival_recall.Recall.test_peer_group_meet_and_wrong_seat_cannot_use_owner_recall",
+          "tests.test_org_arrival_recall.Recall.test_correcting_the_original_during_delivery_also_invalidates_its_answer",
+          "tests.test_org_arrival_recall.Recall.test_rejoining_a_group_cannot_restore_prior_anchor",
+          "tests.test_org_arrival_recall.Recall.test_stale_source_and_actual_credentials_never_close_a_different_question",
+          "tests.test_org_arrival_recall.Recall.test_paused_blind_or_departed_seat_cannot_read_or_complete",
+          "tests.test_org_arrival_recall.Recall.test_changed_role_blocks_old_recall_including_the_new_message",
+          "tests.test_org_arrival_recall.Recall.test_rollback_and_lost_success_receipt_are_idempotent_after_reopen",
+          "tests.test_org_arrival_recall.Recall.test_receipt_is_a_read_only_exact_match_even_when_the_lookup_is_isolated",
+          "tests.test_org_arrival_recall.Recall.test_receipt_confirms_only_the_exact_current_authored_peer_reply",
+          "tests.test_org_arrival_recall.Recall.test_receipt_confirms_only_the_exact_current_authored_group_reply",
+          "tests.test_org_arrival_recall.Recall.test_receipt_respects_busy_paused_and_superseded_mail"
+        ]
+      },
+      {
+        "module": "tests.test_org_arrival_recall.Combined",
+        "defined_ids": [
+          "tests.test_org_arrival_recall.Combined.test_room_loss_between_vector_preflight_and_commit_prevents_delivery",
+          "tests.test_org_arrival_recall.Combined.test_unchanged_search_and_exact_recall_revalidate_independently"
+        ]
+      }
+    ],
+    "source": [
+      {
+        "module": "tests.test_agent_chat.Channels.test_group_reply_receipt_still_annotates_its_exact_observation",
+        "defined_ids": [
+          "tests.test_agent_chat.Channels.test_group_reply_receipt_still_annotates_its_exact_observation"
+        ]
+      },
+      {
+        "module": "tests.test_agent_chat.Channels.test_mixed_signed_events_lost_reply_and_exact_typed_local_copy",
+        "defined_ids": [
+          "tests.test_agent_chat.Channels.test_mixed_signed_events_lost_reply_and_exact_typed_local_copy"
+        ]
+      },
+      {
+        "module": "tests.test_agent_chat.Channels.test_signed_coordinator_conversation_marks_current_amendments",
+        "defined_ids": [
+          "tests.test_agent_chat.Channels.test_signed_coordinator_conversation_marks_current_amendments"
+        ]
+      }
+    ],
+    "discussion": [
+      {
+        "module": "tests.test_org_conversation_dirty_scale.DirtyNavigation.test_dirty_archive_does_not_scan_current_room_history",
+        "defined_ids": [
+          "tests.test_org_conversation_dirty_scale.DirtyNavigation.test_dirty_archive_does_not_scan_current_room_history"
+        ]
+      },
+      {
+        "module": "tests.test_cloud_discussions.Discussion.test_owner_edit_historical_source_marker_is_not_inferred_from_text",
+        "defined_ids": [
+          "tests.test_cloud_discussions.Discussion.test_owner_edit_historical_source_marker_is_not_inferred_from_text"
+        ]
+      },
+      {
+        "module": "tests.test_cloud_discussions.Discussion.test_read_only_legacy_and_ordered_backfill_have_identical_outputs",
+        "defined_ids": [
+          "tests.test_cloud_discussions.Discussion.test_read_only_legacy_and_ordered_backfill_have_identical_outputs"
+        ]
+      },
+      {
+        "module": "tests.test_cloud_discussions.Discussion.test_trash_restore_and_rollback_reuse_the_original_branch",
+        "defined_ids": [
+          "tests.test_cloud_discussions.Discussion.test_trash_restore_and_rollback_reuse_the_original_branch"
+        ]
+      }
+    ]
+  }
+}

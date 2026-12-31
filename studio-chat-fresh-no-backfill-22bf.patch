@@ -1,0 +1,119 @@
+diff --git a/studio/org_chat.py b/studio/org_chat.py
+index 908838e69d07ea2b716fa8bc9d82aac929f595af..5ffa4db7e19626aae6d2b3ed77914dcb3235b706 100644
+--- a/studio/org_chat.py
++++ b/studio/org_chat.py
+@@ -61,7 +61,6 @@
+  PRIMARY KEY(report,message)
+ );
+ CREATE TABLE IF NOT EXISTS org_chat_seen(thread TEXT PRIMARY KEY, through BIGINT NOT NULL);
+-CREATE TABLE IF NOT EXISTS org_chat_origin(first_new BIGINT PRIMARY KEY);
+ """
+ PAGE = 40
+ 
+@@ -109,7 +108,7 @@
+     return "pair:" + ":".join(sorted((a, b)))
+ 
+ 
+-def record(db, key, sender, kind, peer, *, historical=False):
++def record(db, key, sender, kind, peer):
+     if sender == "owner" and peer and kind in ("message", "decision"):
+         thread = "dm:" + peer
+     elif (kind == "owner" or (kind == "owner_update" and peer == "owner")) and sender not in ("owner", "studio"):
+@@ -121,29 +120,6 @@
+     db.execute("INSERT INTO org_chat_log(event_id,thread) VALUES(%s,%s) ON CONFLICT(event_id) DO NOTHING", (key,thread))
+ 
+ 
+-def upgrade(db):
+-    """Keep legacy activity intact. Never present a time match as a confirmed reply."""
+-    from . import org_discussions
+-    org_discussions.upgrade(db)
+-    if db.execute("SELECT 1 FROM org_chat_origin").fetchone():
+-        return
+-    db.execute("INSERT INTO org_chat_origin SELECT coalesce(max(id),0)+1 FROM org_events")
+-    for row in db.execute("""SELECT id,member_id,kind,peer_id FROM org_events
+-                WHERE kind IN ('message','decision','handoff','owner','owner_update','recognize','coach')"""):
+-        record(db, *row, historical=True)
+-    # Only include a report if the pre-chat question had been read, and the
+-    # first completed, non-Standup turn began after it. Old data has no reply IDs.
+-    db.execute("""INSERT INTO org_chat_log(event_id,thread,inferred)
+-        SELECT r.id,'dm:'||m.peer_id,1 FROM org_events m
+-        JOIN org_turns t ON t.id=(
+-            SELECT a.id FROM org_turns a WHERE a.member_id=m.peer_id
+-            AND a.status='completed' AND a.finished_at>=m.created_at
+-            ORDER BY a.finished_at,a.id LIMIT 1)
+-        JOIN org_events r ON r.member_id=m.peer_id AND r.created_at=t.finished_at
+-        WHERE m.kind='message' AND m.member_id='owner' AND m.unread=0
+-          AND t.started_at>=m.created_at AND r.id>m.id AND r.kind IN ('progress','waiting','blocked') ON CONFLICT(event_id) DO NOTHING""")
+-
+-
+ def answer(db, actor, report, messages, *, mirror=False):
+     """Bind a committed answer to the exact owner inputs present on this turn."""
+     bound=False
+diff --git a/studio/org_store.py b/studio/org_store.py
+index 5640f08872ec02583ee3cc3ea690b05c4bbbb29c..a276ece4668b6dfb59914c26d8ca00eaee6ea417 100644
+--- a/studio/org_store.py
++++ b/studio/org_store.py
+@@ -123,7 +123,7 @@
+     """Fresh native schema. Each module owns its DDL and FK dependencies."""
+     now = int(time.time() if now is None else now)
+     from . import org_app_forms, org_apps, org_app_chat, org_app_results, app_native, app_directory
+-    from . import org_chat, org_decisions, org_guide_catalog, org_signoffs
++    from . import org_chat, org_decisions, org_discussions, org_guide_catalog, org_signoffs
+     from . import org_readers, org_projects, org_growth, org_semantic, org_agenda, org_inboxes
+     from . import org_cases, org_improve
+     from . import org_arrivals, org_peer_access, org_peers, org_shared_work, org_storyboard
+@@ -204,7 +204,7 @@
+     org_replies.install(db)
+     org_appearance.install(db)
+     org_appearance_render.install(db)
+-    org_chat.upgrade(db)
++    org_discussions.upgrade(db)
+     org_task_threads.install(db)
+     org_field_reports.install(db)
+     org_app_forms.install(db)
+diff --git a/tests/test_org_roster.py b/tests/test_org_roster.py
+index daf60872e245c0d3d13fd61eea29c12fd87940a7..e5ebae3b9c691999e252c5fefa428977cc409698 100644
+--- a/tests/test_org_roster.py
++++ b/tests/test_org_roster.py
+@@ -13,18 +13,29 @@
+ 
+ class RosterTests(TestCase):
+     def test_workspace_bootstrap_rolls_back_schema_and_team_together(self):
+-        from studio import org_store
+-        with pg_pool(shared=True) as pool:
+-            with seeded_roster.workspace("demo",now=100):
+-                with patch("studio.org_chat.upgrade",side_effect=RuntimeError("interrupted")):
+-                    with self.assertRaisesRegex(RuntimeError,"interrupted"):
+-                        pg_workspace.Workspace(pool)
+-                with pool.connection() as pg:
+-                    self.assertIsNone(pg.execute("SELECT to_regclass('org_members')").fetchone()[0])
+-                w=pg_workspace.Workspace(pool)
+-                cold=pg_workspace.Workspace(pool)
+-            with org_store.database(cold) as db:
+-                self.assertEqual(db.execute("SELECT count(*) FROM org_members").fetchone()[0],len(self.members()))
++        from studio import org_discussions, org_store
++        with pg_pool(shared=True) as pool:
++            with seeded_roster.workspace("demo",now=100):
++                with patch.object(org_discussions,"upgrade",side_effect=RuntimeError("interrupted")):
++                    with self.assertRaisesRegex(RuntimeError,"interrupted"):
++                        pg_workspace.Workspace(pool)
++                with pool.connection() as pg:
++                    self.assertIsNone(pg.execute("SELECT to_regclass('org_members')").fetchone()[0])
++                install=org_discussions.upgrade
++                def fresh(db):
++                    self.assertEqual(db.execute("SELECT count(*) FROM org_events").fetchone()[0],0)
++                    self.assertEqual(db.execute("SELECT count(*) FROM org_chat_log").fetchone()[0],0)
++                    self.assertFalse(db.table_exists("org_chat_origin"))
++                    return install(db)
++                with patch.object(org_discussions,"upgrade",side_effect=fresh) as startup:
++                    w=pg_workspace.Workspace(pool)
++                    cold=pg_workspace.Workspace(pool)
++                startup.assert_called_once()
++            with org_store.database(cold) as db:
++                self.assertEqual(db.execute("SELECT count(*) FROM org_members").fetchone()[0],len(self.members()))
++                self.assertTrue(db.table_exists("org_discussion_rooms"))
++                self.assertTrue(db.table_exists("org_discussion_posts"))
++                self.assertFalse(db.table_exists("org_chat_origin"))
+ 
+     def setUp(self):
+         self.pool=self.enterContext(pg_pool())
