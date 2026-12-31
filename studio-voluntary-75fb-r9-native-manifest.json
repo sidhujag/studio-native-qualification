@@ -1,0 +1,57 @@
+{
+  "base": "75fb731fb277dc61fc42693dafad97ced17266ba",
+  "lanes": {
+    "effect_context": [
+      {
+        "defined_ids": [
+          "tests.test_agent_reminders.Reminders.test_actual_local_effects_are_searchable_before_wake_without_rewriting_authored_text",
+          "tests.test_agent_reminders.Reminders.test_all_native_wire_parsers_preserve_prose_and_optional_timer",
+          "tests.test_agent_reminders.Reminders.test_explicit_cancel_only_pending_and_other_work_unchanged",
+          "tests.test_agent_reminders.Reminders.test_independent_timer_and_actual_work_continue_then_wake_after_restart",
+          "tests.test_agent_reminders.Reminders.test_live_and_meet_local_grant_effect_retries_only_observer_read",
+          "tests.test_agent_reminders.Reminders.test_live_own_effects_refuse_configured_keys_before_local_mutation",
+          "tests.test_agent_reminders.Reminders.test_many_actual_local_effects_share_one_session_without_truncating_or_rearming",
+          "tests.test_agent_reminders.Reminders.test_no_approval_and_replaced_standing_cannot_schedule_or_wake",
+          "tests.test_agent_reminders.Reminders.test_reference_fleet_polls_other_work_then_due_reminder",
+          "tests.test_agent_reminders.Reminders.test_same_operation_replay_never_rearms_or_moves_deadline",
+          "tests.test_agent_reminders.Reminders.test_timer_does_not_supply_unrelated_result_and_invalid_timer_keeps_prose"
+        ],
+        "module": "tests.test_agent_reminders"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_notepad.Notepad.test_concurrent_pad_change_preserves_other_effect_and_never_overwrites_stale_selection",
+          "tests.test_agent_notepad.Notepad.test_full_unicode_pad_reads_through_existing_exact_continuation",
+          "tests.test_agent_notepad.Notepad.test_note_only_is_not_completed_work_and_invalid_note_does_not_cancel_words",
+          "tests.test_agent_notepad.Notepad.test_same_current_note_search_exact_open_and_clear_preserve_other_notes",
+          "tests.test_agent_notepad.Notepad.test_text_and_iterative_native_turn_rewrite_recall_and_cold_replay"
+        ],
+        "module": "tests.test_agent_notepad"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_signed_tool_recall.SignedToolRecall.test_signed_catalog_read_observation",
+          "tests.test_agent_signed_tool_recall.SignedToolRecall.test_signed_own_attendance_observation"
+        ],
+        "module": "tests.test_agent_signed_tool_recall"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_own_status_context.OwnStatus.test_actual_active_work_switch_and_schedule_without_reporter_or_private_arguments",
+          "tests.test_agent_own_status_context.OwnStatus.test_fresh_idle_is_implicit_but_working_to_idle_is_a_real_update",
+          "tests.test_agent_own_status_context.OwnStatus.test_native_stream_only_updates_changed_private_status_without_a_response"
+        ],
+        "module": "tests.test_agent_own_status_context"
+      }
+    ],
+    "rtc_effect_context": [
+      {
+        "defined_ids": [
+          "tests.test_agent_anam_transport.SignedMedia.test_actual_meet_local_tool_result_remains_private_and_reopenable"
+        ],
+        "module": "tests.test_agent_anam_transport.SignedMedia.test_actual_meet_local_tool_result_remains_private_and_reopenable"
+      }
+    ]
+  },
+  "tree": "abc2cbae01798238d94ace6d365f277f57866d22"
+}
