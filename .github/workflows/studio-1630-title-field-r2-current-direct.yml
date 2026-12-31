@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: 662c529705f62ecdaaa9369a3ab964ddb921b24e
-  STUDIO_QUAL_TREE: 902b5606f586ef7a846d4c5f709b47200788fa24
+  STUDIO_QUAL_HEAD: fe06b4f6619611eca6dc3058b5c17cef4c5431c5
+  STUDIO_QUAL_TREE: fa8cd8025f6c2cf60a9fb229b9b3b5719e5a05c0
 jobs:
   exact-native:
     strategy:
@@ -65,9 +65,9 @@ jobs:
           test "$(git -C source hash-object 'tests/apps_find.cjs')" = 19d8a713b0fa7d2cba0a3b8a2075aed1783ea604
           test "$(git -C source hash-object 'portal/participants.css')" = 9e5e93a4e590a0b3cc30b21151e91fc658fb6284
           test "$(git -C source hash-object 'portal/apps.css')" = ee8a031142cb4d5cf603e7da494ca0cd1a795304
-          test "$(git -C source hash-object 'portal/ui.js')" = db8c7cbe5c19c965bd2a6e73b4715e7a55f1947a
+          test "$(git -C source hash-object 'portal/ui.js')" = 744875837f724e58e44f3956552adcf9a7ed1235
           test "$(git -C source hash-object 'portal/style.css')" = 1984664b7b9dc12d2875f222adffe93486fee96b
-          test "$(git -C source hash-object 'portal/app.js')" = a21bcb5f870202fe4f10bb751e67dc66121daeb6
+          test "$(git -C source hash-object 'portal/app.js')" = cd7c9796a7504ef38a9a9c62e527688cf1af1153
           test "$(git -C source hash-object 'portal/index.html')" = d8e3126c219370fe734e13e7188dc0a652f9435f
           # Exact previously successful test-only adapter from the qualification repo.
           # It runs exclusively on this authorized disposable runner, below the same
@@ -131,20 +131,7 @@ jobs:
               run_group operation_reading_identity 10 '^App operation picker (retains selected exact identity in opened form|distinguishes clipped provider descriptions)' tests/apps_panel.cjs
               run_group exact_blank_form 4 '^Share blank form · exact selected operation identity ' tests/apps_panel.cjs
               if [ "$ENGINE" = chromium ]; then
-                run_group exact_pure_field_names 2 '^Result (field labels normalize each ordinary formatted key only once|labels preserve exact raw keys and all cascading quoted collisions)
-            *) exit 1 ;;
-          esac
-          test "$failed" = 0
-          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
-          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
-          git diff --quiet
-          test -z "$(git status --porcelain)"
-          SH
-          sudo chown -R studio_webkit:studio_webkit "$work"
-          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
-
- tests/apps_field_names_prepared.cjs
+                run_group exact_pure_field_names 2 '^Result (field labels normalize each ordinary formatted key only once|labels preserve exact raw keys and all cascading quoted collisions)$' tests/apps_field_names_prepared.cjs
               fi ;;
             *) exit 1 ;;
           esac
@@ -157,4 +144,3 @@ jobs:
           SH
           sudo chown -R studio_webkit:studio_webkit "$work"
           sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
-
