@@ -1,0 +1,28 @@
+{
+  "base": "d550072be84b690304122ea6f2e4d5759b2f56ca",
+  "tree": "0e64f2969974a2c984c22b2f42fcdd11b34082a6",
+  "files": [
+    {
+      "path": "studio/agent_session_controls.py",
+      "pre": "74818b3062beae2a4adf02eb7ffb4989478f056e",
+      "edits": [
+        {
+          "old": "    history = 0\n    for (ref,) in refs:\n        job = db.execute(managed._QUERY,(actor,ref)).fetchone()",
+          "new": "    # Retired epochs and replaced grants cannot pass _live(). Check these\n    # facts on each exact request without changing the ordered history scan.\n    current = managed._QUERY+\"\"\" AND EXISTS(SELECT 1 FROM person WHERE epoch=j.epoch AND NOT paused)\n        AND EXISTS(SELECT 1 FROM agent_model_grants\n                   WHERE actor=r.actor AND route=r.route AND generation=j.generation)\"\"\"\n    history = 0\n    for (ref,) in refs:\n        job = db.execute(current,(actor,ref)).fetchone()"
+        }
+      ],
+      "post": "ead76f4f79071b8634abec8ebe1838017b931565"
+    },
+    {
+      "path": "tests/test_agent_session_controls.py",
+      "pre": "a65b9c04c32fc2f47088615e9561b914fad6d4e5",
+      "edits": [
+        {
+          "old": "    def test_only_owner_origin_and_the_exact_signed_seat_can_steer(self):\n",
+          "new": "    def test_owner_menu_skips_retired_session_epochs_and_grants(self):\n        def terminal(operation):\n            result=managed.use(self.agent,self.entry,base.PURPOSE,base.ARGS,operation,\n                               current=lambda db:True,owner=True)\n            self.assertEqual(result[\"state\"],\"waiting\")\n            status=next(e for e in control.menu(self.agent) if e[\"method\"]==\"sandbox_status\")\n            self.assertEqual(status[\"job\"],result[\"job\"])\n            self.records[-1][\"status\"]=\"idle\"\n            self.records[-1][\"spend_control\"][\"consumed\"]=3\n            self.now+=61\n            self.assertEqual(managed.reconcile(Agent(self.agent.path)),\"completed\")\n            return status\n\n        old_epoch=terminal(\"sample\")\n        self.agent.pause();self.agent.resume()\n        self.entry,=managed.menu(self.agent)\n        old_grant=terminal(\"generation-history\")\n        self.grant()\n        current=terminal(\"current-history\")\n        active=managed.use(self.agent,self.entry,base.PURPOSE,base.ARGS,\"current-active\",\n                           current=lambda db:True,owner=True)\n        self.assertEqual(active[\"state\"],\"waiting\")\n        before=list(self.wire)\n        with patch.object(managed,\"_live\",wraps=managed._live) as checks:\n            offers=control.menu(self.agent)\n        self.assertEqual([e[\"job\"] for e in offers],[active[\"job\"]]*3+[current[\"job\"]])\n        self.assertEqual([e[\"method\"] for e in offers],[*control.METHODS,\"sandbox_status\"])\n        for i,entry in enumerate((old_epoch,old_grant)):\n            self.assertEqual(self.act(entry,op=f\"retired-status-{i}\"),dict(state=\"held\"))\n            self.assertEqual(control.status(self.agent,entry[\"job\"])[\"state\"],\"completed\")\n        self.assertIn(\"completed\",self.act(current,op=\"current-status\")[\"summary\"])\n        self.assertEqual(self.wire,before)\n        self.assertEqual(checks.call_count,2,\"Owner session menu reopened retired plans\")\n\n    def test_only_owner_origin_and_the_exact_signed_seat_can_steer(self):\n"
+        }
+      ],
+      "post": "d79f42688e03d38b50ec4b1fba62969209d10091"
+    }
+  ]
+}
