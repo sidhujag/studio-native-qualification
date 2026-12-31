@@ -1,0 +1,124 @@
+name: Studio exact local open Live session and independent work context qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-local-live-self-status-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: a5546e5f19ee44059f4ca7e2be7e9d7ed29184a4
+  STUDIO_QUAL_TREE: 29774876c223e938128a21a084b7e609e09c0030
+  STUDIO_QUAL_BASE_TREE: 94f94fc2e129c20c8fe1bf8f410d94a95c9bef6f
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [test_agent_active_call_context, test_agent_own_status_context, test_live_observer, test_agent_live, test_agent_private_status_credentials, test_agent_autonomy_scenarios, test_live_context_refresh, test_agent_call_memory]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact public source and disposable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-local-reminder.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_BASE_TREE"
+          test -z "$(git -C source status --porcelain)"
+          patch="$ci/studio-local-live-self-status-a554.patch"
+          test "$(wc -c < "$patch")" = "12789"
+          test "$(git hash-object "$patch")" = "f28f69230dda5f8b1ea5b1f94e5033b9e2ccff83"
+          printf '%s  %s\n' '0b1e9b5f688a87d800f0903d37b3c8530b772ee1443a027ef2882b1385c3dba7' "$patch" | sha256sum -c -
+          git -C source apply --index "$patch"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          git -C source diff --exit-code
+          while read -r hash path; do
+            test "$(git -C source hash-object "$path")" = "$hash"
+          done <<'PINS'
+          8afc5a4eb68424d17fc6811db2801eb4aed10dbc studio/agent_context.py
+          ae321b5f5cbdb29f3563fa86ab3b9aff51c2391c studio/agent_live.py
+          55a71d19c55e95149e09bfeed601e74b4af885dc studio/agent_activity.py
+          71512f1b28ee24ca40a5cd20f91103e34f15525b studio/agent_inference.py
+          6ab3b04fe8c06312fe1d91a06aac8fc9530c944b studio/agent_call_memory.py
+          15c32b70157ad5be73197a3d2566678850af892b studio/agent_live_sdk.py
+          31750cf847cb658479d4fc17004f4929b6f9b886 studio/agent_notepad.py
+          8321949038a9d1eae1396bc96b5aab0deae7a194 studio/agent_reminders.py
+          6a626c77dfcd4b4548f6075167d08ad3b739ef00 tests/test_agent_unified_experience.py
+          3f47f29cda7fece7b14acfb11d9e8ff3b3c1beef tests/native_work_fixture.py
+          1150cfa0b2436f22a2fd49854be2ad0ca1750d9f tests/borrowed_fixture.py
+          dee0c43907acec0294442b877b5c552dbc0600b6 pyproject.toml
+          4190da6e59e0fc48ae78cc4c7565a32ede4cce95 tests/test_agent_active_call_context.py
+          e5e9b8ce0b7cd2f1ba2c2c072cdce28e4026b0bd tests/test_agent_own_status_context.py
+          35407f50fd5ea4cf95109c1d2af52a9580832d1e tests/test_live_observer.py
+          bd085c14a002447d4066530e58e3c2a71cc45949 tests/test_agent_live.py
+          36f6a9a683028c14b77053afc8a4780c887e592a tests/test_agent_private_status_credentials.py
+          b80b6cd7f3fe5953ad6045fcdaaecaa4e6283fa5 tests/test_agent_autonomy_scenarios.py
+          2ac45c92bd2a24c56a10f65a9d7d662a6723f6f0 tests/test_live_context_refresh.py
+          8437920e8368fb8cba347c6cb720e19a721b1d4f tests/test_agent_call_memory.py
+          PINS
+          # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          while read -r bytes blob sha path; do
+            test "$(wc -c < "$ci/$path")" = "$bytes"
+            test "$(git hash-object "$ci/$path")" = "$blob"
+            printf '%s  %s\n' "$sha" "$ci/$path" | sha256sum -c -
+            cp "$ci/$path" "$work/$path"
+          done <<'ARTIFACTS'
+          9198 100d27580336855e8a9cff7006def3663fbb1216 3687373f9531eaf14de9f415a4457727969ddb869cfa74452a5fa36a3e5937d6 studio-local-live-self-status-native-manifest.json
+          5032 e9333491f8b9d2a6949ee0aa87d26246ced2a49f 2da7e5825e790afe96aa7e97006ef0371050f67f60d9b2ca791560daa97aee40 studio-local-live-self-status-native-runner.sh
+          ARTIFACTS
+          mv "$work/studio-local-live-self-status-native-runner.sh" "$work/run-local.sh"
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-local.sh"

@@ -1,0 +1,227 @@
+diff --git a/studio/agent_context.py b/studio/agent_context.py
+index bf1801b..8afc5a4 100644
+--- a/studio/agent_context.py
++++ b/studio/agent_context.py
+@@ -24,7 +24,7 @@ SHARED=("studio_chat","studio_callbacks")
+ 
+ def self_status(db,actor,now,goal="",*,starting=False):
+     """The actor's current local activity, not a new task or memory store."""
+-    from . import agent_activity
++    from . import agent_activity,agent_live
+     from .agent_recall import _safe
+     person=db.execute("SELECT actor,paused FROM person").fetchone()
+     if not person or person["actor"]!=actor:
+@@ -35,6 +35,8 @@ def self_status(db,actor,now,goal="",*,starting=False):
+     if starting and goal and state != "paused":
+         state="working"
+     status=dict(source="actor_local_activity",status=state)
++    if live_session:=agent_live.known_open_session(db,actor,now):
++        status["local_live_session"]=live_session
+     if state=="working":
+         # A new active task may not yet have authored history. Read only
+         # existing local work leases, not queued tasks, briefs or arguments.
+diff --git a/studio/agent_live.py b/studio/agent_live.py
+index cdd6e6e..ae321b5 100644
+--- a/studio/agent_live.py
++++ b/studio/agent_live.py
+@@ -83,10 +83,14 @@ def _revoked(db,call):
+ 
+ 
+ def _seat(db, agent):
++    return _seat_identity(db, agent.identity)
++
++
++def _seat_identity(db, identity):
+     link = wire._link(db)
+     _require(link and link["state"] == "placed" and link["id"] and link["member"])
+     return dict(workspace=link["workspace"], reference=link["reference"], member=link["member"],
+-                identity=agent.identity, public_key=wire.seed(db), origin=link["origin"])
++                identity=identity, public_key=wire.seed(db), origin=link["origin"])
+ 
+ 
+ def _child_slot(parent, cfg, record, *, socket=False):
+@@ -104,10 +108,15 @@ def _child_slot(parent, cfg, record, *, socket=False):
+ 
+ 
+ def _source(db, agent, cfg):
+-    _require(cfg.voice is True and cfg.live_route.startswith("openai:") and not any(
++    _require(cfg.voice is True)
++    return _route_source(db, agent.actor, cfg.live_route)
++
++
++def _route_source(db, actor, route):
++    _require(route.startswith("openai:") and not any(
+         os.getenv(k) for k in ("OPENAI_CUSTOM_HEADERS", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID")))
+     row = db.execute("""SELECT * FROM agent_model_grants WHERE actor=? AND route=?
+-                         AND private=1 AND budget IS NULL""", (agent.actor, cfg.live_route)).fetchone()
++                         AND private=1 AND budget IS NULL""", (actor, route)).fetchone()
+     _require(row and row["key_env"].startswith("~") and "low" in json.loads(row["efforts"]))
+     keys, pin = pools.resolve(row["key_env"], row["route"])
+     _require(keys and pin == row["pin"])
+@@ -145,7 +154,11 @@ def _authorization(db, agent, cfg, record, child, media_id=""):
+         _require(db.execute("SELECT 1 FROM operator_start WHERE reference=?", (who["reference"],)).fetchone())
+     _, _, epoch = hiring._authority(db, cfg)
+     row, keys = _source(db, agent, cfg)
+-    instructions = _private(db) if record["channel"] == "Studio call" else ""
++    return _approval(db, who, epoch, row, keys, record["channel"], media_id)
++
++
++def _approval(db, who, epoch, row, keys, channel, media_id):
++    instructions = _private(db) if channel == "Studio call" else ""
+     _require(not media_id or media_id.startswith("anam-"))  # Reference worker installs only Anam.
+     account = agent_anam_account.current(db) if media_id else None
+     media = agent_anam_account.selected(db,account,media_id) if account else None
+@@ -161,6 +174,30 @@ def _authorization(db, agent, cfg, record, child, media_id=""):
+     return row, keys, pin, instructions, account, media
+ 
+ 
++def known_open_session(db, actor, now):
++    """The current local open receipt, not a remote attendance assertion."""
++    if not db.execute("SELECT 1 FROM sqlite_master WHERE name='agent_live_calls'").fetchone():
++        return None
++    call=db.execute("""SELECT c.*,r.route FROM agent_live_calls c JOIN agent_model_runs r
++        ON r.request_id=c.request WHERE r.actor=? AND r.kind='live' AND c.state='open' AND c.session IS NOT NULL
++        AND c.expires>?""",(actor,now)).fetchone()
++    if not call or _revoked(db,call):
++        return None
++    person=db.execute("SELECT identity,epoch FROM person WHERE actor=? AND NOT paused",(actor,)).fetchone()
++    if not person:
++        return None
++    try:
++        who=_seat_identity(db,person["identity"])
++        _require(digest(who)==call["seat"])
++        row,keys=_route_source(db,actor,call["route"])
++        media_id="" if call["model"]==client_live.MODEL else call["model"]
++        _,_,pin,_,_,_=_approval(db,who,person["epoch"],row,keys,call["channel"],media_id)
++        _require(pin==call["approval"])
++    except (ValueError,OSError):
++        return None
++    return dict(channel=call["channel"],state="open")
++
++
+ def _remaining(db, row, now):
+     used, _, pending = ai._window(db, row["payer"], now)
+     left = ai.remaining_calls(row["calls"], used)
+diff --git a/tests/test_agent_active_call_context.py b/tests/test_agent_active_call_context.py
+index 10dcec7..4190da6 100644
+--- a/tests/test_agent_active_call_context.py
++++ b/tests/test_agent_active_call_context.py
+@@ -75,6 +75,7 @@ class ActiveCallContext(TestCase):
+         self.assertFalse(unused)
+         view=status(private_status)
+         self.assertEqual(view["status"],"working")
++        self.assertEqual(view["local_live_session"],dict(channel="Meet",state="open"))
+         self.assertEqual(view["allowance"][experience.ROUTE]["remaining_calls"],cap)
+         live_route=call._cfg.live_route
+         # A known accepted provider-managed session consumes its rolling call
+@@ -96,6 +97,7 @@ class ActiveCallContext(TestCase):
+             body=json.loads(prompt)
+             present=status(kwargs["instructions"])
+             self.assertEqual(present["status"],"working")
++            self.assertEqual(present["local_live_session"],dict(channel="Meet",state="open"))
+             self.assertEqual(present["allowance"],{experience.ROUTE:dict(
+                 remaining_calls=cap-model.call_count+1,remaining_micros=None,state="ready")})
+             self.assertIn("Prepare the private lilac invoice.",str(present["active_objectives"]))
+diff --git a/tests/test_live_observer.py b/tests/test_live_observer.py
+index da33fce..35407f5 100644
+--- a/tests/test_live_observer.py
++++ b/tests/test_live_observer.py
+@@ -97,6 +97,98 @@ class EndedObserver(IsolatedAsyncioTestCase):
+             rows=db.execute("SELECT role,body FROM agent_private_captions ORDER BY rowid")
+             self.assertEqual(list(map(tuple,rows)),[("user","Question"),("draft","Answer")])
+ 
++    async def test_own_activity_distinguishes_current_open_receipt_from_work_and_settlement(self):
++        from studio import agent_context,agent_local,agent_models,agent_notepad,agent_recall
++        for method in ("socket.socket.connect","socket.getaddrinfo"):
++            self.enterContext(patch(method,side_effect=AssertionError("Offline only.")))
++        route="llama:synthetic-ordinary"
++        with self.agent.store(write=True) as db:
++            agent_inference.grant(db,self.agent.actor,route=route,private=True,calls=5,payer="ordinary")
++            agent_notepad.write(db,self.agent.actor,dict(text="Healthy separate working note."),now=agent_local.now())
++        self.agent.prefer(route)
++        def current(now=None):
++            with self.agent.store() as db:
++                return agent_context.self_status(db,self.agent.actor,now if now is not None else agent_local.now())
++        def receipt(channel): return dict(channel=channel,state="open")
++        self.assertTrue(self.grant.current())
++        self.assertEqual(current(),dict(source="actor_local_activity",status="idle",
++                                        local_live_session=receipt("Studio call")))
++        self.assertNotIn("local_live_session",current(self.grant._record["expires"]))
++        with self.agent.store() as db:
++            self.assertIsNone(agent_context.self_status(db,"another-actor",agent_local.now()))
++        relay=agent_live_sdk._Relay(self.grant,None,None,set(),"s1")
++        def status(instructions):
++            return json.JSONDecoder().raw_decode(instructions.split("Current own local activity: ",1)[1])[0]
++        _,_,admit=relay._renderer_context("",set())
++        rendered,_=admit()
++        self.assertEqual(status(rendered)["local_live_session"],receipt("Studio call"))
++        seen=[]
++        def fake(model,prompt,**kwargs):
++            view=status(kwargs["instructions"])
++            self.assertEqual(view["status"],"working")
++            self.assertNotIn(self.grant.ticket,kwargs["instructions"])
++            self.assertNotIn(self.grant.api_key,kwargs["instructions"])
++            seen.append(view.get("local_live_session"))
++            return agent_models.NativeTurn("I considered the separate work."),(30,8)
++        with patch.object(agent_models,"complete",side_effect=fake) as model:
++            for i in range(2):
++                goal=self.agent.goal("Consider a separate local task.")
++                self.assertEqual(self.agent.run(goal=goal,route=route)["state"],"completed")
++                if not i:
++                    self.assertTrue(self.grant.current())
++                    self.grant.settle({"seconds":1},final=True)
++                    self.grant.end_observer("s1",closed=True)
++                    self.assertNotIn("local_live_session",current())
++            self.assertEqual(model.call_count,2)
++        self.assertEqual(seen,[receipt("Studio call"),None])
++        cfg=self.grant._cfg
++        record=dict(self.grant._record,channel="Meet",ticket="n"*32,nonce="b"*64,
++                    expires=agent_local.now()+300)
++        with patch.object(agent_hiring,"_parent"):
++            second=agent_live.reserve(SimpleNamespace(slot=lambda name:self.agent.path),cfg,record)
++        self.assertNotIn("local_live_session",current())  # ready, not a session
++        second.dispatch()
++        self.assertNotIn("local_live_session",current())  # unknown, not a receipt
++        second.settle({"session_id":"s2"},final=False)
++        self.assertTrue(second.current())
++        self.assertEqual(current()["local_live_session"],receipt("Meet"))
++        sibling=self.agent.goal("Healthy independent active objective.")
++        with self.agent.store(write=True) as db:
++            db.execute("UPDATE goals SET lease=?,deadline=? WHERE id=?",
++                ("synthetic-sibling-lease",agent_local.now()+300,sibling))
++        view=current()
++        self.assertEqual(view["status"],"working")
++        self.assertEqual(view["active_objectives"],[dict(text="Healthy independent active objective.")])
++        self.assertEqual(view["local_live_session"],receipt("Meet"))
++        wire.voice(self.agent,self.send,enabled=False)
++        self.assertFalse(second.current())
++        self.assertNotIn("local_live_session",current())
++        self.assertEqual(current()["active_objectives"],view["active_objectives"])
++        with self.agent.store() as db:
++            row,=agent_recall.model_page(db,self.agent,dict(query="",cursor="",open=[agent_notepad.ID]))["items"]
++            self.assertEqual(row["text"],"Healthy separate working note.")
++
++    async def test_own_open_session_cannot_survive_changed_local_model_grant(self):
++        from studio import agent_context,agent_local
++        route=self.grant._cfg.live_route
++        def current():
++            with self.agent.store() as db:
++                return agent_context.self_status(db,self.agent.actor,agent_local.now())
++        self.assertTrue(self.grant.current())
++        self.assertEqual(current()["local_live_session"],dict(channel="Studio call",state="open"))
++        with self.agent.store(write=True) as db:
++            row=db.execute("SELECT * FROM agent_model_grants WHERE actor=? AND route=?",(self.agent.actor,route)).fetchone()
++            agent_inference.revoke(db,self.agent.actor,route)
++        self.assertFalse(self.grant.current())
++        self.assertNotIn("local_live_session",current())
++        with self.agent.store(write=True) as db:
++            agent_inference.grant(db,self.agent.actor,route=route,key_env=row["key_env"],private=True,
++                input_rate=2,output_rate=4,provider_managed=True,efforts=["low"])
++        self.assertFalse(self.grant.current())
++        self.assertNotIn("local_live_session",current())
++        with self.agent.store() as db:
++            self.assertEqual(db.execute("SELECT state FROM agent_live_calls").fetchone()[0],"open")
++
+     async def test_ordinary(self):
+         await self.finish(lambda reply:None,[10],closed=True)
+ 
