@@ -55,8 +55,8 @@ jobs:
           sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -j REJECT
           sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -j REJECT
           sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -j REJECT
-          sudo chown -R studio_meta:studio_meta "$work"
           cd source
+          sudo chown -R studio_meta:studio_meta "$work"
           sudo -u studio_meta env -i HOME=/home/studio_meta USER=studio_meta LOGNAME=studio_meta LANG=C.UTF-8 LC_ALL=C.UTF-8 PATH=/usr/bin:/bin python3 -I -B - <<'PY'
           import ast, pathlib, runpy, sys, unittest
           # Never import or execute build_portal, stage_call_assets, call_assets,

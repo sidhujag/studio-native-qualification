@@ -1,4 +1,4 @@
-name: Studio exact Inbox held current-head count and reading anchors R2
+name: Studio exact Inbox held current-head count and reading anchors R3
 on:
   workflow_dispatch:
   push:
@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: 479744639de9d073f1f493709f2d6061e8436268
-  STUDIO_QUAL_TREE: 4502d291c865fe1ae8e361d0d9ff31f9ff080c83
+  STUDIO_QUAL_HEAD: c00e8844bfbdd6b2d22180d32d001653a9f9491d
+  STUDIO_QUAL_TREE: 899b15b4b669f59dc0e2cbcc203c4def59c49cca
 jobs:
   exact-native:
     strategy:
@@ -57,7 +57,7 @@ jobs:
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
           test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git -C source rev-parse 'HEAD^{tree}')" = 4502d291c865fe1ae8e361d0d9ff31f9ff080c83
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 899b15b4b669f59dc0e2cbcc203c4def59c49cca
           test -z "$(git -C source status --porcelain)"
           test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
           test "$(git -C source hash-object 'portal/inbox.js')" = 03a51de8c3fe8c46743ca15a2772d92ce4c8fc52
@@ -89,7 +89,7 @@ jobs:
           set -euo pipefail
           cd "$WORK/source"
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 4502d291c865fe1ae8e361d0d9ff31f9ff080c83
+          test "$(git rev-parse 'HEAD^{tree}')" = 899b15b4b669f59dc0e2cbcc203c4def59c49cca
           test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
           git diff --quiet
           test -z "$(git diff --cached HEAD --name-only)"
@@ -134,7 +134,7 @@ jobs:
           esac
           test "$failed" = 0
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = 4502d291c865fe1ae8e361d0d9ff31f9ff080c83
+          test "$(git rev-parse 'HEAD^{tree}')" = 899b15b4b669f59dc0e2cbcc203c4def59c49cca
           test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
           git diff --quiet
           test -z "$(git diff --cached HEAD --name-only)"
