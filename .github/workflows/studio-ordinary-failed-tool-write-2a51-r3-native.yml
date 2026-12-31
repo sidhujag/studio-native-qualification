@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: 2a51bfb9aab5a2882899a73af6c95c4cf8e318dde
+  STUDIO_QUAL_HEAD: 2a51bfb9aab5a2882899a73af6c95c4cf8e318dd
   STUDIO_QUAL_TREE: 50ea884f0d85b167c9aad025b4e4df89bd94291d
 jobs:
   exact-native:
