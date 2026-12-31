@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: 8aae947f500b160e060f43735bb1b829545b44fd
-  STUDIO_QUAL_TREE: 76a035631c937b45b1872fac6e5da864bc73c6e1
+  STUDIO_QUAL_HEAD: 8d704bc8e856d2411e083cc20c2b84f5da34d26b
+  STUDIO_QUAL_TREE: b5c3a112cdb049f9d133ed97ff766cf15eb0e1a8
 jobs:
   exact-native:
     strategy:
@@ -44,6 +44,8 @@ jobs:
           test "$(git -C source hash-object studio/agent_tools.py)" = be33c6dcbc29b987183f361f95283084277928f0
           test "$(git -C source hash-object studio/agent_discovery.py)" = 5de6c9e736c4f282907929cb77b3b576da35ba23
           test "$(git -C source hash-object tests/test_agent_tools.py)" = b021d7b0d7ba4c0eb24fc17953a8a42a26f071a2
+          test "$(git -C source hash-object studio/agent.py)" = b94c240ef25d96f3a6035c187dd5dc29552b1af2
+          test "$(git -C source hash-object tests/test_agent_typed_replan.py)" = 88547e47d126cd5978aff8fcb870f64e89572688
           EXPECTED_TREE="$(git -C source write-tree)"
           test "$EXPECTED_TREE" = "$STUDIO_QUAL_TREE"
           git -C source diff --exit-code
