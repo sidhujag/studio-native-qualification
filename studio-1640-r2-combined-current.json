@@ -1,0 +1,50 @@
+{
+  "live": {
+    "path": "studio/agent_live.py",
+    "pre": "e60476e5f62369878ff6a8ea0440c1e6e774fd82",
+    "post": "ef28b7670898d664fef2ddd74e334f3b638a79e4",
+    "edits": [
+      {
+        "old": "    core = [item[\"view\"][\"thought\"] for item in agent_memory._seeds(db, cfg, agent_memory.owner(db), \"\")]",
+        "new": "    from .agent_notepad import ID\n    # A working pad can change during this call. Keep it in current local\n    # recall, not in the fixed opening approval for ordinary core notes.\n    cfg = dict(cfg, core=encode([key for key in json.loads(cfg[\"core\"]) if key != ID]))\n    core = [item[\"view\"][\"thought\"] for item in agent_memory._seeds(db, cfg, agent_memory.owner(db), \"\")]"
+      },
+      {
+        "old": "                if kind==\"note\":\n                    if self.context==\"private\":\n                        continue",
+        "new": "                if kind==\"note\":\n                    from .agent_notepad import ID\n                    if self.context==\"private\" and key!=ID:\n                        continue"
+      }
+    ]
+  },
+  "live_test": {
+    "path": "tests/test_agent_live.py",
+    "pre": "bd085c14a002447d4066530e58e3c2a71cc45949",
+    "post": "31c717d194fbad5a0ddf0de52a6dcc4796efb1dc",
+    "edits": [
+      {
+        "old": "    def test_personal_context_never_prepared_for_meet_and_excludes_unselected_notes(self):",
+        "new": "    def test_mutable_core_working_note_does_not_retire_current_private_call(self):\n        import json\n        from studio import agent_notepad\n        self.agent.memory(enabled=True)\n        first=\"Fictional ZirconPad working scratch.\"\n        second=\"Fictional AmberPad revised working scratch.\"\n        other=self.agent.remember(\"Retain this ordinary lavender preference.\")\n        with self.agent.store(write=True) as db:\n            self.assertTrue(agent_notepad.write(db,self.agent.actor,dict(text=first),now=self.now)[\"updated\"])\n        self.agent.memory(core=[agent_notepad.ID,other])\n        call=self.open()\n        self.outside(call.ticket,state=\"live\",seconds=0)\n        with patch.object(wire,\"https\",return_value=self.f.send):\n            self.assertTrue(call.current())\n            self.assertTrue(call.observer_current())\n            self.assertTrue(call.local_recall_allowed())\n            self.assertNotIn(first,call.instructions)\n            self.assertIn(\"lavender\",call.instructions)\n            initial=call.local_recall(json.dumps(dict(query=\"\",cursor=\"\",open=[agent_notepad.ID])))\n            self.assertIn(first,str(initial[\"result\"]))\n            frame,_=call.turn_reminders(\"ZirconPad\",())\n            self.assertIn(first,str(frame.projection()))\n            result=call.local_notepad(\"rewrite-pad\",json.dumps(dict(text=second)))\n            self.assertEqual(result,{\"result\":{\"id\":agent_notepad.ID,\"updated\":True}})\n            with self.agent.store() as db:\n                self.assertEqual(db.execute(\"SELECT text FROM memories WHERE id=?\",(agent_notepad.ID,)).fetchone()[0],second)\n            alive=call.current()\n            print(\"MUTABLE_CORE_PAD_LIVE_WITNESS\",dict(alive=alive,\n                   opened_old=first in call.instructions),flush=True)\n            self.assertTrue(alive,\"A successful mutable working note rewrite retired the current private call.\")\n            self.assertTrue(call.observer_current())\n            result=call.local_recall(json.dumps(dict(query=\"\",cursor=\"\",open=[agent_notepad.ID])))\n            self.assertIn(second,str(result[\"result\"]))\n            frame,_=call.turn_reminders(\"AmberPad\",())\n            self.assertIn(second,str(frame.projection()))\n            self.assertNotIn(first,str(frame.projection()))\n            # Clearing the scratch note also removes its mutable core choice;\n            # this must not retire the independent voice authority.\n            self.assertEqual(call.local_notepad(\"clear-pad\",'{\"text\":\"\"}'),\n                             {\"result\":{\"id\":agent_notepad.ID,\"updated\":True}})\n            self.assertTrue(call.current())\n            current=call.turn_reminders(\"AmberPad\",())\n            if current:\n                self.assertFalse(any(card[\"view\"][\"source_id\"]==agent_notepad.ID for card in current[0].cards))\n            # Deliberate removal of an ordinary approved opening note still\n            # retires the old private authority; no generic bypass.\n            self.agent.memory(core=[])\n            self.assertFalse(call.current())\n\n    def test_personal_context_never_prepared_for_meet_and_excludes_unselected_notes(self):"
+      }
+    ]
+  },
+  "memory": {
+    "path": "studio/agent_memory.py",
+    "pre": "8a25703cef3a9e1aa00a679f7f9c26a2948ce541",
+    "edits": [
+      {
+        "old": "        if not cfg or cfg[\"revision\"] != self.revision:\n            return False\n        if self.event and",
+        "new": "        if not cfg or cfg[\"revision\"] != self.revision:\n            return False\n        selected = set(json.loads(cfg[\"core\"]))\n        if any(card[\"view\"].get(\"kind\")==\"core\" and card[\"view\"].get(\"source_kind\")==\"note\"\n               and card[\"view\"][\"source_id\"] not in selected for card in self.cards):\n            return False\n        if self.event and"
+      }
+    ],
+    "post": "6e1cba61b30e86a1e0a549897ca7a74c09ed492a"
+  },
+  "recall_test": {
+    "path": "tests/test_meet_local_recall.py",
+    "pre": "c91372ef73c37f26aef5e320fa8de374f2746ed7",
+    "edits": [
+      {
+        "old": "    def test_renderer_meet_note_is_rechecked_on_each_reasoning_request(self):",
+        "new": "    def test_queued_core_working_pad_rechecks_current_selection(self):\n        from dataclasses import replace\n        from studio import agent_notepad\n        original=\"Fictional AmberPad selected working note.\"\n        changed=\"Fictional CopperPad changed working note.\"\n        for context in (\"private\",\"meet\"):\n            for case in (\"same-recreated\",\"changed\",\"deleted\",\"selected\",\"withdrawn\"):\n                with self.subTest(context=context,case=case):\n                    with self.agent.store(write=True) as db:\n                        agent_notepad.write(db,self.agent.actor,dict(text=\"\"),now=100)\n                        agent_notepad.write(db,self.agent.actor,dict(text=original),now=101)\n                    self.agent.memory(core=[self.key,agent_notepad.ID])\n                    grant=replace(self.grant,context=context)\n                    relay=agent_live_sdk._Relay(grant,NS(),None,set(),\"fixture\")\n                    text,_,admit=relay._renderer_context(\"AmberPad\",set())\n                    self.assertIn(original,text)\n                    if case in (\"same-recreated\",\"changed\",\"deleted\"):\n                        with self.agent.store(write=True) as db:\n                            if case==\"changed\":\n                                agent_notepad.write(db,self.agent.actor,dict(text=changed),now=102)\n                            else:\n                                agent_notepad.write(db,self.agent.actor,dict(text=\"\"),now=102)\n                                if case==\"same-recreated\":\n                                    agent_notepad.write(db,self.agent.actor,dict(text=original),now=103)\n                    elif case==\"withdrawn\":\n                        self.agent.memory(core=[self.key])\n                    fresh,_,_=relay._renderer_context(\"AmberPad\",set())\n                    late,_=admit()\n                    self.assertEqual(original in fresh,case==\"selected\")\n                    self.assertEqual(original in late,case==\"selected\")\n                    if case==\"changed\":\n                        self.assertIn(changed,fresh)\n                        self.assertNotIn(changed,late)\n                    if case==\"same-recreated\":\n                        # Explicit current local recall may still select the\n                        # new body even though it is no longer a core card.\n                        recalled=grant.local_recall(json.dumps(dict(query=\"\",cursor=\"\",open=[agent_notepad.ID])))\n                        self.assertIn(original,str(recalled[\"result\"]))\n\n    def test_renderer_meet_note_is_rechecked_on_each_reasoning_request(self):"
+      }
+    ],
+    "post": "2d1b11f737bb0320a8c72281827d4d918d9a52ae"
+  }
+}
