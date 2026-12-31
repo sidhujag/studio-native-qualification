@@ -1,0 +1,180 @@
+name: Studio exact shared Space release native ownership
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1362-f8-tab-overlay-qualification-browser.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: f8d0202ac6f9700dd4fdef8b86d98fc8a8604fdc
+  STUDIO_QUAL_TREE: 8dc5c39a964a0e94d1c072d5f8fc632b727f3dea
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [learning, chat, profile, participant, ime]
+        exclude:
+          - engine: webkit
+            lane: ime
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. No product or fixture overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 0dde73d989342fb44ca30770fbe93a182fb2a2a6
+          test -z "$(git -C source status --porcelain)"
+          # Exact isolated candidate patch only; no product branch publication.
+          printf %s 'ZGlmZiAtLWdpdCBhL3Rlc3RzL2Nsb3VkX3BvcnRhbC5janMgYi90ZXN0cy9jbG91ZF9wb3J0YWwuY2pzCmluZGV4IGEyZThjY2MuLmYyYjk4ZTUgMTAwNjQ0Ci0tLSBhL3Rlc3RzL2Nsb3VkX3BvcnRhbC5janMKKysrIGIvdGVzdHMvY2xvdWRfcG9ydGFsLmNqcwpAQCAtNjE1NzUsMyArNjE1NzUsMzYgQEAgZm9yKGNvbnN0IHdpZHRoIG9mIFszMjAsMTE4MF0pZm9yKGNvbnN0IGtpbmQgb2YgWyJhdWRpbyIsInZpZGVvIl0pdGVzdCgiT3duZXIgcmUKICBmb3IobGV0IGk9MDtpPDM7aSsrKWlmKHBsYXllcnNbaV0ubmF0aXZlKWFzc2VydC5kZWVwRXF1YWwocGxheWVyc1tpXS5uYXRpdmUse3JvbGU6dmlkZW8/IlZpZGVvIjoiQXVkaW8iLG5hbWU6ZXhwZWN0ZWRQbGF5ZXJzW2ldLGlnbm9yZWQ6ZmFsc2V9KTsKIH0pOwogCisKKy8vIFN1cHBsZW1lbnRhbCBhY3R1YWwga2V5Ym9hcmQgbmF2aWdhdGlvbjogdGhlIG5ldyB0YXJnZXQgaXMgb2J0YWluZWQgYnkKKy8vIHRydXN0ZWQgcmV2ZXJzZSBUYWIgd2hpbGUgdGhlIG9yaWdpbmFsIHBoeXNpY2FsIFNwYWNlIHByZXNzIGlzIHN0aWxsIGhlbGQuCitmb3IoY29uc3Qgd2lkdGggb2YgWzMyMCwxMTgwXSl0ZXN0KCJMZWFybmluZyDCtyByZWFsIFRhYiB0cmFuc2ZlciBvZiBoZWxkIFNwYWNlIHJlcXVpcmVzIGZyZXNoIGFjdGl2YXRpb24gIit3aWR0aCxhc3luYyB0PT57CisgY29uc3Qge3AscmVhZHMscG9zdHN9PWF3YWl0IGxlYXJuaW5nUGFnZSh0LHdpZHRoLCJhY3Rpdml0eSIsYm9hcmQ9Pntib2FyZC5zdHVkaWVzWzFdLmRlY2lzaW9uPSJpbmNvbmNsdXNpdmUiO30pOworIGF3YWl0IHAuc2V0Vmlld3BvcnRTaXplKHt3aWR0aCxoZWlnaHQ6NjAwfSk7CisgY29uc3Qgc2VjdGlvbj1wLmxvY2F0b3IoIiNleHBlcmltZW50cyIpLG91dGVyPXNlY3Rpb24ubG9jYXRvcigiOnNjb3BlID4gc3VtbWFyeSIpLGlubmVyPXNlY3Rpb24ubG9jYXRvcignW2RhdGEtc3R1ZHktaWQ9IjgiXSA+IHN1bW1hcnknKTsKKyBhd2FpdCBpbm5lci5mb2N1cygpO2F3YWl0IGlubmVyLmV2YWx1YXRlKGU9PmUuc2Nyb2xsSW50b1ZpZXcoe2Jsb2NrOiJjZW50ZXIiLGJlaGF2aW9yOiJpbnN0YW50In0pKTsKKyBhc3NlcnQub2soYXdhaXQgaW5uZXIuZXZhbHVhdGUoZT0+ZT09PWRvY3VtZW50LmFjdGl2ZUVsZW1lbnQmJiFlLnBhcmVudEVsZW1lbnQub3BlbikpOworIGF3YWl0IHAuZXZhbHVhdGUoKCk9PnsKKyAgIGNvbnN0IG91dGVyPWRvY3VtZW50LnF1ZXJ5U2VsZWN0b3IoIiNleHBlcmltZW50cyA+IHN1bW1hcnkiKSxpbm5lcj1kb2N1bWVudC5xdWVyeVNlbGVjdG9yKCcjZXhwZXJpbWVudHMgW2RhdGEtc3R1ZHktaWQ9IjgiXSA+IHN1bW1hcnknKTsKKyAgIHdpbmRvdy5zcGFjZVRyYW5zZmVyVHJhY2U9W107CisgICBmb3IoY29uc3QgdHlwZSBvZiBbImtleWRvd24iLCJrZXl1cCIsImZvY3VzaW4iLCJjbGljayJdKXtkb2N1bWVudC5hZGRFdmVudExpc3RlbmVyKHR5cGUsZT0+eworICAgICBpZihlLmlzVHJ1c3RlZCYmKHR5cGU9PT0iZm9jdXNpbiJ8fHR5cGU9PT0iY2xpY2sifHxbIiAiLCJUYWIiXS5pbmNsdWRlcyhlLmtleSkpKXNwYWNlVHJhbnNmZXJUcmFjZS5wdXNoKHt0eXBlLGtleTplLmtleT8/bnVsbCx0YXJnZXQ6ZS50YXJnZXQ9PT1vdXRlcj8ib3V0ZXIiOmUudGFyZ2V0PT09aW5uZXI/ImlubmVyIjplLnRhcmdldD8udGFnTmFtZT8/IiIsdHJ1c3RlZDplLmlzVHJ1c3RlZCxvdXRlck9wZW46b3V0ZXIucGFyZW50RWxlbWVudC5vcGVuLGlubmVyT3Blbjppbm5lci5wYXJlbnRFbGVtZW50Lm9wZW59KTsKKyAgIH0sdHJ1ZSk7fQorIH0pOworIGNvbnN0IGNvdW50PXJlYWRzLmZpbHRlcihvcD0+b3A9PT0ibGVhcm5pbmciKS5sZW5ndGg7CisgYXdhaXQgcC5rZXlib2FyZC5kb3duKCJTcGFjZSIpOworIGxldCB0YWJzPTA7Zm9yKDt0YWJzPDQwJiYhKGF3YWl0IG91dGVyLmV2YWx1YXRlKGU9PmU9PT1kb2N1bWVudC5hY3RpdmVFbGVtZW50KSk7dGFicysrKWF3YWl0IHAua2V5Ym9hcmQucHJlc3MoIlNoaWZ0K1RhYiIpOworIGFzc2VydC5vayh0YWJzPjAmJmF3YWl0IG91dGVyLmV2YWx1YXRlKGU9PmU9PT1kb2N1bWVudC5hY3RpdmVFbGVtZW50JiZlLnBhcmVudEVsZW1lbnQub3BlbiYmZS5tYXRjaGVzKCI6Zm9jdXMtdmlzaWJsZSIpKSk7CisgYXNzZXJ0Lm9rKGF3YWl0IGlubmVyLmV2YWx1YXRlKGU9PiFlLnBhcmVudEVsZW1lbnQub3BlbikpOworIGF3YWl0IHAua2V5Ym9hcmQudXAoIlNwYWNlIik7CisgY29uc3QgdHJhY2U9YXdhaXQgcC5ldmFsdWF0ZSgoKT0+c3BhY2VUcmFuc2ZlclRyYWNlKTtjb25zb2xlLmxvZygiTEVBUk5JTkdfTkFUSVZFX1RBQl9TUEFDRV9UUkFOU0ZFUiIsSlNPTi5zdHJpbmdpZnkoe3dpZHRoLHRhYnMsdHJhY2V9KSk7CisgYXNzZXJ0LmVxdWFsKHRyYWNlLmZpbHRlcihlPT5lLnR5cGU9PT0ia2V5ZG93biImJmUua2V5PT09IlRhYiIpLmxlbmd0aCx0YWJzKTsKKyBhc3NlcnQub2sodHJhY2Uuc29tZShlPT5lLnR5cGU9PT0ia2V5dXAiJiZlLmtleT09PSIgIiYmZS50YXJnZXQ9PT0ib3V0ZXIiKSk7CisgYXNzZXJ0Lm9rKHRyYWNlLmV2ZXJ5KGU9PmUudHlwZSE9PSJjbGljayIpKTsKKyBhc3NlcnQub2soYXdhaXQgb3V0ZXIuZXZhbHVhdGUoZT0+ZT09PWRvY3VtZW50LmFjdGl2ZUVsZW1lbnQmJmUucGFyZW50RWxlbWVudC5vcGVuKSk7CisgYXNzZXJ0Lm9rKGF3YWl0IGlubmVyLmV2YWx1YXRlKGU9PiFlLnBhcmVudEVsZW1lbnQub3BlbikpOworIGF3YWl0IHAua2V5Ym9hcmQucHJlc3MoIlNwYWNlIik7Y29uc3QgZnJlc2g9YXdhaXQgcC5ldmFsdWF0ZSgoKT0+c3BhY2VUcmFuc2ZlclRyYWNlKTsKKyBhc3NlcnQuZXF1YWwoZnJlc2guZmlsdGVyKGU9PmUudHlwZT09PSJjbGljayImJmUudGFyZ2V0PT09Im91dGVyIikubGVuZ3RoLDEpOworIGFzc2VydC5vayhhd2FpdCBvdXRlci5ldmFsdWF0ZShlPT5lPT09ZG9jdW1lbnQuYWN0aXZlRWxlbWVudCYmIWUucGFyZW50RWxlbWVudC5vcGVuKSk7CisgYXNzZXJ0LmVxdWFsKHJlYWRzLmZpbHRlcihvcD0+b3A9PT0ibGVhcm5pbmciKS5sZW5ndGgsY291bnQpO2Fzc2VydC5kZWVwRXF1YWwocG9zdHMsW10pOworfSk7Cg==' | base64 -d > "$work/team-combined.patch"
+          echo "b5dedaae9643084b72d876552874e41fab35a4aaf61f0041fc8b4cd472ce7ba6  $work/team-combined.patch" | sha256sum -c -
+          git -C source apply --index --check "$work/team-combined.patch"
+          git -C source apply --index "$work/team-combined.patch"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          git -C source diff --quiet
+          test "$(git -C source diff --cached --name-only)" = "$(printf 'tests/cloud_portal.cjs')"
+          test "$(git -C "$work/source" hash-object 'vercel.json')" = '973aae0c07c81889adc4e1235eed28a25384c69c'
+          test "$(git -C "$work/source" hash-object 'portal/team-board.css')" = 'c8f8e97bbad0b89ade4a69de0df931691fb138a8'
+          test "$(git -C "$work/source" hash-object 'portal/app.js')" = 'ba177a3cd55433043a361da6caab80d080b1fcd2'
+          test "$(git -C "$work/source" hash-object 'portal/index.html')" = '0ade46c4a6d89edde0dd7e396ecfd0c40d9e9395'
+          test "$(git -C "$work/source" hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
+          test "$(git -C "$work/source" hash-object 'portal/style.css')" = 'a5d9e5db6901cdd393b2e56a3c2b8943fe02414e'
+          test "$(git -C "$work/source" hash-object 'portal/ui.js')" = 'dc4a99be49f5e487a7ca10138b8c927e0b02bd78'
+          test "$(git -C "$work/source" hash-object 'portal/team-board.js')" = 'c7b5e29e213639022ef2ba82a9507a91549f3234'
+          test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = 'f2b98e534880de5dd8b75de3ecd0f8f368262cc9'
+          test "$(git -C "$work/source" hash-object 'portal/inbox.js')" = '4e04e1c59588a31b21e2e03c2b140e202657fe2e'
+          test "$(git -C "$work/source" hash-object 'portal/work.js')" = '283da9d8ae00784c19fa559106996090d5bdefc4'
+          test "$(git -C "$work/source" hash-object 'portal/worklog.js')" = 'fdc5998aa694ef8e0f2ec45f9e3ce4652c2bef30'
+          test "$(git -C "$work/source" hash-object 'portal/storyboard.js')" = '0ee6bc52e7eab53d654c49e8b2f29acb8cd4ac32'
+          test "$(git -C "$work/source" hash-object 'portal/learning.js')" = 'c96a84e9251cd045c787b7f46234f5740a3f4eaa'
+          test "$(git -C "$work/source" hash-object 'portal/chat.js')" = '3070c4a0d25b2d8cfad37f93432a83d865437a11'
+          test "$(git -C "$work/source" hash-object 'portal/participants.js')" = 'fd27274beb88f8cc911c7904733cfda2c0401682'
+          test "$(git -C "$work/source" hash-object 'tests/participants.cjs')" = '761beaeb4de7a8742c806c2f9be1af56951b937c'
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 0dde73d989342fb44ca30770fbe93a182fb2a2a6
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test "$(git diff --cached --name-only)" = "$(printf 'tests/cloud_portal.cjs')"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          case "$LANE" in
+            learning)
+              run_group mounted 6 '^Learning · a held Space cannot toggle a newly focused summary ' tests/cloud_portal.cjs
+              run_group native_tab 2 '^Learning · real Tab transfer of held Space requires fresh activation ' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 8 strict native tests"
+              ;;
+            chat)
+              run_group review 4 '^Channel threads · (Space (release|repeat)|holding Enter) on Review requires a fresh Reply over ' tests/cloud_portal.cjs
+              run_group held_send 2 '^Chat Send · a held Space cannot send after ' tests/cloud_portal.cjs
+              run_group typed_space 1 '^Chat Send · holding a typed space cannot post an edited draft after a lost receipt$' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 7 strict native tests"
+              ;;
+            profile)
+              run_group held_focus 1 '^Profile actions · moving focus cancels a held press and leaves a fresh click available$' tests/cloud_portal.cjs
+              run_group destination 6 '^Profile actions · Space .* cannot activate .* after ' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 7 strict native tests"
+              ;;
+            participant)
+              run_group held_send 2 '^Participant composer · a held Space cannot send after ' tests/participants.cjs
+              run_group approval 4 '^Participant composer · holding Enter to approve recipients at ' tests/participants.cjs
+              run_group held_task 12 '^Public task discussion held native Space · ' tests/participants.cjs
+              echo "Exact target $ENGINE $LANE: 18 strict native tests"
+              ;;
+            ime)
+              run_group learning_ime 2 '^Learning observation · composing Enter never opens confirmation at ' tests/cloud_portal.cjs
+              run_group rail_ime 2 '^Chats rail · Unicode whitespace native IME limit ' tests/cloud_portal.cjs
+              echo "Exact target $ENGINE $LANE: 4 Chromium native composition checks via CDP; WebKit excluded, not skipped"
+              ;;
+            *) exit 1 ;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 0dde73d989342fb44ca30770fbe93a182fb2a2a6
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test "$(git diff --cached --name-only)" = "$(printf 'tests/cloud_portal.cjs')"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
