@@ -1,0 +1,218 @@
+name: "Studio exact local execution liveness"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-local-execution-liveness-d550-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: d550072be84b690304122ea6f2e4d5759b2f56ca
+  STUDIO_QUAL_TREE: 0e64f2969974a2c984c22b2f42fcdd11b34082a6
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [baseline, focal, adjacent, inference, media]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-native-gate.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          while read -r path sha; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          studio/agent_activity.py 097f69ca6b3e85dc7f9bdb82b0bb3ef47de82846
+          studio/agent_inference.py c71a64dae8aa5e49e31e7444fd23e4b052b4f18d
+          studio/agent_image.py c6d0141fd4b016919ad6d868f4ebd3d4b801a1e0
+          studio/agent_anam_provision.py c4b5cc31fe7e1a954ac3f6d2697712634dbba625
+          studio/agent_context.py 45ca0b48fe979b8aa588af5894e9f1b0084f49d2
+          studio/agent_live.py d4b44789fcef985582f6bf95d1cb7ff4b18ac40d
+          studio/agent_mail_context.py 08467b6ca36abd09d89bd1045b3c4cd91294b227
+          studio/agent_store.py 76f2fee30395b490289a73c76012d6a6c564a772
+          studio/agent_cloud.py adf06a9a183aa0d45df09d34807a7998ef296f54
+          studio/pg_workspace.py 96e0fe5783ac7f2b300fd1309b6567a8e3554069
+          docs/agent-memory.md 2986009dbad714eba37cee5f8573ba1cd1f86897
+          tests/test_agent_active_call_context.py 1153dac0fde4f367b048270ec44de6d07f9eec1a
+          tests/test_agent_activity.py fc805b29a3506eed6cfe84ed2a28cf68819c3042
+          tests/test_agent_own_status_context.py e5e9b8ce0b7cd2f1ba2c2c072cdce28e4026b0bd
+          tests/test_agent_unified_experience.py dfd4b040b7483ee5d4baea3f4c9f7e125e1fb0aa
+          tests/activity_fixture.py d2babe5c02adf23f064a70fce070f60619b78d12
+          tests/test_agent_inference.py 42872ff20250d26bd89fbd497f4e14860d0cc810
+          tests/test_agent_cross_provider.py d80e2289b3293692150af9eacbab2127c18db404
+          tests/test_agent_image.py 3a79641419a5ff10081a17536b5f3120826877ec
+          tests/test_agent_image_pg.py 6d871e6c1911dcb926321bbc46974a6e2f2b80ea
+          tests/test_anam_provision.py a6493b6b818492d01f2b152d68a6f6d64e3d9e12
+          ops/agent/live.sh e717e75e3383bf6e4e4adefb9eb84336f8797bc1
+          PINS
+          grep -Fx 'FORMAT = 9' source/studio/pg_workspace.py
+          cat > "$work/source-hunks.json" <<'HUNKS'
+          [["studio/agent_activity.py","def local_status(db,actor,now):","def _execution_key(path, actor, identity):\n    from pathlib import Path\n    from .agent_store import digest\n    file=Path(getattr(path,\"file\",path))\n    return file.with_name(file.name+\".\"+digest([actor,identity])+\".active\")\n\n\ndef execution_key(db, actor):\n    \"\"\"One actor-local empty advisory inode, not a stored activity flag.\"\"\"\n    try:\n        row=db.execute(\"SELECT identity FROM person WHERE actor=?\",(actor,)).fetchone()\n        if not row:\n            return None\n        path=getattr(db,\"slot\",None)\n        if path is None:\n            path=next((r[2] for r in db.execute(\"PRAGMA database_list\") if r[1]==\"main\" and r[2]),None)\n        return _execution_key(path,actor,row[0]) if path else None\n    except Exception:\n        return None  # An observational signal never gates model work.\n\n\ndef agent_key(agent):\n    try:\n        return _execution_key(agent.path,agent.actor,agent.identity)\n    except (OSError,ValueError,TypeError,AttributeError):\n        return None\n\n\ndef _ofd(path, *, hold=False):\n    \"\"\"Linux reference-worker liveness only; no wait and no status-reader lock.\"\"\"\n    import os,stat,sys,struct\n    if (path is None or sys.platform!=\"linux\" or struct.calcsize(\"P\")!=8\n            or os.uname().machine not in (\"x86_64\",\"aarch64\")):\n        return None\n    fd=None\n    try:\n        import fcntl\n        # Linux UAPI constants are stable on these LP64 ABIs. Some Python\n        # builds omit them even on a supporting kernel (validated locally).\n        getlk,setlk=getattr(fcntl,\"F_OFD_GETLK\",36),getattr(fcntl,\"F_OFD_SETLK\",37)\n        if (getlk,setlk)!=(36,37):\n            return None\n        fd=os.open(path,os.O_RDWR|os.O_CLOEXEC|os.O_NOFOLLOW|(os.O_CREAT if hold else 0),0o600)\n        info=os.fstat(fd)\n        if not (stat.S_ISREG(info.st_mode) and info.st_uid==os.geteuid()\n                and not info.st_mode&0o077 and not info.st_size):\n            return None\n        # Linux LP64 struct flock: two shorts, two off_t, pid_t, trailing pad.\n        layout=struct.Struct(\"@hhqqi4x\")\n        kind=fcntl.F_RDLCK if hold else fcntl.F_WRLCK\n        raw=fcntl.fcntl(fd,setlk if hold else getlk,\n                        layout.pack(kind,os.SEEK_SET,0,1,0))\n        if hold:\n            locked,fd=fd,None\n            return locked\n        kind,_,_,_,pid=layout.unpack(raw)\n        return True if kind==fcntl.F_RDLCK and pid==-1 else False if kind==fcntl.F_UNLCK else None\n    except FileNotFoundError:\n        return None if hold else False\n    except (ImportError,AttributeError,OSError,ValueError,TypeError,struct.error):\n        return None\n    finally:\n        if fd is not None:\n            try: os.close(fd)\n            except OSError: pass\n\n\ndef local_status(db,actor,now):"],["studio/agent_activity.py","    # The existing process-local worker tracker also knows ordinary","    if _ofd(execution_key(db,actor)) is True:\n        return \"working\"\n    # The existing process-local worker tracker also knows ordinary"],["studio/agent_activity.py","@contextmanager\ndef working(actor=None):\n    \"\"\"Announce actual dispatch/execution, not a queue or an assignment.\"\"\"\n    track = _current.get()\n    reporter = track and track.reporter\n    if not reporter or actor is not None and actor != reporter.agent.actor:\n        yield\n        return\n    with _changed:\n        before = reporter.sessions.get(track)\n        reporter.sessions[track] = \"working\"\n        reporter.change(\"working\")\n    try:\n        yield\n    finally:\n        with _changed:\n            reporter.sessions[track] = before\n            if \"working\" not in reporter.sessions.values():\n                reporter.change(\"waiting\")\n","@contextmanager\ndef working(actor=None, *, key=None):\n    \"\"\"Announce actual dispatch/execution, not a queue or an assignment.\"\"\"\n    track = _current.get()\n    reporter = track and track.reporter\n    if reporter and actor is not None and actor != reporter.agent.actor:\n        reporter=None\n    if key is None and reporter:\n        key=agent_key(reporter.agent)\n    fd=_ofd(key,hold=True)\n    try:\n        if not reporter:\n            yield\n            return\n        with _changed:\n            before = reporter.sessions.get(track)\n            reporter.sessions[track] = \"working\"\n            reporter.change(\"working\")\n        try:\n            yield\n        finally:\n            with _changed:\n                reporter.sessions[track] = before\n                if \"working\" not in reporter.sessions.values():\n                    reporter.change(\"waiting\")\n    finally:\n        if fd is not None:\n            import os\n            try: os.close(fd)\n            except OSError: pass\n"],["studio/agent_inference.py","        _record(db, actor, request_id)\n    start = time.monotonic_ns()","        _record(db, actor, request_id)\n        from . import agent_activity\n        activity_key=agent_activity.execution_key(db,actor)\n    start = time.monotonic_ns()"],["studio/agent_inference.py","with agent_activity.working(actor):","with agent_activity.working(actor,key=activity_key):"],["studio/agent_image.py","with agent_activity.working(agent.actor):","with agent_activity.working(agent.actor,key=agent_activity.agent_key(agent)):"],["studio/agent_anam_provision.py","with agent_activity.working(getattr(client.agent,\"actor\",\"\")):","with agent_activity.working(getattr(client.agent,\"actor\",\"\"),key=agent_activity.agent_key(client.agent)):"],["docs/agent-memory.md","The optional [standing decision allowance]","Current work and an open call are separate local facts. On the Linux reference worker (including the separate SSH Live process), actual concurrent dispatches use an empty, identity-bound advisory file beside the actor's own database. The kernel holds and releases each execution lock; status readers do not acquire a lock or persist activity. An interrupted process leaves an unresolved receipt, not a working flag. On unsupported platforms or filesystems the worker falls back to its known local leases and process-local activity; unresolved receipts remain waiting. A completed reply does not close a still-authorized Meet session.\n\nThe optional [standing decision allowance]"],["tests/test_agent_active_call_context.py","    def test_completed_phrase_and_interrupted_draft_reach_next_dm_group_and_private_work(self):","\n    def test_ordinary_dm_completion_retains_meet_and_separate_process_reports_only_known_activity(self):\n        import base64,os,subprocess,sys,threading\n        from concurrent.futures import ThreadPoolExecutor\n        from studio import agent_activity\n        from tests.activity_fixture import track_activity_reporters\n        tracker=track_activity_reporters(self,owns=lambda agent:agent.path==self.agent.path)\n        call=self.meeting()\n        meet=dict(channel=\"Meet\",state=\"open\")\n        def status(text):\n            marker=\"Current own local activity: \"\n            return json.JSONDecoder().raw_decode(text.split(marker,1)[1])[0]\n        def other_process():\n            # Same operator-owned slot and synthetic key, separate interpreter\n            # just as the supported SSH Live command uses. No provider or Studio I/O.\n            code=\"\"\"import json,sys\nfrom studio import agent_cloud,agent_context\nfrom studio.agent import Agent\nwith agent_cloud.deployment() as fleet:\n    agent=Agent(fleet.slot(sys.argv[1]))\n    with agent.store() as db:\n        print(json.dumps(agent_context.self_status(db,agent.actor,int(sys.argv[2]))))\n\"\"\"\n            env=dict(os.environ,AGENT_DATA_DIR=str(self.f.team.personal),\n                     AGENT_KEY=base64.b64encode(self.f.team.key).decode(\"ascii\"))\n            result=subprocess.run([sys.executable,\"-B\",\"-c\",code,self.agent.path.name,str(self.f.live.now)],\n                         env=env,capture_output=True,text=True,check=True,timeout=10)\n            return json.loads(result.stdout)\n        def dispatch():\n            track=agent_activity.begin(self.agent,self.f.transport)\n            result=\"unknown\"\n            try:\n                result=agent_arrival_mail.idle(self.agent,self.f.transport,mail_tools=True)\n                return result\n            finally:\n                track.finish(result)\n        entered,release=threading.Event(),threading.Event()\n        def answer(*args,**kwargs):\n            entered.set()\n            if not release.wait(10): raise AssertionError(\"Synthetic provider was not released.\")\n            return agent_models.NativeTurn(\"Reviewed.\"),(30,8)\n        try:\n            self.f.owner(\"message\",member_id=\"coordinator\",body=\"Review this ordinary private receipt.\")\n            with patch.object(agent_models,\"complete\",side_effect=answer) as model,ThreadPoolExecutor(max_workers=1) as pool:\n                future=pool.submit(dispatch)\n                try:\n                    self.assertTrue(entered.wait(10))\n                    same=status(call.self_status())\n                    separate=other_process()\n                finally:\n                    release.set()\n                self.assertEqual(future.result(timeout=10),\"completed\")\n                model.assert_called_once()\n            tracker.drain()\n            after=status(call.self_status()); separate_after=other_process()\n            self.f.owner(\"message\",member_id=\"coordinator\",body=\"Review another ordinary receipt.\")\n            def next_turn(*args,**kwargs):\n                view=status(kwargs[\"instructions\"])\n                self.assertEqual(view[\"status\"],\"idle\")\n                self.assertEqual(view[\"local_live_session\"],meet)\n                return agent_models.NativeTurn(\"Reviewed the second receipt.\"),(30,8)\n            with patch.object(agent_models,\"complete\",side_effect=next_turn) as model:\n                self.assertEqual(dispatch(),\"completed\")\n                model.assert_called_once()\n            tracker.drain()\n            final=status(call.self_status())\n            for view in (same,separate,after,separate_after,final):\n                self.assertEqual(view[\"local_live_session\"],meet)\n            self.assertTrue(call.current())\n            supported=(sys.platform==\"linux\" and os.uname().machine in (\"x86_64\",\"aarch64\")\n                       and sys.maxsize>2**32)\n            self.assertEqual((after[\"status\"],separate_after[\"status\"],final[\"status\"]),(\"idle\",\"idle\",\"idle\"))\n            # A status mechanism failure is never an inference refusal.\n            self.f.owner(\"message\",member_id=\"coordinator\",body=\"Review with unavailable activity observation.\")\n            with patch.object(agent_activity,\"_ofd\",return_value=None,create=True),patch.object(\n                    agent_models,\"complete\",return_value=(agent_models.NativeTurn(\"Reviewed.\"),(30,8))) as model:\n                self.assertEqual(dispatch(),\"completed\")\n                model.assert_called_once()\n            tracker.drain()\n            self.f.owner(\"message\",member_id=\"coordinator\",body=\"Review an interrupted private receipt.\")\n            with patch.object(agent_models,\"complete\",side_effect=OSError(\"Synthetic connection interrupted.\")) as model:\n                self.assertEqual(dispatch(),\"unknown\")\n                model.assert_called_once()\n            tracker.drain()\n            cold=status(call.self_status());separate_cold=other_process()\n            for view in (cold,separate_cold):\n                self.assertEqual(view[\"status\"],\"waiting\")\n                self.assertEqual(view[\"local_live_session\"],meet)\n            print(\"ACTUAL_CROSS_PROCESS_STATUS\",same[\"status\"],separate[\"status\"],after[\"status\"],\n                  separate_after[\"status\"],final[\"status\"],cold[\"status\"],separate_cold[\"status\"],\"Meet open\",flush=True)\n            self.assertEqual((same[\"status\"],separate[\"status\"]),(\"working\",\"working\" if supported else \"waiting\"))\n        finally:\n            call.settle({\"seconds\":1},final=True)\n\n    def test_completed_phrase_and_interrupted_draft_reach_next_dm_group_and_private_work(self):"],["tests/test_agent_activity_liveness.py",null,"\"\"\"Actor-local execution liveness, no provider or Studio calls.\"\"\"\nimport json,os,subprocess,sys\nfrom concurrent.futures import ThreadPoolExecutor\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory\nfrom unittest import TestCase\nfrom unittest.mock import patch\nfrom studio import agent_activity\nfrom studio.agent import Agent\nfrom studio.agent_store import Slot\n\nPROBE = \"\"\"\nimport json,sys\nfrom pathlib import Path\nfrom studio import agent_activity\nprint(json.dumps(agent_activity._ofd(Path(sys.argv[1]))))\n\"\"\"\nHOLD = \"\"\"\nimport sys\nfrom pathlib import Path\nfrom studio import agent_activity\nwith agent_activity.working(key=Path(sys.argv[1])):\n    print('held',flush=True)\n    sys.stdin.read()\n\"\"\"\n\nclass ActorLiveness(TestCase):\n    def test_reference_linux_parallel_observers_holders_crash_and_actor_scope(self):\n        if not (sys.platform==\"linux\" and os.uname().machine in (\"x86_64\",\"aarch64\") and sys.maxsize>2**32):\n            self.skipTest(\"Exact Linux reference-worker OFD ABI only.\")\n        with TemporaryDirectory() as directory:\n            slot=Slot(Path(directory),\"actor\",bytes(range(32)))\n            agent=Agent.create(slot,\"Synthetic actor\")\n            key=agent_activity.agent_key(agent)\n            unrelated=agent_activity._execution_key(slot,agent.actor,\"different\")\n            with agent.store() as db:\n                self.assertEqual(agent_activity.execution_key(db,agent.actor),key)\n                self.assertIsNone(agent_activity.execution_key(db,\"other-actor\"))\n            def probe(path=key):\n                result=subprocess.run([sys.executable,\"-B\",\"-c\",PROBE,str(path)],\n                    capture_output=True,text=True,timeout=10)\n                self.assertEqual(result.returncode,0,result.stderr)\n                return json.loads(result.stdout)\n            def many(expected):\n                with ThreadPoolExecutor(max_workers=4) as pool:\n                    self.assertEqual(list(pool.map(lambda _:probe(),range(12))),[expected]*12)\n            many(False)\n            self.assertFalse(key.exists())\n            holder=None\n            try:\n                with agent_activity.working(agent.actor,key=key):\n                    many(True)\n                    self.assertFalse(probe(unrelated))\n                    self.assertFalse(unrelated.exists())\n                    note=agent.remember(\"A fictional source while work is active.\")\n                    with agent.store() as db:\n                        self.assertEqual(db.execute(\"SELECT text FROM memories WHERE id=?\",(note,)).fetchone()[0],\n                                         \"A fictional source while work is active.\")\n                    holder=subprocess.Popen([sys.executable,\"-B\",\"-c\",HOLD,str(key)],stdin=subprocess.PIPE,\n                                stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)\n                    self.assertEqual(holder.stdout.readline().strip(),\"held\")\n                    many(True)\n                    agent.pause()\n                    with agent.store() as db:\n                        self.assertEqual(agent_activity.local_status(db,agent.actor,0),\"paused\")\n                    agent.resume()\n                    self.assertEqual(agent_activity.agent_key(agent),key)\n                many(True)\n                another=agent.remember(\"Independent sibling work.\")\n                holder.kill();holder.wait(timeout=10)\n                many(False)\n                self.assertEqual(key.stat().st_size,0)\n                with agent.store() as db:\n                    self.assertEqual(db.execute(\"SELECT count(*) FROM memories WHERE id IN (?,?)\",(note,another)).fetchone()[0],2)\n                print(\"ACTUAL_ACTOR_ACTIVITY_LOCK free active active free, actor isolated, zero content\",flush=True)\n            finally:\n                if holder is not None:\n                    if holder.poll() is None: holder.kill();holder.wait(timeout=10)\n                    holder.stdin.close();holder.stdout.close();holder.stderr.close()\n\n    def test_unsupported_or_unavailable_lock_never_gates_actual_work(self):\n        with TemporaryDirectory() as directory:\n            slot=Slot(Path(directory),\"actor\",bytes(range(32)))\n            agent=Agent.create(slot,\"Synthetic actor\")\n            key=agent_activity.agent_key(agent)\n            with patch(\"sys.platform\",\"unsupported\"):\n                self.assertIsNone(agent_activity._ofd(key))\n                with agent_activity.working(agent.actor,key=key):\n                    self.assertTrue(agent.remember(\"Work proceeds.\"))\n                self.assertFalse(key.exists())\n            if sys.platform==\"linux\" and os.uname().machine in (\"x86_64\",\"aarch64\") and sys.maxsize>2**32:\n                with patch(\"fcntl.fcntl\",side_effect=OSError(\"Synthetic filesystem does not support OFD locks.\")):\n                    self.assertIsNone(agent_activity._ofd(key,hold=True))\n                    with agent_activity.working(agent.actor,key=key):\n                        self.assertTrue(agent.remember(\"Work also proceeds on unavailable lock.\"))\n                    self.assertIsNone(agent_activity._ofd(key))\n                self.assertEqual(key.stat().st_size,0)\n                self.assertFalse(agent_activity._ofd(key))\n"]]
+          HUNKS
+          test "$(git hash-object "$work/source-hunks.json")" = b32c0a61d49e8e5a8e28a5b268e561b67800f6fa
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          python3 - "$CI_WORK/source-hunks.json" "$LANE" <<'PY'
+          from pathlib import Path
+          import json,sys
+          for path,old,new in json.load(open(sys.argv[1])):
+              if sys.argv[2]=='baseline' and path!='tests/test_agent_active_call_context.py': continue
+              p=Path(path)
+              if old is None:
+                  assert not p.exists(),path
+                  p.write_bytes(new.encode())
+              else:
+                  value=p.read_bytes().decode()
+                  assert value.count(old)==1,path
+                  p.write_bytes(value.replace(old,new).encode())
+          PY
+          git add -u
+          if [ "$LANE" = baseline ]; then
+            test "$(git hash-object studio/agent_activity.py)" = 097f69ca6b3e85dc7f9bdb82b0bb3ef47de82846
+            test "$(git write-tree)" = e2080f239da28f0fce7839883ee0740962239752
+          else
+            git add tests/test_agent_activity_liveness.py
+            test "$(git hash-object 'studio/agent_activity.py')" = 83fb2b36b64e27ef869a6c54993ad54d0bed84e5
+            test "$(git hash-object 'studio/agent_inference.py')" = b3899687c5472be4e8350cf605a48e4a62a9256a
+            test "$(git hash-object 'studio/agent_image.py')" = 287400070eec8c6234f42c14f008bbe5a86286cc
+            test "$(git hash-object 'studio/agent_anam_provision.py')" = 94ea0292eea4cd08e78afa98d5b93afa4cf3c835
+            test "$(git hash-object 'docs/agent-memory.md')" = 6fa58890c123f6338133601c220503cd5a39425a
+            test "$(git hash-object 'tests/test_agent_active_call_context.py')" = 8f77a4295fb205c0fed43b8f040636aa7b4e488a
+            test "$(git hash-object 'tests/test_agent_activity_liveness.py')" = ccc888d6030a19f154e7dcb5c394e2a3e9060543
+            test "$(git write-tree)" = 446033aafac4c5b3ccfdc6528715e20d2d17aff5
+          fi
+          test "$(git hash-object tests/test_agent_active_call_context.py)" = 8f77a4295fb205c0fed43b8f040636aa7b4e488a
+          git diff --quiet
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases={"baseline":[["tests.test_agent_active_call_context.ActiveCallContext.test_ordinary_dm_completion_retains_meet_and_separate_process_reports_only_known_activity",1]],"focal":[["tests.test_agent_active_call_context.ActiveCallContext.test_ordinary_dm_completion_retains_meet_and_separate_process_reports_only_known_activity",1],["tests.test_agent_activity_liveness.ActorLiveness",2]],"adjacent":[["tests.test_agent_own_status_context.OwnStatus",11],["tests.test_agent_activity.Reference",8],["tests.test_agent_active_call_context.ActiveCallContext.test_completed_phrase_and_interrupted_draft_reach_next_dm_group_and_private_work",1],["tests.test_agent_active_call_context.ActiveCallContext.test_paused_objective_crosses_private_meet_and_dm_without_external_disclosure",1],["tests.test_agent_active_call_context.ActiveCallContext.test_full_window_carries_a_private_cross_source_reflection_on_the_same_paid_turn",1]],"inference":[["tests.test_agent_inference.Personal",18],["tests.test_agent_cross_provider.CrossProvider",5]],"media":[["tests.test_agent_image.ImageTool",13],["tests.test_agent_image.ImageEdit",9],["tests.test_agent_image_pg.ImagePool",4],["tests.test_anam_provision.Provision.test_actual_provider_creation_reports_target_working_but_receipt_inspection_does_not",1],["tests.test_anam_provision.Provision.test_lost_create_reconciles_original_without_second_post",1],["tests.test_anam_provision.Provision.test_grant_revocation_before_dispatch_never_charges",1],["tests.test_anam_provision.Provision.test_pause_after_http_setup_prevents_new_avatar_dispatch",1],["tests.test_anam_provision.Provision.test_receipt_source_read_rechecks_local_authority_after_http_setup",1]]}[os.environ['LANE']]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          loader=unittest.TestLoader()
+          suite=loader.loadTestsFromName(name)
+          assert not loader.errors,loader.errors
+          assert count>0 and suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          def ids(s):
+              if isinstance(s,unittest.TestSuite):
+                  for child in s: yield from ids(child)
+              else: yield s.id()
+          chosen=list(ids(suite))
+          assert len(chosen)==count and len(set(chosen))==count,chosen
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          if os.environ['LANE']=='baseline':
+              assert not result.errors and len(result.failures)==1,result
+              test,detail=result.failures[0]
+              assert test.id()==name and "('working', 'waiting') != ('working', 'working')" in detail,detail
+              print('QUAL_EXPECTED_CROSS_PROCESS_ACTIVE_LOSS',detail,flush=True)
+          else:
+              assert result.wasSuccessful(),(result.failures,result.errors)
+              print('QUAL_CONTROL_PASS',name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=1800)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_EXACT_TOTAL',os.environ['LANE'],sum(n for _,n in cases),0,0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          git restore --staged --worktree studio/agent_activity.py studio/agent_inference.py studio/agent_image.py studio/agent_anam_provision.py docs/agent-memory.md tests/test_agent_active_call_context.py
+          if [ "$LANE" != baseline ]; then git rm -f tests/test_agent_activity_liveness.py; fi
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-local.sh"
