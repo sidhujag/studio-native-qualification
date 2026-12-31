@@ -1,0 +1,255 @@
+name: "Studio actor-local sidecar kernel witness"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-actor-sidecar-ofd-linux-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 208f2634603b02e4c047e1c03190de38800c18e8
+  STUDIO_QUAL_TREE: 1094ebfd33e8fd1da3c6d8d5e3f36dbc88869d0f
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [focal]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-native-gate.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          while read -r path sha; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          studio/agent_activity.py 097f69ca6b3e85dc7f9bdb82b0bb3ef47de82846
+          studio/agent_store.py 76f2fee30395b490289a73c76012d6a6c564a772
+          studio/agent.py b94c240ef25d96f3a6035c187dd5dc29552b1af2
+          studio/agent_inference.py c71a64dae8aa5e49e31e7444fd23e4b052b4f18d
+          studio/pg_workspace.py 96e0fe5783ac7f2b300fd1309b6567a8e3554069
+          ops/agent/live.sh e717e75e3383bf6e4e4adefb9eb84336f8797bc1
+          PINS
+          grep -Fx 'FORMAT = 9' source/studio/pg_workspace.py
+          cat > "$work/test_actor_sidecar_liveness.py" <<'TEST'
+          """Offline actor-local sidecar lock mechanics; Linux reference worker only."""
+          import ctypes,fcntl,os,stat,subprocess,sys
+          from concurrent.futures import ThreadPoolExecutor
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from unittest import TestCase
+          from studio.agent import Agent
+          from studio.agent_store import Slot,digest
+          
+          HELPERS = """
+          import ctypes,fcntl,os,stat,sys
+          assert sys.platform=='linux' and ctypes.sizeof(ctypes.c_long)==8
+          class Lock(ctypes.Structure):
+              _fields_=[('kind',ctypes.c_short),('whence',ctypes.c_short),('start',ctypes.c_long),
+                        ('length',ctypes.c_long),('pid',ctypes.c_int)]
+          def open_lock(path):
+              fd=os.open(path,os.O_RDWR|os.O_CREAT|os.O_CLOEXEC|os.O_NOFOLLOW,0o600)
+              st=os.fstat(fd)
+              assert stat.S_ISREG(st.st_mode) and st.st_uid==os.geteuid() and not st.st_mode&0o077 and not st.st_size
+              return fd
+          def lock(fd,command,kind):
+              value=Lock(kind,os.SEEK_SET,0,1,0)
+              return Lock.from_buffer_copy(fcntl.fcntl(fd,command,bytes(value)))
+          def hold(fd):
+              lock(fd,fcntl.F_OFD_SETLK,fcntl.F_RDLCK)
+          def active(fd):
+              result=lock(fd,fcntl.F_OFD_GETLK,fcntl.F_WRLCK)
+              if result.kind==fcntl.F_UNLCK: return False
+              assert result.kind==fcntl.F_RDLCK and result.pid==-1
+              return True
+          """
+          PROBE=HELPERS+"""
+          fd=open_lock(sys.argv[1])
+          try:
+              print('active' if active(fd) else 'free')
+          finally: os.close(fd)
+          """
+          HOLD=HELPERS+"""
+          fd=open_lock(sys.argv[1])
+          hold(fd)
+          print('held',flush=True)
+          sys.stdin.read()
+          os.close(fd)
+          """
+          
+          class ActorSidecar(TestCase):
+              def test_exact_actor_empty_sidecar_parallel_readers_writers_and_abrupt_exit(self):
+                  scope={}
+                  exec(HELPERS,scope)
+                  with TemporaryDirectory() as directory:
+                      slot=Slot(Path(directory),"actor",bytes(range(32)))
+                      agent=Agent.create(slot,"Synthetic actor")
+                      lock=Path(str(slot.file)+"."+digest([agent.actor,agent.identity])+".active")
+                      unrelated=Path(str(slot.file)+"."+digest([agent.actor,"different"]) +".active")
+                      def probe(path=lock):
+                          return subprocess.run([sys.executable,"-B","-c",PROBE,str(path)],
+                              capture_output=True,text=True,check=True,timeout=10).stdout.strip()
+                      def many(expected):
+                          with ThreadPoolExecutor(max_workers=4) as pool:
+                              self.assertEqual(list(pool.map(lambda _:probe(),range(12))),[expected]*12)
+                      many("free")
+                      fd=scope["open_lock"](lock);holder=None
+                      try:
+                          scope["hold"](fd)
+                          many("active")
+                          self.assertEqual(probe(unrelated),"free")
+                          key=agent.remember("A fictional source while work is active.")
+                          with agent.store() as db:
+                              self.assertEqual(db.execute("SELECT text FROM memories WHERE id=?",(key,)).fetchone()[0],
+                                               "A fictional source while work is active.")
+                          holder=subprocess.Popen([sys.executable,"-B","-c",HOLD,str(lock)],stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+                          self.assertEqual(holder.stdout.readline().strip(),"held")
+                          os.close(fd);fd=None
+                          many("active")
+                          key2=agent.remember("Independent sibling work.")
+                          holder.kill();holder.wait(timeout=10)
+                          many("free")
+                          self.assertEqual(lock.stat().st_size,0)
+                          with agent.store() as db:
+                              self.assertEqual(db.execute("SELECT count(*) FROM memories WHERE id IN (?,?)",(key,key2)).fetchone()[0],2)
+                          print("ACTUAL_ACTOR_SIDECAR free active active free; 12 probes per phase; distinct actor free; zero bytes",flush=True)
+                      finally:
+                          if fd is not None: os.close(fd)
+                          if holder is not None:
+                              if holder.poll() is None: holder.kill();holder.wait(timeout=10)
+                              holder.stdin.close();holder.stdout.close();holder.stderr.close()
+          TEST
+          test "$(git hash-object "$work/test_actor_sidecar_liveness.py")" = a7ad85e517dc3b477bf6f7926d04210e24d65b9d
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          test ! -e tests/test_actor_sidecar_liveness.py
+          cp "$CI_WORK/test_actor_sidecar_liveness.py" tests/test_actor_sidecar_liveness.py
+          git add tests/test_actor_sidecar_liveness.py
+          test "$(git write-tree)" = 74131f8341e9f4ab4b575d4f7790b498a790b990
+          git diff --quiet
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases=[("tests.test_actor_sidecar_liveness.ActorSidecar.test_exact_actor_empty_sidecar_parallel_readers_writers_and_abrupt_exit",1)]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          loader=unittest.TestLoader()
+          suite=loader.loadTestsFromName(name)
+          assert not loader.errors,loader.errors
+          assert count>0 and suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          def ids(s):
+              if isinstance(s,unittest.TestSuite):
+                  for child in s: yield from ids(child)
+              else: yield s.id()
+          chosen=list(ids(suite))
+          assert len(chosen)==count and len(set(chosen))==count,chosen
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print('QUAL_CONTROL_PASS',name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=1800)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_EXACT_TOTAL',os.environ['LANE'],sum(n for _,n in cases),0,0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          git rm -f tests/test_actor_sidecar_liveness.py
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-local.sh"
