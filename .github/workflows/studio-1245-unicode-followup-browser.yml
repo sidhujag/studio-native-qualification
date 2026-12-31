@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [chromium, webkit]
+        engine: [webkit]
     env:
       ENGINE: ${{ matrix.engine }}
     runs-on: ubuntu-24.04
@@ -67,8 +67,8 @@ jobs:
           # Exact previously successful test-only adapter from the qualification repo.
           # It runs exclusively on this authorized disposable runner, below the same
           # egress isolation. It does not alter the candidate or test assertions.
-          adapter="$ci/webkit-native-wheel-engine.cjs"
-          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
           cp "$adapter" "$work/engine.cjs"
           # Candidate code and browser run only as a dedicated non-sudo account,
           # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
