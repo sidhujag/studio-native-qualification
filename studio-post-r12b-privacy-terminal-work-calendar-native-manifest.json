@@ -1,0 +1,124 @@
+{
+  "base": "6d46dccb27000cff50340b1986b0bfee5cabde54",
+  "tree": "65b6980548ae590170a448896be033782d197b7c",
+  "lanes": {
+    "terminal": [
+      {
+        "module": "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_fresh_current_projection_never_transmits_after_confirmed_leave",
+        "defined_ids": [
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_fresh_current_projection_never_transmits_after_confirmed_leave"
+        ]
+      },
+      {
+        "module": "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_fresh_current_projection_never_transmits_after_confirmed_decline",
+        "defined_ids": [
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_fresh_current_projection_never_transmits_after_confirmed_decline"
+        ]
+      },
+      {
+        "module": "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_compute_overview_current_projection_never_returns_after_departure",
+        "defined_ids": [
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_compute_overview_current_projection_never_returns_after_departure"
+        ]
+      },
+      {
+        "module": "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_compute_delayed_submission_keeps_original_receipt",
+        "defined_ids": [
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_compute_delayed_submission_keeps_original_receipt"
+        ]
+      },
+      {
+        "module": "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_resource_read_does_not_return_delayed_private_catalog_after_departure",
+        "defined_ids": [
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_resource_read_does_not_return_delayed_private_catalog_after_departure"
+        ]
+      },
+      {
+        "module": "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_delayed_service_submission_still_returns_original_receipt",
+        "defined_ids": [
+          "tests.test_agent_terminal_signed_read.TerminalSignedRead.test_delayed_service_submission_still_returns_original_receipt"
+        ]
+      },
+      {
+        "module": "tests.test_signed_origin_boundary.OriginBoundary.test_confirmed_terminal_direct_mail_never_sends_or_spends_serial",
+        "defined_ids": [
+          "tests.test_signed_origin_boundary.OriginBoundary.test_confirmed_terminal_direct_mail_never_sends_or_spends_serial"
+        ]
+      },
+      {
+        "module": "tests.test_signed_origin_boundary.OriginBoundary.test_nonterminal_mail_and_original_signed_delivery_replay",
+        "defined_ids": [
+          "tests.test_signed_origin_boundary.OriginBoundary.test_nonterminal_mail_and_original_signed_delivery_replay"
+        ]
+      },
+      {
+        "module": "tests.test_arrival_mail.Mail.test_permissions_and_departure",
+        "defined_ids": [
+          "tests.test_arrival_mail.Mail.test_permissions_and_departure"
+        ]
+      },
+      {
+        "module": "tests.test_agent_peer_compute.PeerCompute.test_exact_output_and_independent_proof_after_reopen",
+        "defined_ids": [
+          "tests.test_agent_peer_compute.PeerCompute.test_exact_output_and_independent_proof_after_reopen"
+        ]
+      }
+    ],
+    "work_calendar": [
+      {
+        "module": "tests.test_org_activity.Activity.test_read_snapshot_batches_selected_owner_project_and_case_cards",
+        "defined_ids": [
+          "tests.test_org_activity.Activity.test_read_snapshot_batches_selected_owner_project_and_case_cards"
+        ]
+      },
+      {
+        "module": "tests.test_participant_work_project_pages.ParticipantProjectPages.test_project_pages_match_full_visible_history_without_reopening_archive",
+        "defined_ids": [
+          "tests.test_participant_work_project_pages.ParticipantProjectPages.test_project_pages_match_full_visible_history_without_reopening_archive"
+        ]
+      },
+      {
+        "module": "tests.test_worklog.Worklog.test_signed_candidate_pages_match_full_board_across_audiences_and_ties",
+        "defined_ids": [
+          "tests.test_worklog.Worklog.test_signed_candidate_pages_match_full_board_across_audiences_and_ties"
+        ]
+      },
+      {
+        "module": "tests.test_invitation_reader.ReadOnly.test_group_occurrence_projects_time_and_title_once",
+        "defined_ids": [
+          "tests.test_invitation_reader.ReadOnly.test_group_occurrence_projects_time_and_title_once"
+        ]
+      },
+      {
+        "module": "tests.test_invitation_reader.ReadOnly.test_group_projection_preserves_tag_and_email_labels",
+        "defined_ids": [
+          "tests.test_invitation_reader.ReadOnly.test_group_projection_preserves_tag_and_email_labels"
+        ]
+      },
+      {
+        "module": "tests.test_invitation_reader.Changes.test_skip_token_work_for_expired_ended_or_reissued_visits",
+        "defined_ids": [
+          "tests.test_invitation_reader.Changes.test_skip_token_work_for_expired_ended_or_reissued_visits"
+        ]
+      },
+      {
+        "module": "tests.test_pg_invitation_check.InvitationCheck.test_explicit_cancellation_is_private_and_never_inferred_from_absence",
+        "defined_ids": [
+          "tests.test_pg_invitation_check.InvitationCheck.test_explicit_cancellation_is_private_and_never_inferred_from_absence"
+        ]
+      },
+      {
+        "module": "tests.test_pg_invitation_check.InvitationCheck.test_mailbox_replaced_while_fetching_invalidates_the_result",
+        "defined_ids": [
+          "tests.test_pg_invitation_check.InvitationCheck.test_mailbox_replaced_while_fetching_invalidates_the_result"
+        ]
+      },
+      {
+        "module": "tests.test_calendar_tags.CalendarTags.test_owner_profile_to_calendar_to_meet_and_removal_with_no_email",
+        "defined_ids": [
+          "tests.test_calendar_tags.CalendarTags.test_owner_profile_to_calendar_to_meet_and_removal_with_no_email"
+        ]
+      }
+    ]
+  }
+}
