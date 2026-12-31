@@ -1,0 +1,669 @@
+{
+  "base": "40fcf01f3f049d953319dc95dad946e8ae3b1579",
+  "lanes": {
+    "conversation": [
+      {
+        "defined_ids": [
+          "tests.test_agent_live_sdk.Live.test_lost_primary_paid_start_is_not_retried_or_released",
+          "tests.test_agent_live_sdk.Live.test_meet_activation_without_usage_preserves_unknown_meter",
+          "tests.test_agent_live_sdk.Live.test_meet_blocks_private_function_in_a_group",
+          "tests.test_agent_live_sdk.Live.test_meet_blocks_remote_urls_in_view_tool_output",
+          "tests.test_agent_live_sdk.Live.test_meet_caption_and_current_screen_receipt_bind_to_matching_function_call",
+          "tests.test_agent_live_sdk.Live.test_meet_current_presentation_can_go_only_to_its_request",
+          "tests.test_agent_live_sdk.Live.test_meet_does_not_send_unauthorized_tool_results",
+          "tests.test_agent_live_sdk.Live.test_meet_early_rate_limit_is_unknown_without_receipt",
+          "tests.test_agent_live_sdk.Live.test_meet_host_cannot_forge_native_lookup_result",
+          "tests.test_agent_live_sdk.Live.test_meet_keeps_selected_fields_and_meter_but_never_provider_text_or_snapshot",
+          "tests.test_agent_live_sdk.Live.test_meet_local_notepad_stays_between_worker_and_reasoning_provider",
+          "tests.test_agent_live_sdk.Live.test_meet_local_reminder_stays_between_worker_and_reasoning_provider",
+          "tests.test_agent_live_sdk.Live.test_meet_lost_session_ack_never_starts_again",
+          "tests.test_agent_live_sdk.Live.test_meet_native_tool_result_never_uses_host_callback",
+          "tests.test_agent_live_sdk.Live.test_meet_prohibits_a_second_open_and_ignores_excess_tool_authority",
+          "tests.test_agent_live_sdk.Live.test_meet_rejects_initial_history_and_private_channel_tools",
+          "tests.test_agent_live_sdk.Live.test_meet_start_audio_and_terminal_receipt",
+          "tests.test_agent_live_sdk.Live.test_meet_withdrawal_before_tool_output_closes_without_continuing",
+          "tests.test_agent_live_sdk.Live.test_meet_withdrawal_while_paid_handshake_settles_without_admission",
+          "tests.test_agent_live_sdk.Live.test_preloaded_terminal_suppresses_primary_pcm",
+          "tests.test_agent_live_sdk.Live.test_primary_pcm_local_captions_and_usage_without_private_browser_payload",
+          "tests.test_agent_live_sdk.Live.test_primary_rate_limit_error_has_no_second_account_or_false_refusal",
+          "tests.test_agent_live_sdk.Live.test_primary_terminal_after_revocation_withholds",
+          "tests.test_agent_live_sdk.Live.test_private_after_post_withdrawal_drops_hint_and_answer_only",
+          "tests.test_agent_live_sdk.Live.test_private_context_ack_order_and_duplicate_on_primary_stream",
+          "tests.test_agent_live_sdk.Live.test_private_grant_revoked_at_dispatch_sends_nothing",
+          "tests.test_agent_live_sdk.Live.test_private_invalid_usage_before_context_ack_never_opens_media",
+          "tests.test_agent_live_sdk.Live.test_private_no_memory_still_observes_terminal",
+          "tests.test_agent_live_sdk.Live.test_private_rate_limit_before_context_ack_cools_and_drains_once",
+          "tests.test_agent_live_sdk.Live.test_private_rejects_unapproved_scope_and_injected_headers_before_dispatch",
+          "tests.test_agent_live_sdk.Live.test_private_usage_before_context_ack_survives_unmetered_close",
+          "tests.test_agent_live_sdk.Live.test_private_uses_one_official_worker_pcm_stream",
+          "tests.test_agent_live_sdk.Live.test_reusing_an_internal_grant_cannot_release_the_earlier_unknown",
+          "tests.test_agent_live_sdk.Live.test_signed_child_real_operator_receipt_binds_each_cost_to_original_slot",
+          "tests.test_agent_live_sdk.SourceChecks.test_native_source_proof_reuses_exact_multilingual_selector"
+        ],
+        "module": "tests.test_agent_live_sdk"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_native_attention.CompactObservationContract.test_all_native_providers_accept_only_current_exact_local_dispositions",
+          "tests.test_agent_native_attention.NativeAttention.test_chat_attention_uses_same_private_context_without_widening_selected_page",
+          "tests.test_agent_native_attention.NativeAttention.test_empty_provider_response_is_not_a_completed_consideration",
+          "tests.test_agent_native_attention.NativeAttention.test_local_attention_natural_text_and_optional_reflection_without_disposition",
+          "tests.test_agent_native_attention.NativeAttention.test_native_discard_is_explicit_and_never_resurrects_owned_thought",
+          "tests.test_agent_native_attention.NativeAttention.test_native_explicit_delivery_cue_settles_once_without_inventing_text",
+          "tests.test_agent_native_attention.NativeAttention.test_native_local_attention_can_recall_within_original_allowance",
+          "tests.test_agent_native_attention.NativeAttention.test_native_reminder_replacement_settles_once_after_local_disposition",
+          "tests.test_agent_native_attention.NativeAttention.test_native_study_management_and_resource_use_same_private_context",
+          "tests.test_agent_native_attention.NativeAttention.test_optional_defer_and_remember_can_accompany_actual_recall",
+          "tests.test_agent_native_attention.NativeAttention.test_optional_defer_preserves_pending_sources_without_repeated_wake",
+          "tests.test_agent_native_attention.NativeAttention.test_standalone_native_replacement_learns_once_without_blocking_its_own_review",
+          "tests.test_agent_native_attention.NativeAttention.test_valid_empty_words_local_consideration_completes_without_fabricated_answer"
+        ],
+        "module": "tests.test_agent_native_attention"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_native_coordination.NativeCoordination.test_native_board_action_only_explicit_shared_content_and_private_reason",
+          "tests.test_agent_native_coordination.NativeCoordination.test_native_optional_own_reflection_needs_no_board_effect",
+          "tests.test_agent_native_coordination.NativeCoordination.test_natural_board_text_stays_local_and_is_recalled_by_next_private_turn",
+          "tests.test_agent_native_coordination.NativeCoordination.test_own_recorded_text_and_explicit_reflection_retire_with_original_discard"
+        ],
+        "module": "tests.test_agent_native_coordination"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_native_work_turn.NativeTurn.test_literal_markup_is_ordinary_text_and_explicit_function_data",
+          "tests.test_agent_native_work_turn.NativeTurn.test_local_server_format_rejection_never_retries_unparsed_content",
+          "tests.test_agent_native_work_turn.NativeTurn.test_malformed_optional_reflection_does_not_cancel_valid_task_or_text",
+          "tests.test_agent_native_work_turn.NativeTurn.test_native_completion_excludes_interim_commentary_and_private_reasoning",
+          "tests.test_agent_native_work_turn.NativeTurn.test_optional_local_management_and_reflection_can_accompany_one_actual_effect",
+          "tests.test_agent_native_work_turn.NativeTurn.test_optional_reflection_can_accompany_one_task_but_never_two_effects",
+          "tests.test_agent_native_work_turn.NativeTurn.test_plain_provider_content_keeps_literal_markup_without_typed_reasoning",
+          "tests.test_agent_native_work_turn.NativeTurn.test_plain_text_never_becomes_a_call_and_explicit_call_keeps_natural_text",
+          "tests.test_agent_native_work_turn.NativeTurn.test_unoffered_native_function_refused_and_unsupported_extractive_unspent"
+        ],
+        "module": "tests.test_agent_native_work_turn"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_active_call_context.ActiveCallContext.test_completed_phrase_and_interrupted_draft_reach_next_dm_group_and_private_work",
+          "tests.test_agent_active_call_context.ActiveCallContext.test_full_window_carries_a_private_cross_source_reflection_on_the_same_paid_turn"
+        ],
+        "module": "tests.test_agent_active_call_context"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_unified_experience.UnifiedExperience.test_action_capable_loop_pins_recent_source_even_without_optional_lesson",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_attention_provider_cooldown_keeps_same_unspent_goal",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_attention_rolling_quota_wait_keeps_exact_original_goal_after_restart",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_authored_interactive_and_peer_dm_receipts_preserve_exact_local_display",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_bounded_pending_inbox_matches_all_scoped_sources",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_chat_only_attention_cannot_wake_on_or_dispose_a_signed_callback",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_claimed_mail_sender_is_a_private_source_label_and_search_term",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_completed_private_history_receipt_recovers_old_and_new_mail_presentations",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_completed_private_history_recovers_old_and_new_recalled_provenance",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_cross_source_clipped_clarification_history_hint",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_cross_source_unclipped_clarification_no_history_hint",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_delayed_attention_does_not_substitute_withdrawn_source",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_delayed_attention_never_retries_after_grant_revocation",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_direction_comes_from_original_sender_and_call_role_not_text",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_discard_earlier_iteration_source_during_later_inference_cannot_recreate_lesson",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_discard_earlier_iteration_source_erases_later_pending_lesson",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_duplicate_cross_channel_report_preserves_both_sources",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_email_reply_pages_are_distinct_and_no_context_widening",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_exact_isolated_own_reply_is_local_before_compaction",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_exact_native_post_receipt_is_local_before_leave_and_replay",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_exact_owner_event_retirement_does_not_match_another_placement",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_explicit_source_discard_retires_evicted_ancestry_and_exact_work_receipt",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_explicit_source_discard_scrubs_pending_lesson_not_model_receipt",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_forget_is_scoped_to_exact_selected_private_memory_lineage",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_full_actor_sources",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_identical_typed_callbacks_keep_two_actual_source_ids",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_inherited_work_keeps_actual_direct_call_sources",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_iteration_many_received_fragments_and_core_note_across_wakes",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_late_group_correction_withdraws_derived_reflection_without_inference",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_lost_isolated_own_reply_receipt_reopens_without_resending",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_lost_native_post_receipt_reopens_only_current_own_event",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_mail_sender_change_invalidates_original_exact_source",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_natural_addressed_reply_has_one_current_event_and_other_recent_sources",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_natural_private_turn_receives_recent_authorized_sources_without_standing",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_natural_recent_callback_withdrawal_fences_paid_result",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_own_progress_and_handoff_replay_stay_retained_and_callback_pending",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_own_replay_does_not_widen_group_after_leaving_and_rejoining",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_own_signed_replay_before_lost_ack_recovery_does_not_wake",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_private_reflection_can_combine_work_and_call_sources",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_recalled_provenance_is_local_presentation_not_changed_source_receipt",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_receipt_observation_and_ordinary_replay_share_one_exact_pin",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_recent_source_limit_matches_unbounded_current_projection",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_recent_studio_sources_seek_signed_history_without_changing_retained_scope",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_reflection_can_use_two_retained_observation_sources",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_saved_mail_page_restores_original_presentation_before_byte_bound",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_saved_ranked_mail_receipt_keeps_exact_prior_view_and_new_labels",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_two_fragments_keep_actual_observed_source_ids",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_typed_callback_value_whitespace_is_distinct_evidence",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_unconfirmed_own_output_keeps_outgoing_source_label",
+          "tests.test_agent_unified_experience.UnifiedExperience.test_unknown_mail_sender_is_not_an_authorized_reply_target"
+        ],
+        "module": "tests.test_agent_unified_experience"
+      }
+    ],
+    "iteration0": [
+      {
+        "defined_ids": [
+          "tests.test_agent_iterative.HostedLoop.test_composite_tool_receipt_survives_new_hosted_worker",
+          "tests.test_agent_iterative.IterativeHandoffs.test_abandoned_loop_marker_does_not_block_named_recovery",
+          "tests.test_agent_iterative.IterativeHandoffs.test_automatic_pause_fences_selected_loop",
+          "tests.test_agent_iterative.IterativeHandoffs.test_automatic_recover_fences_selected_loop",
+          "tests.test_agent_iterative.IterativeHandoffs.test_disallowed_named_route_cannot_replace_unclaimed_loop",
+          "tests.test_agent_iterative.IterativeHandoffs.test_duplicate_loop_driver_cannot_release_live_adopted_token",
+          "tests.test_agent_iterative.IterativeHandoffs.test_iterative_attempted_guest_failure_still_commits_observation",
+          "tests.test_agent_iterative.IterativeHandoffs.test_iterative_committed_tool_receipt_reopens_without_runner",
+          "tests.test_agent_iterative.IterativeHandoffs.test_iterative_missing_runner_does_not_override_tool_rollback",
+          "tests.test_agent_iterative.IterativeHandoffs.test_iterative_missing_runner_preserves_original_step_and_allowance",
+          "tests.test_agent_iterative.IterativeHandoffs.test_named_pause_fences_selected_loop",
+          "tests.test_agent_iterative.IterativeHandoffs.test_named_recover_fences_selected_loop",
+          "tests.test_agent_iterative.IterativeHandoffs.test_newer_named_loop_selection_supersedes_same_unclaimed_step",
+          "tests.test_agent_iterative.Loops.test_aggregate_spend_reservation_holds_followup",
+          "tests.test_agent_iterative.Loops.test_archive_requires_compatible_reader_but_carries_no_loop_authority",
+          "tests.test_agent_iterative.Loops.test_authoring_obeys_loop_grant_and_remaining_steps",
+          "tests.test_agent_iterative.Loops.test_budget_and_terminal_step",
+          "tests.test_agent_iterative.Loops.test_changed_tool_never_executes_saved_plan",
+          "tests.test_agent_iterative.Loops.test_competing_worker_and_pause_recover_same_decision",
+          "tests.test_agent_iterative.Loops.test_failed_authoring_reports_tests_without_a_callable_method",
+          "tests.test_agent_iterative.Loops.test_goal_authored_version_stays_in_bounded_menu_across_reconsideration",
+          "tests.test_agent_iterative.Loops.test_goal_authorship_does_not_elevate_a_replaced_version",
+          "tests.test_agent_iterative.Loops.test_independent_grading_is_not_available_for_composite_goals",
+          "tests.test_agent_iterative.Loops.test_legacy_lease_cannot_run_loop_or_block_ordinary_goals",
+          "tests.test_agent_iterative.Loops.test_lost_model_checkpoint_uses_exact_receipt",
+          "tests.test_agent_iterative.Loops.test_lost_tool_checkpoint_reuses_pure_receipt",
+          "tests.test_agent_iterative.Loops.test_menu_limits_valid_methods_not_invalid_ranked_readers",
+          "tests.test_agent_iterative.Loops.test_mode_cannot_widen_context",
+          "tests.test_agent_iterative.Loops.test_private_authoring_is_a_separate_resumable_choice",
+          "tests.test_agent_iterative.Loops.test_private_revision_does_not_run_or_replace_an_observed_tool",
+          "tests.test_agent_iterative.Loops.test_result_changes_tool_and_model_on_restart",
+          "tests.test_agent_iterative.Loops.test_revoked_route_never_reselects_and_restore_drops_permission",
+          "tests.test_agent_iterative.Loops.test_total_steps_bound_and_no_repeated_answer",
+          "tests.test_agent_iterative.Loops.test_transfer_keeps_terminal_loop_status_and_reason_without_authority",
+          "tests.test_agent_iterative.Loops.test_unknown_receipt_never_reissued",
+          "tests.test_agent_iterative.Loops.test_unoffered_action_never_runs_a_tool"
+        ],
+        "module": "tests.test_agent_iterative"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_iterative_memory.Boundaries.test_assignment_private_answer_retain_does_not_deliver_notebook",
+          "tests.test_agent_iterative_memory.Boundaries.test_assignment_private_cognition_can_read_own_history_without_sharing_it",
+          "tests.test_agent_iterative_memory.Boundaries.test_mixed_capability_goal_that_answers_without_an_effect_can_learn",
+          "tests.test_agent_iterative_memory.Boundaries.test_owned_capability_later_available_keeps_prior_private_reminder_in_reasoning",
+          "tests.test_agent_iterative_memory.Boundaries.test_owned_paid_effect_uses_private_cognition_not_external_memory_or_portable_evidence",
+          "tests.test_agent_iterative_memory.Boundaries.test_same_seat_progress_counts_real_private_iteration_without_identifiers",
+          "tests.test_agent_iterative_memory.HostedMemory.test_exact_receipt_does_not_materialize_unrelated_personal_goals",
+          "tests.test_agent_iterative_memory.HostedMemory.test_terminal_reflection_and_receipt_reopen_same_operator_slot",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_budget_and_revocation_before_terminal_checkpoint",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_exact_receipt_does_not_materialize_unrelated_personal_goals",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_exact_terminal_receipt_reopening_and_invalidation",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_explicit_forget_crosses_a_completed_response_bridge",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_explicit_result_withdrawal_traverses_arbitrary_completed_receipt_edges",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_forgetting_planning_reminder_preserves_independent_tool_observation",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_fresh_and_saved_reconsideration_do_not_reopen_retired_work",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_learning_from_a_returned_response_preserves_forgotten_ancestor",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_lost_terminal_checkpoint_withdrawal_keeps_charge_and_blocks_recovery",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_many_returned_responses_keep_only_immediate_memory_window",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_missing_or_oversized_context_pin_fails_closed",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_missing_uncheckpointed_context_pin_does_not_recover_as_source_free",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_mixed_learning_and_responses_keep_direct_provenance_bounded",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_ongoing_tool_observations_use_the_existing_bounded_exact_pages",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_ordinary_tool_and_actual_summary_share_exact_private_memory",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_original_selected_and_passive_reflections_survive_response_window_hops",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_previous_reflection_provenance_retained_even_if_not_reoffered",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_prior_source_forget_holds_before_next_model_or_tool",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_private_cognition_has_same_core_and_history_with_unused_capability",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_pure_tool_model_switch_terminal_reflection_survives_restart",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_reflection_forget_does_not_accept_a_work_or_unknown_source_id",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_returned_response_forgetting_retires_current_memory_not_named_replay",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_returned_responses_share_original_private_memory",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_settled_tool_observation_enters_same_memory_before_terminal_answer",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_source_withdrawn_during_provider_call_does_not_stage_or_learn",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_stop_hold_unknown_never_create_reflection_or_extra_step",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_withdrawal_crosses_aged_producing_reflections",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_withdrawn_goal_hides_retained_learning_from_its_ordinary_and_earlier_response",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_withdrawn_result_hides_learning_across_completed_response_bridge",
+          "tests.test_agent_iterative_memory.IterativeMemory.test_withdrawn_result_retires_selected_and_passive_response_hops"
+        ],
+        "module": "tests.test_agent_iterative_memory"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_iterative_provided.IterativeProvided.test_all_authorized_questions_with_core_notes",
+          "tests.test_agent_iterative_provided.IterativeProvided.test_bound",
+          "tests.test_agent_iterative_provided.IterativeProvided.test_cli_replays_the_old_named_question_without_consuming_new_one",
+          "tests.test_agent_iterative_provided.IterativeProvided.test_disabled",
+          "tests.test_agent_iterative_provided.IterativeProvided.test_enabled",
+          "tests.test_agent_iterative_provided.IterativeProvided.test_identical_question_and_answer_are_distinct_receipts",
+          "tests.test_agent_iterative_provided.IterativeProvided.test_last_step_does_not_add_allowance",
+          "tests.test_agent_iterative_provided.IterativeProvided.test_multiple_questions",
+          "tests.test_agent_iterative_provided.IterativeProvided.test_near_bound_fits_exact_evidence",
+          "tests.test_agent_iterative_provided.IterativeProvided.test_ordinary_question_and_stop",
+          "tests.test_agent_iterative_provided.IterativeProvided.test_ordinary_withdrawn_question_does_not_fall_back",
+          "tests.test_agent_iterative_provided.IterativeProvided.test_reserved_not_answerable",
+          "tests.test_agent_iterative_provided.IterativeProvided.test_stale_answer_cannot_consume_current_question",
+          "tests.test_agent_iterative_provided.IterativeProvided.test_stop_is_not_question",
+          "tests.test_agent_iterative_provided.IterativeProvided.test_unset",
+          "tests.test_agent_iterative_provided.IterativeProvided.test_withdraw_before_continuation",
+          "tests.test_agent_iterative_provided.IterativeProvided.test_withdrawn_source_cannot_receive_orphan_answer"
+        ],
+        "module": "tests.test_agent_iterative_provided"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_iterative_mail_open.PrivateMailboxLookup.test_changed_remote_body_is_not_a_successful_read",
+          "tests.test_agent_iterative_mail_open.PrivateMailboxLookup.test_discard_during_inference_prevents_using_stale_answer",
+          "tests.test_agent_iterative_mail_open.PrivateMailboxLookup.test_lost_checkpoint_cannot_replay_a_changed_page_fingerprint",
+          "tests.test_agent_iterative_mail_open.PrivateMailboxLookup.test_mail_lesson_tracks_source_after_reopening",
+          "tests.test_agent_iterative_mail_open.PrivateMailboxLookup.test_narrower_goal_retains_only_offline_history",
+          "tests.test_agent_iterative_mail_open.PrivateMailboxLookup.test_no_mail_selector_without_private_memory",
+          "tests.test_agent_iterative_mail_open.PrivateMailboxLookup.test_only_exact_deliberate_selection_can_open_provider",
+          "tests.test_agent_iterative_mail_open.PrivateMailboxLookup.test_paid_decision_replays_without_reading_the_provider",
+          "tests.test_agent_iterative_mail_open.PrivateMailboxLookup.test_private_pages_are_deliberate_and_never_checkpointed",
+          "tests.test_agent_iterative_mail_open.PrivateMailboxLookup.test_standing_revocation_prevents_using_fetched_message",
+          "tests.test_agent_iterative_mail_open.PrivateMailboxLookup.test_withdrawal_during_read_stops_before_another_model_call"
+        ],
+        "module": "tests.test_agent_iterative_mail_open"
+      }
+    ],
+    "iteration1": [
+      {
+        "defined_ids": [
+          "tests.test_agent_observation_attention.Attention.test_active_team_worker_considers_durable_replay_and_respects_privacy",
+          "tests.test_agent_observation_attention.Attention.test_attention_lane_not_starved_by_busy_shared_board",
+          "tests.test_agent_observation_attention.Attention.test_changed_page_before_attention_dispatch_gets_no_paid_replacement",
+          "tests.test_agent_observation_attention.Attention.test_changed_split_child_never_reserves_or_dispatches_replacement",
+          "tests.test_agent_observation_attention.Attention.test_current_actionable_receipt_keeps_original_observations",
+          "tests.test_agent_observation_attention.Attention.test_explicit_zero_charge_is_not_a_paid_failure_fence",
+          "tests.test_agent_observation_attention.Attention.test_indivisible_unfunded_item_does_not_block_short_later_observation",
+          "tests.test_agent_observation_attention.Attention.test_later_page_cannot_disclose_after_original_placement_leaves",
+          "tests.test_agent_observation_attention.Attention.test_lost_signed_reply_receipt_considers_only_exact_original_once",
+          "tests.test_agent_observation_attention.Attention.test_mixed_withheld_rows_have_safe_deliberate_disposition",
+          "tests.test_agent_observation_attention.Attention.test_new_attention_is_offered_after_older_pages_were_deliberately_left_pending",
+          "tests.test_agent_observation_attention.Attention.test_new_event_independent_idle_wake_and_private_lesson",
+          "tests.test_agent_observation_attention.Attention.test_new_observations_behind_deferred_page_are_independently_eligible",
+          "tests.test_agent_observation_attention.Attention.test_no_inference_for_idle_observations_or_agent_decline",
+          "tests.test_agent_observation_attention.Attention.test_ordinary_choice_recovery_does_not_apply_until_checkpoint",
+          "tests.test_agent_observation_attention.Attention.test_paid_failure_remains_fenced_after_original_page_is_repacked",
+          "tests.test_agent_observation_attention.Attention.test_retained_native_callback_and_authored_display_share_canonical_relevance",
+          "tests.test_agent_observation_attention.Attention.test_selected_later_page_does_not_dispatch_changed_page",
+          "tests.test_agent_observation_attention.Attention.test_split_pages_do_not_pay_again_for_unchanged_deferred_items_after_retention",
+          "tests.test_agent_observation_attention.Attention.test_typed_callback_private_awareness_and_unauthorized_other_placement",
+          "tests.test_agent_observation_attention.Attention.test_unfunded_full_page_splits_without_call_or_repeating_deferred_items",
+          "tests.test_agent_observation_attention.Attention.test_unknown_attention_receipt_has_no_disposition_or_automatic_retry",
+          "tests.test_agent_observation_attention.Attention.test_unknown_later_page_remains_single_unresolved_allocation",
+          "tests.test_agent_observation_attention.Attention.test_wake_approval_does_not_widen_on_legacy_or_revoked_grant",
+          "tests.test_agent_observation_attention.Attention.test_wake_stays_idle_after_exhausted_daily_calls",
+          "tests.test_agent_observation_attention.Attention.test_zero_tokens_without_actual_cost_remain_conservatively_fenced"
+        ],
+        "module": "tests.test_agent_observation_attention"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_canonical_observation_relevance.CanonicalRelevance.test_claimed_sender_stays_attribution_not_source_text_or_action",
+          "tests.test_agent_canonical_observation_relevance.CanonicalRelevance.test_key_only_and_value_lookup_use_exact_same_source_records",
+          "tests.test_agent_canonical_observation_relevance.CanonicalRelevance.test_pending_typed_field_recalls_prior_ordinary_reflection",
+          "tests.test_agent_canonical_observation_relevance.CanonicalRelevance.test_source_and_model_authority_remain_unchanged"
+        ],
+        "module": "tests.test_agent_canonical_observation_relevance"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_studio_turn.AssignedStudio.test_accepted_assignment_can_share_typed_progress_after_private_read",
+          "tests.test_agent_studio_turn.AssignedStudio.test_accepted_assignment_can_submit_after_signed_capability_browse",
+          "tests.test_agent_studio_turn.AssignedStudio.test_accepted_assignment_can_submit_safe_text_after_private_read",
+          "tests.test_agent_studio_turn.AssignedStudio.test_accepted_team_assignment_can_discover_a_signed_native_capability",
+          "tests.test_agent_studio_turn.AssignedStudio.test_accepted_team_assignment_chooses_required_signed_read_input",
+          "tests.test_agent_studio_turn.AssignedStudio.test_empty_current_signed_service_catalog_allows_exact_task_completion",
+          "tests.test_agent_studio_turn.AssignedStudio.test_nonempty_current_signed_service_catalog_can_be_deliberately_retained",
+          "tests.test_agent_studio_turn.AssignedStudio.test_withdrawn_assignment_after_empty_catalog_cannot_complete",
+          "tests.test_agent_studio_turn.AssignedStudio.test_withdrawn_private_result_still_blocks_assignment_before_next_inference",
+          "tests.test_agent_studio_turn.AssignedStudio.test_withdrawn_read_with_selected_input_stops_before_inference",
+          "tests.test_agent_studio_turn.ChannelCard.test_explicit_card_response_is_selected_from_current_card_in_a_normal_goal",
+          "tests.test_agent_studio_turn.ContactPreference.test_agent_chooses_own_preference_and_recovers_exact_lost_receipt",
+          "tests.test_agent_studio_turn.ContactPreference.test_inbox_preference_is_one_private_decision_and_same_signed_receipt",
+          "tests.test_agent_studio_turn.ContactPreference.test_inbox_reflection_is_independent_of_exact_effect_receipt_and_reuses_source",
+          "tests.test_agent_studio_turn.ContactPreference.test_inbox_without_current_contact_read_still_considers_once",
+          "tests.test_agent_studio_turn.ContactPreference.test_invalid_colleague_or_mode_cannot_dispatch",
+          "tests.test_agent_studio_turn.ContactPreference.test_native_read_then_preference_remembers_actual_observed_read_before_effect",
+          "tests.test_agent_studio_turn.ContactPreference.test_no_preference_binding_from_non_dm_or_wrong_peer_thread",
+          "tests.test_agent_studio_turn.ContactPreference.test_one_bounded_contact_choice_requires_personal_local_changes",
+          "tests.test_agent_studio_turn.ContactPreference.test_rejected_inbox_preference_does_not_erase_observed_source_lesson",
+          "tests.test_agent_studio_turn.DescriptorProjection.test_same_native_offer_serializes_identically_before_and_after_persistence",
+          "tests.test_agent_studio_turn.HostedMetadataRecovery.test_model_selected_signed_catalog_and_tool_pages",
+          "tests.test_agent_studio_turn.MetadataRecovery.test_definitive_https_rejections_hold_without_scheduling_metadata_read",
+          "tests.test_agent_studio_turn.MetadataRecovery.test_exact_unknown_write_receipt_keeps_existing_recovery_on_http_rejection",
+          "tests.test_agent_studio_turn.MetadataRecovery.test_invalid_signed_metadata_reply_stays_held_without_automatic_retry",
+          "tests.test_agent_studio_turn.MetadataRecovery.test_native_invocation_preflight_outage_does_not_schedule_effect_retry",
+          "tests.test_agent_studio_turn.MetadataRecovery.test_prepared_metadata_exhausts_bounded_delay_then_needs_named_recovery",
+          "tests.test_agent_studio_turn.MetadataRecovery.test_prepared_metadata_reconnect_resumes_original_read_without_new_inference",
+          "tests.test_agent_studio_turn.MetadataRecovery.test_prepared_metadata_revoked_during_backoff_cannot_resume",
+          "tests.test_agent_studio_turn.MetadataRecovery.test_temporary_https_failures_recover_exact_metadata_without_new_inference",
+          "tests.test_agent_studio_turn.ObservationStudio.test_deferred_original_observation_may_still_support_native_lesson",
+          "tests.test_agent_studio_turn.ObservationStudio.test_discard_before_selected_read_does_not_dispatch",
+          "tests.test_agent_studio_turn.ObservationStudio.test_later_unknown_keeps_first_exposure_fenced_but_new_source_advances",
+          "tests.test_agent_studio_turn.ObservationStudio.test_local_observation_uses_same_native_read_and_retains_exact_source",
+          "tests.test_agent_studio_turn.ObservationStudio.test_lost_native_result_keeps_original_receipt_without_repeating_call",
+          "tests.test_agent_studio_turn.ObservationStudio.test_native_result_lesson_retires_with_original_observation",
+          "tests.test_agent_studio_turn.ObservationStudio.test_new_observation_does_not_repack_the_in_progress_context",
+          "tests.test_agent_studio_turn.ObservationStudio.test_reviewed_allowance_does_not_reexpose_completed_later_checkpoint_loss",
+          "tests.test_agent_studio_turn.ObservationStudio.test_reviewed_allowance_may_reconsider_committed_deferred_native_source",
+          "tests.test_agent_studio_turn.ObservationStudio.test_reviewed_new_allowance_does_not_reexpose_later_unknown_source",
+          "tests.test_agent_studio_turn.ObservationStudio.test_terminal_native_read_reflection_binds_exact_sources_and_receipts",
+          "tests.test_agent_studio_turn.Turn.test_exact_channel_create_receipt_survives_cold_lost_reply",
+          "tests.test_agent_studio_turn.Turn.test_explicit_create_remains_selectable_after_two_signed_channel_pages",
+          "tests.test_agent_studio_turn.Turn.test_explicit_leave_remains_selectable_after_two_newer_signed_pages",
+          "tests.test_agent_studio_turn.Turn.test_interrupted_exact_receipt_reads_recover_across_worker_restarts",
+          "tests.test_agent_studio_turn.Turn.test_invalid_signed_receipt_is_not_an_automatic_transport_retry",
+          "tests.test_agent_studio_turn.Turn.test_missing_explicit_argument_is_not_selectable",
+          "tests.test_agent_studio_turn.Turn.test_model_selected_signed_catalog_and_tool_pages",
+          "tests.test_agent_studio_turn.Turn.test_model_selected_signed_channel_pages_reach_older_channels",
+          "tests.test_agent_studio_turn.Turn.test_native_read_receipt_recovers_status_only_after_repeated_transport_loss",
+          "tests.test_agent_studio_turn.Turn.test_repeated_receipt_transport_failure_stops_without_effect_or_inference",
+          "tests.test_agent_studio_turn.Turn.test_revocation_between_choice_and_dispatch_never_mutates",
+          "tests.test_agent_studio_turn.Turn.test_unfamiliar_signed_app_is_selected_and_private_result_is_receipt_bound",
+          "tests.test_agent_studio_turn.Turn.test_withdrawal_during_receipt_backoff_does_not_reopen_action",
+          "tests.test_agent_studio_turn.Turn.test_withdrawn_source_blocks_next_model_even_when_receipt_still_succeeded"
+        ],
+        "module": "tests.test_agent_studio_turn"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_autonomy_scenarios.AutonomyScenarios.test_higher_priority_meeting_can_interrupt_then_leave_and_resume",
+          "tests.test_agent_autonomy_scenarios.AutonomyScenarios.test_independent_event_attention_sees_actual_other_running_goal_without_auto_join",
+          "tests.test_agent_autonomy_scenarios.AutonomyScenarios.test_nearly_finished_critical_work_can_defer_and_join_voluntarily_by_timer",
+          "tests.test_agent_autonomy_scenarios.AutonomyScenarios.test_optional_working_note_survives_meeting_interruption",
+          "tests.test_agent_autonomy_scenarios.AutonomyScenarios.test_signed_meet_actual_result_should_be_reopenable_as_local_tool_observation",
+          "tests.test_agent_autonomy_scenarios.AutonomyScenarios.test_surprise_replacement_cancels_old_timer_and_actor_stays_out"
+        ],
+        "module": "tests.test_agent_autonomy_scenarios"
+      }
+    ],
+    "local": [
+      {
+        "defined_ids": [
+          "tests.test_agent_reminders.Reminders.test_actual_local_effects_are_searchable_before_wake_without_rewriting_authored_text",
+          "tests.test_agent_reminders.Reminders.test_all_native_wire_parsers_preserve_prose_and_optional_timer",
+          "tests.test_agent_reminders.Reminders.test_explicit_cancel_only_pending_and_other_work_unchanged",
+          "tests.test_agent_reminders.Reminders.test_independent_timer_and_actual_work_continue_then_wake_after_restart",
+          "tests.test_agent_reminders.Reminders.test_live_and_meet_local_grant_effect_no_provider_or_studio_call",
+          "tests.test_agent_reminders.Reminders.test_many_actual_local_effects_share_one_session_without_truncating_or_rearming",
+          "tests.test_agent_reminders.Reminders.test_no_approval_and_replaced_standing_cannot_schedule_or_wake",
+          "tests.test_agent_reminders.Reminders.test_reference_fleet_polls_other_work_then_due_reminder",
+          "tests.test_agent_reminders.Reminders.test_same_operation_replay_never_rearms_or_moves_deadline",
+          "tests.test_agent_reminders.Reminders.test_timer_does_not_supply_unrelated_result_and_invalid_timer_keeps_prose"
+        ],
+        "module": "tests.test_agent_reminders"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_own_status_context.OwnStatus.test_actual_active_work_switch_and_schedule_without_reporter_or_private_arguments",
+          "tests.test_agent_own_status_context.OwnStatus.test_native_stream_only_updates_changed_private_status_without_a_response"
+        ],
+        "module": "tests.test_agent_own_status_context"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_evaluation_summary.EvaluationSummary.test_pending_trials_skip_separate_root_fetch",
+          "tests.test_agent_evaluation_summary.EvaluationSummary.test_pending_trials_skip_separate_root_fetch_hosted",
+          "tests.test_agent_evaluation_summary.EvaluationSummary.test_pending_trials_without_optional_awards_or_reservations"
+        ],
+        "module": "tests.test_agent_evaluation_summary"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_notepad.Notepad.test_concurrent_pad_change_preserves_other_effect_and_never_overwrites_stale_selection",
+          "tests.test_agent_notepad.Notepad.test_full_unicode_pad_reads_through_existing_exact_continuation",
+          "tests.test_agent_notepad.Notepad.test_note_only_is_not_completed_work_and_invalid_note_does_not_cancel_words",
+          "tests.test_agent_notepad.Notepad.test_same_current_note_search_exact_open_and_clear_preserve_other_notes",
+          "tests.test_agent_notepad.Notepad.test_text_and_iterative_native_turn_rewrite_recall_and_cold_replay"
+        ],
+        "module": "tests.test_agent_notepad"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_signed_tool_recall.SignedToolRecall.test_signed_catalog_read_observation",
+          "tests.test_agent_signed_tool_recall.SignedToolRecall.test_signed_own_attendance_observation"
+        ],
+        "module": "tests.test_agent_signed_tool_recall"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_native_ordinary.Ordinary.test_actual_reflection_alone_completes_choice_and_iteration",
+          "tests.test_agent_native_ordinary.Ordinary.test_blank_reflection_is_not_completed_work_for_any_ordinary_driver",
+          "tests.test_agent_native_ordinary.Ordinary.test_decide_natural_response_is_not_an_action_and_actual_help_is_explicit",
+          "tests.test_agent_native_ordinary.Ordinary.test_direct_private_text_and_optional_reflection_keep_one_native_paid_turn",
+          "tests.test_agent_native_ordinary.Ordinary.test_direct_reflection_only_does_not_invent_authored_text",
+          "tests.test_agent_native_ordinary.Ordinary.test_empty_paid_reflection_keeps_exact_charge_but_not_work_success",
+          "tests.test_agent_native_ordinary.Ordinary.test_explicit_intermediate_reflection_is_own_memory_before_work_finishes",
+          "tests.test_agent_native_ordinary.Ordinary.test_explicit_native_preference_does_not_change_valid_text_or_widen_authority",
+          "tests.test_agent_native_ordinary.Ordinary.test_native_local_timer_and_reflection_share_actual_private_context",
+          "tests.test_agent_native_ordinary.Ordinary.test_nonassigned_iteration_native_actual_tool_then_natural_answer",
+          "tests.test_agent_native_ordinary.Ordinary.test_only_a_preference_is_not_completed_work_even_after_restart",
+          "tests.test_agent_native_ordinary.Ordinary.test_private_native_history_function_opens_own_note_with_existing_allowance",
+          "tests.test_agent_native_ordinary.Ordinary.test_profile_revision_after_payment_cannot_publish_text_or_start_a_tool",
+          "tests.test_agent_native_ordinary.Ordinary.test_source_revision_after_provider_settlement_cannot_complete_empty_work"
+        ],
+        "module": "tests.test_agent_native_ordinary"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_continuation.Standing.test_agent_can_pause_then_resume_on_next_eligible_poll",
+          "tests.test_agent_continuation.Standing.test_confirmed_one_call_failure_is_ranked_without_granting_work",
+          "tests.test_agent_continuation.Standing.test_legitimate_clarification_or_decline_is_not_a_ranked_failure",
+          "tests.test_agent_continuation.Standing.test_plain_goal_uses_standing_cap_and_model_can_finish_or_continue",
+          "tests.test_agent_continuation.Standing.test_reapproval_and_unarmed_worker_cannot_widen_or_claim",
+          "tests.test_agent_continuation.Standing.test_scope_and_smaller_allocations_without_widening_standing_grants",
+          "tests.test_agent_continuation.Standing.test_unknown_does_not_retry_or_become_ordinary_after_disable"
+        ],
+        "module": "tests.test_agent_continuation"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_native_conversation.Conversations.test_explicit_native_owner_reflection_survives_unconfirmed_outward_reply",
+          "tests.test_agent_native_conversation.Conversations.test_native_owner_memory_is_independent_of_selected_read",
+          "tests.test_agent_native_conversation.Conversations.test_native_owner_reflection_only_does_not_invent_a_reply",
+          "tests.test_agent_native_conversation.Conversations.test_native_recall_chain_preserves_earlier_reflection_identity_on_explicit_forget",
+          "tests.test_agent_native_conversation.Conversations.test_native_recall_chain_retains_all_original_source_links_after_restart",
+          "tests.test_agent_native_conversation.Conversations.test_natural_peer_and_group_reply_uses_current_actor_memory_without_dialect",
+          "tests.test_agent_native_conversation.Conversations.test_owner_dm_natural_text_with_and_without_memory",
+          "tests.test_agent_native_conversation.Conversations.test_owner_local_recall_is_a_real_native_tool_not_text_dialect",
+          "tests.test_agent_native_conversation.Conversations.test_repeated_lookups_keep_earlier_sources_without_replaying_their_contents"
+        ],
+        "module": "tests.test_agent_native_conversation"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_native_private_narration.NativePrivateNarration.test_actual_app_form_reply_limit_still_enforced",
+          "tests.test_agent_native_private_narration.NativePrivateNarration.test_actual_chat_reply_limit_still_enforced",
+          "tests.test_agent_native_private_narration.NativePrivateNarration.test_actual_meet_reply_limit_still_enforced",
+          "tests.test_agent_native_private_narration.NativePrivateNarration.test_actual_resource_lane_reply_limit_still_enforced",
+          "tests.test_agent_native_private_narration.NativePrivateNarration.test_long_private_meet_accompaniment_only_delivers_typed_body",
+          "tests.test_agent_native_private_narration.NativePrivateNarration.test_oversized_resource_retains_private_text_without_dispatch",
+          "tests.test_agent_native_private_narration.NativePrivateNarration.test_required_near_full_menu_and_report_disclose_omitted_prior_memory_off",
+          "tests.test_agent_native_private_narration.NativePrivateNarration.test_required_near_full_menu_and_report_do_not_disclose_absent_prior",
+          "tests.test_agent_native_private_narration.NativePrivateNarration.test_required_near_full_menu_and_report_do_not_disclose_withdrawn_prior",
+          "tests.test_agent_native_private_narration.NativePrivateNarration.test_signed_app_form_full_private_narration_then_exact_read",
+          "tests.test_agent_native_private_narration.NativePrivateNarration.test_signed_local_read_above_outward_limit",
+          "tests.test_agent_native_private_narration.NativePrivateNarration.test_signed_local_read_preserves_whitespace_below_limit",
+          "tests.test_agent_native_private_narration.NativePrivateNarration.test_signed_local_read_with_full_private_narration",
+          "tests.test_agent_native_private_narration.NativePrivateNarration.test_signed_resource_above_outward_limit",
+          "tests.test_agent_native_private_narration.NativePrivateNarration.test_signed_resource_preserves_whitespace_below_limit",
+          "tests.test_agent_native_private_narration.NativePrivateNarration.test_signed_resource_with_full_private_narration"
+        ],
+        "module": "tests.test_agent_native_private_narration"
+      }
+    ],
+    "mail": [
+      {
+        "defined_ids": [
+          "tests.test_agent_private_operation_context.OperationContext.test_app_current",
+          "tests.test_agent_private_operation_context.OperationContext.test_app_ordinary_aging_preserves_effect",
+          "tests.test_agent_private_operation_context.OperationContext.test_app_revoked_grant_blocks_effect",
+          "tests.test_agent_private_operation_context.OperationContext.test_app_withdrawn_before_effect",
+          "tests.test_agent_private_operation_context.OperationContext.test_local_session_control_honors_pending_context_but_retains_settled_receipt",
+          "tests.test_agent_private_operation_context.OperationContext.test_previous_native_action_is_one_exact_source",
+          "tests.test_agent_private_operation_context.OperationContext.test_resource_current",
+          "tests.test_agent_private_operation_context.OperationContext.test_resource_ordinary_aging_preserves_effect",
+          "tests.test_agent_private_operation_context.OperationContext.test_resource_revoked_grant_blocks_effect",
+          "tests.test_agent_private_operation_context.OperationContext.test_resource_withdrawn_before_effect"
+        ],
+        "module": "tests.test_agent_private_operation_context"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_mail_group_sender.GroupSender.test_group_cold_history_and_lost_delivery",
+          "tests.test_agent_mail_group_sender.GroupSender.test_group_missing_ambiguous_and_unsafe_labels",
+          "tests.test_agent_mail_group_sender.GroupSender.test_group_only_signed_id_uses_no_contact_fetch",
+          "tests.test_agent_mail_group_sender.GroupSender.test_group_owner_and_human_sender",
+          "tests.test_agent_mail_group_sender.GroupSender.test_group_plain_and_structured_distinct_current_sender",
+          "tests.test_agent_mail_group_sender.GroupSender.test_group_plain_contact_refresh_before_dispatch_and_after_receipt",
+          "tests.test_agent_mail_group_sender.GroupSender.test_group_same_body_ambient_is_not_current_sender",
+          "tests.test_agent_mail_group_sender.GroupSender.test_group_structured_price_and_inference_use_exact_sender",
+          "tests.test_agent_mail_group_sender.GroupSender.test_human_group_builtin_rank_uses_original_label_and_material"
+        ],
+        "module": "tests.test_agent_mail_group_sender"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_mail_sender.Sender.test_ambiguous_or_unsafe_contact_labels_are_not_sender_identity",
+          "tests.test_agent_mail_sender.Sender.test_contact_refresh_keeps_pending_answer",
+          "tests.test_agent_mail_sender.Sender.test_current_colleague_in_another_reporting_branch_has_exact_sender",
+          "tests.test_agent_mail_sender.Sender.test_departed_colleague_cannot_supply_a_pending_sender",
+          "tests.test_agent_mail_sender.Sender.test_extractive_reply_does_not_echo_the_sender_header",
+          "tests.test_agent_mail_sender.Sender.test_identical_private_questions_keep_distinct_senders_after_restart",
+          "tests.test_agent_mail_sender.Sender.test_long_first_line_and_restart_before_model_dispatch",
+          "tests.test_agent_mail_sender.Sender.test_missing_current_contact_uses_only_sender_id",
+          "tests.test_agent_mail_sender.Sender.test_pre_upgrade_goal_keeps_pending_answer",
+          "tests.test_agent_mail_sender.Sender.test_private_fyi_and_contacts_stay_out_of_group_and_owner_context",
+          "tests.test_agent_mail_sender.Sender.test_structured_ambiguous_or_unsafe_contact_labels_are_not_sender_identity",
+          "tests.test_agent_mail_sender.Sender.test_structured_cold_local_history_keeps_current_sender_without_forwarding",
+          "tests.test_agent_mail_sender.Sender.test_structured_identical_private_questions_keep_sender_in_price_and_inference",
+          "tests.test_agent_mail_sender.Sender.test_structured_missing_current_contact_uses_only_sender_id",
+          "tests.test_agent_mail_sender.Sender.test_structured_native_channel_distinguishes_identical_addressed_posts",
+          "tests.test_agent_mail_sender.Sender.test_structured_receipt_recovers_after_contact_refresh"
+        ],
+        "module": "tests.test_agent_mail_sender"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_channel_media.Channel.test_digest_changes_after_replacement_removal_and_opt_out",
+          "tests.test_agent_channel_media.Channel.test_each_of_two_tags_is_independent_and_voice_use_blocks_both",
+          "tests.test_agent_channel_media.Channel.test_leave_rejoin_never_inherits_a_prior_tag_or_parent",
+          "tests.test_agent_channel_media.Channel.test_simulated_ancestor_invalidates_earlier_read",
+          "tests.test_agent_channel_media.Channel.test_tag_only_no_implicit_responder_or_history_or_private_owner_tools",
+          "tests.test_agent_channel_media.Channel.test_unavailable_for_blind_assignment_and_current_recheck",
+          "tests.test_agent_channel_media.Worker.test_last_file_removed_before_dispatch",
+          "tests.test_agent_channel_media.Worker.test_lost_delivery_receipt_never_repeats_the_turn",
+          "tests.test_agent_channel_media.Worker.test_one_answer_in_group_uses_private_mind_without_private_actions_or_original_upload",
+          "tests.test_agent_channel_media.Worker.test_plain_mail_remains_text_only_even_after_advertising",
+          "tests.test_agent_channel_media.Worker.test_private_question_arriving_during_fetch_does_not_enter_the_channel",
+          "tests.test_agent_channel_media.Worker.test_removal_after_dispatch_does_not_send_a_stale_answer",
+          "tests.test_agent_channel_media.Worker.test_removed_after_provider_connect_before_post_never_discloses_preview",
+          "tests.test_agent_channel_media.Worker.test_revoked_grant_while_fetching_prevents_model_and_delivery",
+          "tests.test_agent_channel_media.Worker.test_text_grant_cannot_fetch_or_forward_the_file",
+          "tests.test_agent_channel_media.Worker.test_unknown_model_receipt_does_not_reopen_a_file",
+          "tests.test_agent_channel_media.Worker.test_untagged_question_is_not_an_automatic_turn"
+        ],
+        "module": "tests.test_agent_channel_media"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_shared_learning.SharedLearning.test_conversation_only_keeps_the_speakers_own_message_without_authorizing_lookups",
+          "tests.test_agent_shared_learning.SharedLearning.test_discarded_peer_source_is_not_reinstated_by_another_poll",
+          "tests.test_agent_shared_learning.SharedLearning.test_group_acknowledgement_can_learn_privately",
+          "tests.test_agent_shared_learning.SharedLearning.test_group_delivery_failure_and_recovery_do_not_repeat_learning",
+          "tests.test_agent_shared_learning.SharedLearning.test_media_metadata_does_not_disqualify_an_observed_message",
+          "tests.test_agent_shared_learning.SharedLearning.test_optional_quote_is_context_and_removing_it_preserves_the_current_source",
+          "tests.test_agent_shared_learning.SharedLearning.test_peer_reply_can_learn_without_owner_tools"
+        ],
+        "module": "tests.test_agent_shared_learning"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_actual_resource_natural_answer_alias_uses_the_same_exact_source",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_actual_status_only_app_reply_keeps_first_own_words_without_scoring_success",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_direct_discard_before_post_reprojects_without_second_charge",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_direct_forget_timing",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_equal_words_with_different_signed_reply_identity_stay_distinct",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_event_first_explicit_discard_retires_derived_lesson_before_ack",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_event_first_signed_alias_deduplicates_before_outbox_receipt",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_final_own_source_pin_survives_signed_alias_and_explicit_discard",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_first_native_resource_listing_words_survive_shared_operation_and_final",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_forgotten_live_input_before_resource_does_not_relearn_or_cancel",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_forgotten_live_input_does_not_recreate_a_reflection",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_forgotten_live_input_during_native_provider_does_not_relearn_or_cancel",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_identical_private_words_and_later_outward_words_are_distinct_records",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_lost_signed_ack_after_source_discard_keeps_operation_but_not_recall",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_lost_signed_ack_retains_words_without_new_inference_or_resource",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_missing_external_reply_does_not_hide_or_manufacture_actual_own_words",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_only_packed_excerpt_removed_before_dispatch_releases_summary_request",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_recent_excerpt_hint_follows_direct_discard_on_final_report",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_same_turn_reflection_discard_is_not_an_operation_revocation",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_signed_app_keeps_actual_private_words_not_old_calls_or_final_duplicate",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_signed_mail_local_read_preserves_actual_words",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_signed_mail_meet_typed_body_is_not_own_private_words",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_signed_resource_private_words_survive_compaction_and_later_source_discard",
+          "tests.test_agent_native_mail_own_archive.OwnArchive.test_stale_signed_reply_does_not_forget_valid_independent_reflection"
+        ],
+        "module": "tests.test_agent_native_mail_own_archive"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_mail_pricing.MailPricing.test_cheaper_preview_route_only_before_an_attempt_and_without_an_override",
+          "tests.test_agent_mail_pricing.MailPricing.test_dm_prices_visible_slots_and_attachment_limits",
+          "tests.test_agent_mail_pricing.MailPricing.test_group_media_prices_authorized_memory_without_a_private_lookup",
+          "tests.test_agent_mail_pricing.MailPricing.test_group_omits_private_guidance_at_the_exact_limit",
+          "tests.test_agent_mail_pricing.MailPricing.test_incompatible_alternatives_leave_media_pending_and_text_can_proceed"
+        ],
+        "module": "tests.test_agent_mail_pricing"
+      }
+    ],
+    "portable": [
+      {
+        "defined_ids": [
+          "tests.test_agent_export.Export.test_appearance_sdk_does_not_load_reference_worker",
+          "tests.test_agent_export.Export.test_clean_reexport_and_no_overwrite",
+          "tests.test_agent_export.Export.test_documentation",
+          "tests.test_agent_export.Export.test_exported_wheel_is_the_independent_distribution",
+          "tests.test_agent_export.Export.test_external_agent_essentials_are_the_first_read",
+          "tests.test_agent_export.Export.test_host_installation_permissions_and_reinstall_refusal",
+          "tests.test_agent_export.Export.test_host_installer_and_example_with_stubbed_docker",
+          "tests.test_agent_export.Export.test_host_installer_isolates_compose_environment",
+          "tests.test_agent_export.Export.test_import_all_and_poll_in_isolation",
+          "tests.test_agent_export.Export.test_invalid_manifest_cannot_widen_export",
+          "tests.test_agent_export.Export.test_local_agent_without_extras",
+          "tests.test_agent_export.Export.test_local_memory_and_goals_without_extras",
+          "tests.test_agent_export.Export.test_local_recovery_with_retained_initiative_metadata_without_extras",
+          "tests.test_agent_export.Export.test_managed_slot_survives_separate_worker_commands",
+          "tests.test_agent_export.Export.test_private_skill_review_without_runtime_extras",
+          "tests.test_agent_export.Export.test_production_manifest_covers_imports",
+          "tests.test_agent_export.Export.test_worker_host_operator_commands_ignore_bad_poll_interval"
+        ],
+        "module": "tests.test_agent_export"
+      },
+      {
+        "defined_ids": [
+          "tests.test_agent_inference_export_scale.ExportProjection.test_legacy_portable_history",
+          "tests.test_agent_inference_export_scale.ExportProjection.test_legacy_portable_history_hosted",
+          "tests.test_agent_inference_export_scale.ExportProjection.test_portable_history",
+          "tests.test_agent_inference_export_scale.ExportProjection.test_portable_history_hosted"
+        ],
+        "module": "tests.test_agent_inference_export_scale"
+      }
+    ],
+    "rtc": [
+      {
+        "defined_ids": [
+          "tests.test_agent_anam_transport.SignedMedia.test_actual_meet_local_tool_result_remains_private_and_reopenable"
+        ],
+        "module": "tests.test_agent_anam_transport.SignedMedia.test_actual_meet_local_tool_result_remains_private_and_reopenable"
+      }
+    ]
+  },
+  "tree": "704411452244e630065d5611e10c390f3543b1e9"
+}
