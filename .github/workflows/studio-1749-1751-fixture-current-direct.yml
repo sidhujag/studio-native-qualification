@@ -1,4 +1,4 @@
-name: Studio exact four fixture debt repairs
+name: Studio exact four fixture debt repairs corrected tree pin
 on:
   workflow_dispatch:
   push:
@@ -8,6 +8,7 @@ permissions:
   contents: read
 env:
   STUDIO_QUAL_HEAD: 4e2caaa6db0df57062d3514b4b8a0f0142efe221
+  STUDIO_QUAL_TREE: 1cc27b1f6de992a635c31d576663df947a64c3e8
 jobs:
   exact-native:
     strategy:
