@@ -1,0 +1,17 @@
+diff --git a/tests/test_peer_standing_roles.py b/tests/test_peer_standing_roles.py
+--- a/tests/test_peer_standing_roles.py
++++ b/tests/test_peer_standing_roles.py
+@@ -456,7 +456,12 @@
+         self.p.approve("standing", review=True, calls=2)
+         self.assertTrue(agent_placement.status(self.p.agent, "standing")["standing"])
+         self.assertEqual(self.wake(), "ready")
+-        for packet in self.packets:
++        for packet in self.packets[:-1]:
+             self.assertEqual(member(packet)["evidence"]["task_work"], {"approved": 1})
++        packet = self.packets[-1]
++        self.assertEqual(member(packet)["evidence"]["task_work"], dict(
++            approved=1, interest="Private to opted-in reviews.", interest_task=f"peer:{target}",
++            review=dict(manager=current(packet)["Ada"]["application"], step="approve",
++                        body="Body of manager note.")))
+ 
+     def test_team_only_interests_and_ad_hoc_posts_do_not_enter_a_public_review(self):

@@ -1,0 +1,12 @@
+diff --git a/tests/test_agent_ongoing.py b/tests/test_agent_ongoing.py
+--- a/tests/test_agent_ongoing.py
++++ b/tests/test_agent_ongoing.py
+@@ -193,7 +193,7 @@
+         w = self.worker(participation.Participation)
+         w.private_model()
+         self.assertEqual(w.wake(2), "ready")
+-        agent_arrival.call(w.a, "leave", {}, w.p.exchange)
++        agent_arrival.call(w.a, "leave", {}, w.exchange)
+         with w.a.store(write=True) as db:
+             old = db.execute("SELECT approval FROM peer_initiative").fetchone()[0]
+             with self.assertRaises(ValueError):
