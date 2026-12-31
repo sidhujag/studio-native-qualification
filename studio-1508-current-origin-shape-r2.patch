@@ -1,0 +1,46 @@
+diff --git a/studio/agent_memory.py b/studio/agent_memory.py
+--- a/studio/agent_memory.py
++++ b/studio/agent_memory.py
+@@ -797,6 +797,11 @@
+ 
+ 
+ def _validate_origins(db,origins,memo,*,historical_work=False):
++    # An unsupported source cannot silently become independent evidence.
++    if not isinstance(origins,dict) or any(refs and kind not in (
++            "notes","local_records","work","iterations","observations",
++            "direct_observations","studio_reads","apps","resources") for kind,refs in origins.items()):
++        return False
+     if isinstance(memo, agent_recall._ContextMemo):
+         # App and resource labels can inform a private answer, but
+         # cannot establish an independently qualified live pin.
+diff --git a/tests/test_agent_context_evidence.py b/tests/test_agent_context_evidence.py
+--- a/tests/test_agent_context_evidence.py
++++ b/tests/test_agent_context_evidence.py
+@@ -118,6 +118,27 @@
+             for ident in (app, indirect):
+                 self.assertEqual(agent_recall.context_evidence(db, ident, self.agent), (None, ()))
+ 
++    def test_unsupported_origin_cannot_qualify_a_current_reflection(self):
++        with self.agent.store(write=True) as db:
++            # The actual signed group observation remains a usable exact source.
++            key = self.save(db, "origin-shape", dict(local_records={
++                self.received:agent_recall.record_pin(db,self.received)}))
++            before = agent_recall.context_evidence(db,key,self.agent)
++            self.assertTrue(before[0])
++            self.assertEqual(before[1],(self.received,))
++            source = json.loads(db.execute("SELECT origins FROM agent_insights WHERE id='origin-shape'").fetchone()[0])
++            for unsupported in (dict(events={"10":"unqualified"}), dict(unsupported={"10":"unqualified"}),
++                                dict(events=["10"])):
++                with self.subTest(unsupported=unsupported):
++                    malformed = source | unsupported
++                    # Simulate a damaged local lineage, not a supported source.
++                    db.execute("UPDATE agent_insights SET origins=? WHERE id='origin-shape'",
++                               (agent_store.encode(malformed),))
++                    self.assertEqual(agent_recall.context_evidence(db,key,self.agent),(None,()))
++                    self.assertFalse(agent_memory._valid(db,malformed,agent_recall._ContextMemo(reminders=True)))
++            db.execute("UPDATE agent_insights SET origins=? WHERE id='origin-shape'",(agent_store.encode(source),))
++            self.assertEqual(agent_recall.context_evidence(db,key,self.agent),before)
++
+     def answer(self, *, decide=False):
+         from tests.test_agent_personal_reflections import lesson
+         goal = self.agent.goal("Plan a workshop.", text="Choose the next step.")
