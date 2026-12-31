@@ -1,0 +1,134 @@
+diff --git a/tests/test_peer_participation.py b/tests/test_peer_participation.py
+--- a/tests/test_peer_participation.py
++++ b/tests/test_peer_participation.py
+@@ -571,37 +571,49 @@
+         self.assertEqual(wake(2),"idle")
+         self.assertEqual(self.local.request.call_count,2)
+ 
+-    def test_renewing_an_older_approval_keeps_team_text_out(self):
++    def test_incomplete_current_approval_cannot_expand_its_team_scope(self):
++        from studio import agent_initiative
+         self.invite(private=True)
+         self.grant()
+         self.approve()
+         with self.w.reopen(0).store(write=True) as db:
+             db.execute("UPDATE peer_initiative SET approval=json_remove(approval,'$.team_tasks')")
+-        self.approve(calls=None)
+-        self.answer(decision("accept","I can check this."))
+-        self.assertEqual(self.wake(),"ready")
+-        self.assertNotIn("indigo",str(self.wire()))
+-        self.assertEqual(self.wake(),"waiting")
+-        self.local.request.assert_called_once()
++            prior = db.execute("SELECT approval FROM peer_initiative").fetchone()[0]
++            with self.assertRaises(ValueError):
++                agent_initiative.renew(db,"volunteer","build",prior)
++        with self.assertRaises(ValueError):
++            self.approve(calls=None)
++        self.assertEqual(self.wake(),"held")
++        self.local.request.assert_not_called()
++        self.assertEqual(self.status()["calls"],0)
++        with self.w.reopen(0).store() as db:
++            self.assertEqual(db.execute("SELECT approval FROM peer_initiative").fetchone()[0],prior)
+ 
+-    def test_older_pending_invitation_keeps_its_original_stamp(self):
++    def test_current_pending_invitation_keeps_its_original_assignment_stamp(self):
++        from studio.agent_store import digest
+         self.invite(private=True)
+         self.grant()
+         self.approve()
+-        with self.w.reopen(0).store(write=True) as db:
+-            db.execute("UPDATE peer_initiative SET approval=json_remove(approval,'$.team_tasks')")
++        task = next(r["task"] for r in self.a.sync()["records"] if r["id"]==1)
++        mine = next(r for r in task["commitments"] if r["member"]==self.w.members[0])
++        original = task.get("assignment_stamp",task["stamp"])
++        signal = digest(["invitation",mine["offer_id"]])
+         with patch.object(ai,"infer",side_effect=OSError):
+             self.assertEqual(self.wake(),"check slot")
+-        original = self.history()["task"]["stamp"]
+         with self.w.reopen(0).store() as db:
+             run = json.loads(db.execute("SELECT run FROM peer_initiative").fetchone()[0])
+         self.assertEqual(run["stamps"]["1"],original)
+-        self.assertNotIn("assignment",run["stamps"])
++        self.assertEqual(run["stamps"]["assignment"],signal)
+         self.answer(decision("accept","I can compare the profiles."))
+         self.assertEqual(self.wake(),"ready")
+         self.assertNotIn("indigo",str(self.wire()))
+-        self.assertEqual(self.wake(),"waiting")
+         self.local.request.assert_called_once()
++        self.answer(decision("submit","Both profiles passed."))
++        self.assertEqual(self.wake(),"completed")
++        self.assertIn("indigo",str(self.wire()[0]))
++        self.assertIn("submit_1",self.wire()[1])
++        self.assertEqual(self.wake(),"idle")
++        self.assertEqual(self.local.request.call_count,2)
+ 
+     def test_suspended_revision_is_offered_once_when_actionable(self):
+         self.need()
+diff --git a/tests/test_agent_ongoing.py b/tests/test_agent_ongoing.py
+--- a/tests/test_agent_ongoing.py
++++ b/tests/test_agent_ongoing.py
+@@ -200,18 +200,24 @@
+                 agent_initiative.renew(db, "volunteer", "participate", old)
+         self.assertEqual(w.status()["limit"], 2)
+ 
+-    def test_legacy_one_shot_review_remains_one_shot(self):
++    def test_incomplete_current_review_cannot_renew_standing_authority(self):
+         w = self.worker(reviews.StandingRoles)
+         w.p.approve(calls=2, review=True)
+         with w.p.agent.store(write=True) as db:
+             old = json.loads(db.execute("SELECT approval FROM peer_placement").fetchone()[0])
+             del old["standing"]
+-            db.execute("UPDATE peer_placement SET approval=?", (encode(old),))
+-        w.p.approve(calls=None, review=True)
+-        self.assertFalse(agent_placement.status(w.p.agent, "review")["standing"])
+-        self.assertEqual(w.wake(), "ready")
+-        w.judgment("A new review.")
+-        self.assertEqual(w.wake(), "idle")
++            prior=encode(old)
++            db.execute("UPDATE peer_placement SET approval=?", (prior,))
++            with self.assertRaises(ValueError):
++                agent_initiative.renew(db,"review","review",prior)
++        with self.assertRaises(ValueError):
++            w.p.approve(calls=None, review=True)
++        packets=len(w.packets)
++        self.assertEqual(w.wake(), "held")
++        self.assertEqual(len(w.packets),packets)
++        self.assertEqual(agent_placement.status(w.p.agent,"review")["calls"],0)
++        with w.p.agent.store() as db:
++            self.assertEqual(db.execute("SELECT approval FROM peer_placement").fetchone()[0],prior)
+ 
+     def test_explicit_local_renewal_compares_the_exact_saved_terms(self):
+         w = self.worker(participation.Participation)
+diff --git a/tests/test_peer_standing_roles.py b/tests/test_peer_standing_roles.py
+--- a/tests/test_peer_standing_roles.py
++++ b/tests/test_peer_standing_roles.py
+@@ -440,7 +440,7 @@
+         with self.p.db() as db:
+             self.assertEqual(db.execute("SELECT count(*) FROM org_arrivals WHERE state='submitted'").fetchone()[0],2)
+ 
+-    def test_plain_intake_never_sends_requests_or_feedback_and_legacy_approval_is_not_expanded(self):
++    def test_plain_intake_never_sends_requests_or_feedback_and_current_review_is_exact(self):
+         target = self.post()
+         self.act(target, "interest", "Private to opted-in reviews.")
+         self.post(kind="contribution", target=target)
+@@ -452,17 +452,10 @@
+         self.assertEqual(self.wake(lambda p: [*current(p).values(), place(member(p, "Delta")["application"])]),
+                          "ready")
+         agent_placement.status(self.p.agent, "review", stop=True)
+-        self.p.approve("old", review=True, calls=2)
+-        # Seed the exact pre-upgrade personal approval shape, with no standing consent.
+-        with self.p.agent.store(write=True) as db:
+-            terms = json.loads(db.execute("SELECT approval FROM peer_placement WHERE operation='old'").fetchone()[0])
+-            terms.pop("standing")
+-            db.execute("UPDATE peer_placement SET approval=? WHERE operation='old'", (encode(terms),))
+-        self.p.approve("old", review=True, calls=2)
+-        self.assertFalse(agent_placement.status(self.p.agent, "old")["standing"])
++        self.p.approve("standing", review=True, calls=2)
++        self.p.approve("standing", review=True, calls=2)
++        self.assertTrue(agent_placement.status(self.p.agent, "standing")["standing"])
+         self.assertEqual(self.wake(), "ready")
+-        self.act(self.post(), "interest", "An updated request.")
+-        self.assertEqual(self.wake(), "idle")
+         for packet in self.packets:
+             self.assertEqual(member(packet)["evidence"]["task_work"], {"approved": 1})
+ 
