@@ -1,0 +1,222 @@
+name: Studio native top-layer modal geometry exact paired control
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1760-modal-top-layer-matched.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 1792f3fa78d3266119ee5416ea3a60efea01171c
+  STUDIO_QUAL_TREE: 7a25e0f9160504296b29358ccc0955bbc4426216
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [baseline, candidate]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-apps-parcel.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact isolated exact published candidate only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 7a25e0f9160504296b29358ccc0955bbc4426216
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/apps.js')" = ef1c8ad0aeda36b2db7a5e47037db7fb26cedd06
+          test "$(git -C source hash-object 'tests/apps_panel.cjs')" = 5d6962227ecc9ad8ff991e936835938fc0a5944f
+          test "$(git -C source hash-object 'tests/apps_native_panel.cjs')" = a7faf9a3e3d8e3d7e122fa207dcad6741010a6e9
+          test "$(git -C source hash-object 'portal/ui.js')" = 0a9f06faf1c8b4c94b8a51999d3410977bfb5e93
+          test "$(git -C source hash-object 'portal/style.css')" = e6795e96c64ca04f63dac1659f985295c33e9344
+          test "$(git -C source hash-object 'portal/apps.css')" = ee8a031142cb4d5cf603e7da494ca0cd1a795304
+          test "$(git -C source hash-object 'portal/participants.css')" = 4287fce40d5c09a24dd54c6e6307f8e4ca10ace8
+          test "$(git -C source hash-object 'tests/apps_shell.cjs')" = 4f1c6be7e4d39129a72a516a4de312ea513c049e
+          test "$(git -C source hash-object 'portal/app.js')" = 3789294fcd6250bba8fdef960847b9397e033f82
+          test "$(git -C source hash-object 'portal/index.html')" = 81110925f21a1c230b366da00ca728d741becfa5
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin 3673360d76dd93a3373fd9bf4ff8d3b166133836
+          test "$(git -C source rev-parse FETCH_HEAD)" = 3673360d76dd93a3373fd9bf4ff8d3b166133836
+          test "$(git -C source rev-parse 'FETCH_HEAD^{tree}')" = 94e9ea6a85ca19c74af177c692b366c7979f65ad
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 7a25e0f9160504296b29358ccc0955bbc4426216
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PUBLISHED_PRODUCT $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          for f in portal/apps.js tests/apps_panel.cjs tests/apps_shell.cjs; do git show "3673360d76dd93a3373fd9bf4ff8d3b166133836:$f" > "$f"; done
+          test "$(git hash-object portal/apps.js)" = 4f2fddefda52d235189f563237583fb15b62c815
+          test "$(git hash-object tests/apps_panel.cjs)" = 594db24e12bdfe14d2101342a741fbe66b1128c9
+          test "$(git hash-object tests/apps_shell.cjs)" = 0417c6f67932494951691fd38d0f612c5254f003
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("portal/apps.js")
+          s=p.read_text()
+          old="  frame.addEventListener(\"keyup\",e=>{\n    if(!e.isTrusted||e.key!==\"Tab\"||e.target!==directorySearchReader?.input||directorySearchReader.editing)return;"
+          new="  frame.addEventListener(\"keyup\",e=>{\n    if(!e.isTrusted||e.key!==\"Tab\")return;\n    // Native Tab centers a row taller than the reading aperture. Expose\n    // its beginning just after the browser's native focus scroll.\n    const row=e.target,placement=body.contains(row)&&row.matches(\".ap-row:focus-visible\")&&elementPlacement(row);\n    if(row===document.activeElement&&placement&&placement.rect.height>placement.clip.bottom-placement.clip.top)\n      revealInPane(row,body);\n    if(e.target!==directorySearchReader?.input||directorySearchReader.editing)return;"
+          assert s.count(old)==1,repr(old)
+          p.write_text(s.replace(old,new))
+          PY
+          test "$(git hash-object portal/apps.js)" = ff4a5604dce459149a85144898d5c89f711b7c2c
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p=Path("tests/apps_shell.cjs")
+          s=p.read_text()
+          old="      assert.ok(await open.evaluate(async el=>el.matches(\":focus-visible\")&&(await import(\"/ui.js\")).elementPlacement(el)?.full));"
+          new="      const openerState=()=>open.evaluate(async el=>{\n        const p=(await import(\"/ui.js\")).elementPlacement(el),bar=el.closest(\".ap-bar\"),body=el.closest(\".ap-panel\").querySelector(\".ap-scroll\");\n        return {focused:el===document.activeElement,keyboard:el.matches(\":focus-visible\"),full:p?.full,rect:p?.rect.toJSON(),clip:p?.clip,\n          bar:bar&&{rect:bar.getBoundingClientRect().toJSON(),scroll:bar.scrollTop,height:bar.clientHeight,full:bar.scrollHeight},\n          body:body&&{rect:body.getBoundingClientRect().toJSON(),scroll:body.scrollTop,height:body.clientHeight,full:body.scrollHeight},\n          hit:p&&el.contains(document.elementFromPoint(p.rect.x+p.rect.width/2,p.rect.y+p.rect.height/2)),\n          bottomHit:p&&el.contains(document.elementFromPoint(p.rect.x+p.rect.width/2,p.rect.bottom-1)),\n          ancestor:[...function*(){for(let n=el.parentElement;n;n=n.parentElement)yield n;}()].map(n=>{const c=getComputedStyle(n);return {id:n.id,cls:String(n.className),tag:n.tagName,modal:n.matches(\":modal\"),overflow:c.overflowY,position:c.position,transform:c.transform,box:n.getBoundingClientRect().toJSON(),clientTop:n.clientTop,clientHeight:n.clientHeight,scrollHeight:n.scrollHeight}})};\n      });\n      const initialOpener=await openerState();\n      await p.clock.runFor(80);\n      const settledOpener=await openerState();\n      console.log(\"SHARED_PRIVATE_OPENER_NATIVE_RETURN\",JSON.stringify({initialOpener,settledOpener}));\n      assert.ok(initialOpener.keyboard&&initialOpener.full);"
+          append="\nfor(const width of [320,820])test(\"Native top-layer reader ignores outer clip but retains its own scrollport \"+width,async t=>{\n  const {p,writes}=await mount(t,{width,height:420});\n  const state=await p.evaluate(async()=>{\n    const {elementPlacement}=await import(\"/ui.js\");\n    const outer=document.createElement(\"div\");\n    Object.assign(outer.style,{position:\"absolute\",left:\"10px\",top:\"10px\",width:\"100px\",height:\"100px\",overflow:\"hidden\",zIndex:\"9999\"});\n    const normal=document.createElement(\"button\");\n    Object.assign(normal.style,{position:\"absolute\",left:\"15px\",top:\"130px\",width:\"70px\",height:\"44px\"});normal.textContent=\"Ordinary\";\n    outer.append(normal);document.body.append(outer);\n    const observe=el=>{\n      const p=elementPlacement(el),r=p.rect;\n      return {full:p.full,visible:p.visible,rect:r.toJSON(),clip:p.clip,center:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),\n        first:el.contains(document.elementFromPoint(r.x+r.width/2,r.top+1)),last:el.contains(document.elementFromPoint(r.x+r.width/2,r.bottom-1))};\n    };\n    const clipped=observe(normal);\n    const dialog=document.createElement(\"dialog\");\n    Object.assign(dialog.style,{position:\"fixed\",left:\"30px\",top:\"30px\",width:\"240px\",height:\"180px\",margin:\"0\",border:\"0\",padding:\"0\",overflow:\"hidden\",background:\"white\"});\n    const button=document.createElement(\"button\");button.textContent=\"Modal command\";\n    Object.assign(button.style,{position:\"absolute\",left:\"20px\",top:\"100px\",width:\"130px\",height:\"44px\"});\n    const crop=document.createElement(\"div\");\n    Object.assign(crop.style,{position:\"absolute\",left:\"20px\",top:\"20px\",width:\"130px\",height:\"24px\",overflow:\"hidden\"});\n    const inside=document.createElement(\"button\");inside.textContent=\"Locally clipped\";\n    Object.assign(inside.style,{position:\"absolute\",left:\"0\",top:\"0\",width:\"130px\",height:\"44px\"});\n    crop.append(inside);dialog.append(button,crop);outer.append(dialog);dialog.showModal();\n    const layer=dialog.matches(\":modal\"),shown=observe(button),local=observe(inside);\n    dialog.close();outer.remove();\n    return {layer,clipped,shown,local};\n  });\n  console.log(\"NATIVE_MODAL_GEOMETRY\",JSON.stringify({width,state}));\n  assert.ok(state.layer&&state.shown.center&&state.shown.first&&state.shown.last);\n  assert.ok(!state.clipped.visible&&!state.clipped.full&&!state.clipped.first&&!state.clipped.last);\n  assert.ok(state.local.visible&&!state.local.full&&state.local.first&&!state.local.last);\n  assert.ok(state.shown.full&&state.shown.visible,JSON.stringify(state));\n  assert.deepEqual(writes,[]);\n});\n"
+          assert s.count(old)==1
+          p.write_text(s.replace(old,new)+append)
+          if os.environ["LANE"]=="candidate":
+              p=Path("portal/ui.js")
+              s=p.read_text()
+              old="      bottom=Math.min(bottom,box.top+parent.clientTop+parent.clientHeight);\n    }\n  }\n  return {rect,clip:{left,right,top,bottom},"
+              new="      bottom=Math.min(bottom,box.top+parent.clientTop+parent.clientHeight);\n    }\n    // A modal's native top layer escapes its outer DOM ancestors' clips.\n    if(parent.matches(\":modal\"))break;\n  }\n  return {rect,clip:{left,right,top,bottom},"
+              assert s.count(old)==1
+              p.write_text(s.replace(old,new))
+          PY
+          test "$(git hash-object tests/apps_shell.cjs)" = e83e0d1a662a4292386163d858567ae58e7c7c7a
+          if [ "$LANE" = candidate ]; then
+            test "$(git hash-object portal/ui.js)" = 6650686649201fbad75f4dc11ddec050661bc773
+          else
+            test "$(git hash-object portal/ui.js)" = 0a9f06faf1c8b4c94b8a51999d3410977bfb5e93
+          fi
+          if [ "$ENGINE" = webkit ]; then
+            export STUDIO_STATIC_WEBKIT=1
+            # Qualification-only trusted loopback origins: exact fixture route
+            # semantics unchanged; no actual server or outside egress.
+            sed -i 's@https://panel.example.invalid@http://127.0.0.1:18481@g' tests/apps_panel.cjs
+            sed -i 's@https://native.example.invalid@http://127.0.0.1:18482@g' tests/apps_native_panel.cjs
+            sed -i 's@https://apps.example.invalid@http://127.0.0.1:18483@g' tests/apps_shell.cjs
+            test "$(git hash-object tests/apps_shell.cjs)" = 910603c64fb4b7ad48891969a0f97e0dcfdbf4ab
+            test "$(git hash-object tests/apps_panel.cjs)" = 26bd93e7a6749b4d2555e1ecd2157a646313f812
+            test "$(git hash-object tests/apps_native_panel.cjs)" = b4104c1970cf83fdbb8a645589af06251c1143d6
+          fi
+          node --check portal/apps.js
+          node --check tests/apps_panel.cjs
+          node --check tests/apps_native_panel.cjs
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          pattern='^(Saved result retry returns to the pin or chat that opened it|Native top-layer reader ignores outer clip but retains its own scrollport )'
+          if [ "$LANE" = baseline ]; then
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" tests/apps_shell.cjs | tee "$WORK/old.tap"; then
+              echo "Expected modal-ancestor geometry false negative"; exit 1
+            fi
+            grep -Fx "# tests 3" "$WORK/old.tap"
+            grep -Fx "# pass 0" "$WORK/old.tap"
+            grep -Fx "# fail 3" "$WORK/old.tap"
+            grep -Fx "# skipped 0" "$WORK/old.tap"
+            grep -Fx "# todo 0" "$WORK/old.tap"
+            grep -Fx "# cancelled 0" "$WORK/old.tap"
+            python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          lines=Path(os.environ["WORK"],"old.tap").read_text().splitlines()
+          def rows(mark):
+              prefix="# "+mark+" "
+              return [json.loads(l[len(prefix):]) for l in lines if l.startswith(prefix)]
+          generic=rows("NATIVE_MODAL_GEOMETRY")
+          assert sorted(r["width"] for r in generic)==[320,820]
+          for r in generic:
+              s=r["state"]
+              assert s["layer"] and s["shown"]["center"] and s["shown"]["first"] and s["shown"]["last"] and not s["shown"]["full"]
+              assert not s["clipped"]["full"] and not s["local"]["full"] and s["local"]["first"] and not s["local"]["last"]
+          shell=rows("SHARED_PRIVATE_OPENER_NATIVE_RETURN")
+          assert len(shell)==1
+          for s in shell[0].values():
+              assert s["focused"] and s["keyboard"] and s["hit"] and s["bottomHit"] and not s["full"]
+              assert any(a["modal"] for a in s["ancestor"])
+          PY
+          else
+            run_group modal_exact3 3 "$pattern" tests/apps_shell.cjs
+          fi
+          git checkout -- portal/ui.js portal/apps.js tests/apps_panel.cjs tests/apps_native_panel.cjs tests/apps_shell.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 7a25e0f9160504296b29358ccc0955bbc4426216
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
