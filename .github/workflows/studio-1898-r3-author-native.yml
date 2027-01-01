@@ -162,7 +162,7 @@ jobs:
           SH
           bash -n "$work/run-local.sh"
           sudo chown -R studio_qual:studio_qual "$work"
-          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh" | tee "$work/qual-results.log"
-          grep -Fx "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD" "$work/qual-results.log"
-          grep -Fx "QUAL_DIRECT_TOTAL 67 0" "$work/qual-results.log"
-          test "$(grep -c '^QUAL_CONTROL_PASS ' "$work/qual-results.log")" = 4
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh" | tee "$RUNNER_TEMP/studio-qual-results-$LANE.log"
+          grep -Fx "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD" "$RUNNER_TEMP/studio-qual-results-$LANE.log"
+          grep -Fx "QUAL_DIRECT_TOTAL 67 0" "$RUNNER_TEMP/studio-qual-results-$LANE.log"
+          test "$(grep -c '^QUAL_CONTROL_PASS ' "$RUNNER_TEMP/studio-qual-results-$LANE.log")" = 4
