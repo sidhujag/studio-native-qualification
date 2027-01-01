@@ -1,0 +1,42 @@
+name: Studio exact raw article duplicate summary pure20
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1878-b0f0-pure.yml']
+permissions:
+  contents: read
+jobs:
+  pure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Run exact inert source and all twenty controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          git -C source fetch --no-tags --depth=1 origin 00af1b5f12e1c6a66764c5436c82ce4991df97cb
+          git -C source checkout --detach FETCH_HEAD
+          cd source
+          test "$(git rev-parse HEAD)" = 00af1b5f12e1c6a66764c5436c82ce4991df97cb
+          test "$(git write-tree)" = f7c063535e939b8bb001588de9fdf80bbfa1b22d
+          test "$(git hash-object portal/apps.js)" = ba8e08ca09bb1a63c3e6d76b1c737923dd8e5be1
+          test "$(git hash-object tests/result_summary_duplicate_static.cjs)" = 91dc604436a150005c98829bf1f962f6e8188d8c
+          sudo useradd --create-home --shell /bin/bash studio_pure
+          uid=$(id -u studio_pure)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          log=$(mktemp /tmp/studio-1878-pure.XXXXXX)
+          sudo chown -R studio_pure:studio_pure "$work"
+          sudo -u studio_pure env -i HOME=/home/studio_pure LANG=C.UTF-8 LC_ALL=C.UTF-8 PATH="$PATH" node --test --test-reporter=tap tests/result_summary_duplicate_static.cjs | tee "$log"
+          for line in '# tests 20' '# pass 20' '# fail 0' '# cancelled 0' '# skipped 0' '# todo 0'; do grep -Fx "$line" "$log"; done
+          test -z "$(sudo -u studio_pure git status --porcelain)"
