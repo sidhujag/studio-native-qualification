@@ -188,32 +188,10 @@ jobs:
           else
             test "$(git hash-object tests/cloud_portal.cjs)" = d5a0eb72cf34cee168cfeb4798e68149714fd3f7
           fi
-          run_group offscreen2 2 '^Owner task trusted wheel · passive edit at trailing padding (320|1180) -4
-          test "$failed" = 0
-          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
-          test "$(git write-tree)" = "$EXPECTED_TREE"
-          git diff --quiet
-          test -z "$(git ls-files --others --exclude-standard)"
-          SH
-          sudo chown -R studio_webkit:studio_webkit "$work"
-          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-browser.sh"
-
- tests/cloud_portal.cjs
+          run_group offscreen2 2 '^Owner task trusted wheel · passive edit at trailing padding (320|1180) -4$' tests/cloud_portal.cjs
           if [ "$LANE" = baseline ]; then
             log="$WORK/wheel-baseline.tap"
-            if node --test --test-reporter=tap --test-name-pattern='^Owner task trusted wheel · passive edit at trailing padding (320|1180) 6
-          test "$failed" = 0
-          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
-          test "$(git write-tree)" = "$EXPECTED_TREE"
-          git diff --quiet
-          test -z "$(git ls-files --others --exclude-standard)"
-          SH
-          sudo chown -R studio_webkit:studio_webkit "$work"
-          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-browser.sh"
-
- tests/cloud_portal.cjs | tee "$log"; then
+            if node --test --test-reporter=tap --test-name-pattern='^Owner task trusted wheel · passive edit at trailing padding (320|1180) 6$' tests/cloud_portal.cjs | tee "$log"; then
               echo "Expected original trusted-wheel shift was not reproduced"; failed=1
             else
               grep -Fx "# tests 2" "$log"
@@ -222,18 +200,7 @@ jobs:
               test "$(grep -c 'EXACT_TASK_WHEEL_READING' "$log")" -ge 2
             fi
           else
-            run_group padding2 2 '^Owner task trusted wheel · passive edit at trailing padding (320|1180) 6
-          test "$failed" = 0
-          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
-          test "$(git write-tree)" = "$EXPECTED_TREE"
-          git diff --quiet
-          test -z "$(git ls-files --others --exclude-standard)"
-          SH
-          sudo chown -R studio_webkit:studio_webkit "$work"
-          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-browser.sh"
-
- tests/cloud_portal.cjs
+            run_group padding2 2 '^Owner task trusted wheel · passive edit at trailing padding (320|1180) 6$' tests/cloud_portal.cjs
           fi
           git checkout -- tests/cloud_portal.cjs
           test "$failed" = 0
