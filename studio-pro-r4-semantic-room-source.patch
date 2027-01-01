@@ -1,0 +1,70 @@
+diff --git a/studio/agent_semantic.py b/studio/agent_semantic.py
+index 73952a430c3de6cf2d409b9057e6ded2e8e14e7d..dd84d05e7344c2e0dc95ec0a96ea170ca78e3446 100644
+--- a/studio/agent_semantic.py
++++ b/studio/agent_semantic.py
+@@ -286,7 +286,16 @@
+     return limit is None or limit-used>=(2 if after_decision else 3)
+ 
+ 
+-def routes(db,actor,anchor,*,goal="",peer_reply=False,now=None,after_decision=False):
++def _answer_room(db,actor,anchor,now,needed,peer_reply):
++    # The ordinary model and helper share a payer, but their call
++    # ceilings can differ. The result needs a subsequent model decision.
++    from . import agent_inference as ai
++    terms=ai.own_allowance(db,actor,now,route=anchor,peer_reply=peer_reply)
++    left=terms.get(anchor,{}).get("remaining_calls",0)
++    return left is None or left>=needed
++
++
++def routes(db,actor,anchor,*,goal="",peer_reply=False,now=None,after_decision=False,live=False):
+     """Only currently compatible explicit embedding grants, never a model preference."""
+     from . import agent_inference as ai, agent_iterative, agent_assignment, agent_local, agent_public_scope
+     if not anchor or not db.execute("SELECT 1 FROM agent_model_grants WHERE actor=? AND private=1 AND route IN (?,?)",
+@@ -302,6 +311,9 @@
+         used,unknown=agent_assignment._counts(db,actor,goal)
+         if unknown or not _goal_room(db,goal,config,used,after_decision=after_decision):
+             return ()
++    if not live and not _answer_room(db,actor,anchor,agent_local.now() if now is None else now,
++                                     2 if after_decision else 3,peer_reply):
++        return ()
+     offered=[]
+     for route in ROUTES:
+         if _pair(db,actor,route,anchor,peer_reply):
+@@ -394,6 +406,15 @@
+         operation="semantic:"+agent_store.digest([parent,key])
+     def authorized(tx):
+         original=_pending(tx,agent.actor,parent,key)
++        if row["kind"]=="ordinary":
++            helper=tx.execute("SELECT state,ended FROM agent_model_runs WHERE actor=? AND request_id=?",
++                              (agent.actor,operation)).fetchone()
++            # Admission counts our reservation once; a completed exact
++            # receipt still returns its paid result if later work uses room.
++            if ((helper is None or helper["state"]=="unknown" and helper["ended"] is None)
++                    and not _answer_room(tx,agent.actor,anchor,agent_local.now(),
++                                         1 if helper else 2,peer_reply)):
++                return False
+         return bool(original and original[2]["key"]==key and original[3]==value
+                     and current(tx) and generation(tx,agent.actor,value["name"])==approved
+                     and _pair(tx,agent.actor,value["name"],anchor,peer_reply))
+diff --git a/studio/agent_live.py b/studio/agent_live.py
+index f4b7a3bc645f4cfc6b5d9ae444f2d64618004b06..8dcbcd3730758b72379c7cb798473b6a609dda3f 100644
+--- a/studio/agent_live.py
++++ b/studio/agent_live.py
+@@ -715,7 +715,7 @@
+             if not self.current(db):
+                 return ()
+             ready=_row(db,self.ticket)["state"]=="ready"
+-            routes=agent_semantic.routes(db,self._agent.actor,self._cfg.live_route,after_decision=not ready)
++            routes=agent_semantic.routes(db,self._agent.actor,self._cfg.live_route,after_decision=not ready,live=True)
+             self._semantic_routes.clear()
+             self._semantic_routes.update((route,agent_semantic.generation(db,self._agent.actor,route)) for route in routes)
+             return agent_files.contract(db,self._agent.actor,semantic_routes=routes)
+@@ -733,7 +733,7 @@
+                 call=_row(db,self.ticket)
+                 if call["state"]!="open" or not call["session"]:
+                     return None
+-                routes=tuple(route for route in agent_semantic.routes(db,self._agent.actor,self._cfg.live_route,after_decision=True)
++                routes=tuple(route for route in agent_semantic.routes(db,self._agent.actor,self._cfg.live_route,after_decision=True,live=True)
+                     if self._semantic_routes.get(route)==agent_semantic.generation(db,self._agent.actor,route))
+                 # An exact prior call can return its own local outcome after
+                 # consuming the last granted request; this does not offer or
