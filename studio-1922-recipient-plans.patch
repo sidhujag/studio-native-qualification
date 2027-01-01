@@ -1,0 +1,32 @@
+diff --git a/tests/test_org_updates.py b/tests/test_org_updates.py
+--- a/tests/test_org_updates.py
++++ b/tests/test_org_updates.py
+@@ -44,10 +44,24 @@
+                     projection.append((None if actors is None else sorted(actors),len(rows),sum(work)))
+                     return rows
+                 def measure_recipients(db,now,event,current):
+-                    work,sql=[],[]
+-                    with measured(db,sql=sql,work=work):
+-                        rows=list(recipients(db,now,event,current))
+-                    assert_read_only(sql)
++                    from tests.native_signed_checks import is_pure_read
++                    work,sql,plans=[],[],[]
++                    with measured(db,sql=sql,work=work,plans=plans):
++                        rows=list(recipients(db,now,event,current))
++                    assert_read_only(sql)
++                    def scans(plan):
++                        result=[]
++                        if plan.get("Relation Name"):
++                            result.append((plan.get("Relation Name"),plan.get("Node Type"),
++                                plan.get("Index Name"),plan.get("Actual Rows"),plan.get("Actual Loops"),
++                                plan.get("Rows Removed by Filter",0)))
++                        for child in plan.get("Plans",[]):
++                            result.extend(scans(child))
++                        return result
++                    for number,(query,cost,plan) in enumerate(zip(
++                            (q for q in sql if is_pure_read(q)),work,plans)):
++                        print("COORD_RECIPIENT_PLAN",label,number,cost,
++                              " ".join(query.split()),scans(plan),flush=True)
+                     callback.append((event,len(current),len(rows),sum(work)))
+                     return rows
+                 def measure_targets(db):
