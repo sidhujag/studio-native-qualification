@@ -1,0 +1,264 @@
+name: Studio actual Profile reviewer attribution paired
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1982-author-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium,webkit]
+        lane: [attribution,adjacent]
+        revision: [candidate,baseline]
+        exclude:
+          - lane: adjacent
+            revision: baseline
+        include:
+          - revision: candidate
+            head: 3a8cbc19a51edcb5999168a250b75f2fe09fb99c
+            tree: e997fa081ee47c3a3fa8ab0d314db5d44c811967
+            app: b0271ebd3c35e7d0f71baace9b67016bde765109
+            worklog: 42c2ccb2b7cbaf5eafabd609e61416e8cdca48e9
+            cloud: 4bf70f5a9f47fffbfdd4196e488fe1fe510b2a1a
+          - revision: baseline
+            head: dcf952a7170eda7ae9cb69be57592ef5d7e2e7e9
+            tree: 2a8e93f6a3706b9bf18172b572c17eca00894cef
+            app: 87831cfa4fb15c87a84525522b4c8af97bb24a0b
+            worklog: d14903e65b69e3da78373d818ceac1056789c0cc
+            cloud: f4d23c3518d2a6dbf88cc537c653306112d5b38c
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '1982'
+      LANE: ${{ matrix.lane }}
+      REVISION: ${{ matrix.revision }}
+      STUDIO_QUAL_HEAD: ${{ matrix.head }}
+      STUDIO_QUAL_TREE: ${{ matrix.tree }}
+      APP_PIN: ${{ matrix.app }}
+      CLOUD_PIN: ${{ matrix.cloud }}
+      WORKLOG_PIN: ${{ matrix.worklog }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          echo "PIN_ACTUAL $(git -C source rev-parse HEAD) $(git -C source rev-parse 'HEAD^{tree}')"
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/style.css')" = '37eff7cd769d4e30fb7c731c16ce4b6cb5c42cf3'
+          test "$(git -C source hash-object 'portal/app.js')" = "$APP_PIN"
+          test "$(git -C source hash-object 'portal/chat.js')" = '792ab60d4a2c66ca11b0c238fd2a4fb48ba095c4'
+          test "$(git -C source hash-object 'portal/ui.js')" = '1e9d3a85c90ad9377ecaf25e341cf91d2017aeec'
+          test "$(git -C source hash-object 'portal/worklog.js')" = "$WORKLOG_PIN"
+          test "$(git -C source hash-object 'portal/index.html')" = '11c5afc5236ab11af2fd4068ced1448d83e7831f'
+          test "$(git -C source hash-object 'portal/knowledge.js')" = '24fa9bd095632b9ec6d510c9b0b628fe87eb2900'
+          test "$(git -C source hash-object 'portal/thread-files.js')" = 'cd2a1738129c71bb38bb1a14ffc730a315d5136b'
+          test "$(git -C source hash-object 'portal/media.js')" = '0d8ceaa83042cab9e95c8d7a5c301e1ef869202f'
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = "$CLOUD_PIN"
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test "$(git -C source hash-object 'vercel.json')" = '973aae0c07c81889adc4e1235eed28a25384c69c'
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object 'portal/knowledge.css')" = 'da1d54bbfda36b8008b8a6b2e3700e78a750a074'
+          test "$(git -C source hash-object 'portal/participants.js')" = '3168d0cd721d1d275d7eca54e4d993e47c5c05a6'
+          cat > "$work/attribution.cjs" <<'JS'
+          
+          // Pass603: the latest review's exact reviewer can change while the task,
+          // outcome, timestamp and summary are unchanged. The synthetic current
+          // roster contains both distinct reviewers; the caption must distinguish
+          // their visible identities without qualifying an unambiguous or absent ID.
+          for(const width of [320,1180])for(const mode of ["collision","unique","missing","retired"])
+          test(`Pass603 Profile current reviewer attribution ${width} ${mode}`,async t=>{
+           const {p,user,handlers,start,reads,posts}=await chatDesk(t,width);
+           user.standing=true;
+           const members=handlers.snapshot().members,first=members.find(m=>m.id==="coordinator"),subject=members.find(m=>m.id==="eng");
+           assert.ok(first&&subject);
+           const initialName=mode==="unique"?"Fictional initial reviewer":"Fictional shared reviewer";
+           const secondName=mode==="unique"?"Fictional next reviewer":initialName;
+           first.name=initialName;first.role="Reviewer";
+           const second={id:"reviewer-lead",name:secondName,role:"Reviewer",sector:first.sector,manager_id:first.id,working:false};
+           members.push(second);subject.manager_id=second.id;
+           const conversations=handlers.conversations;
+           handlers.conversations=(...args)=>({...conversations(...args),recent:[subject.id,first.id,second.id]});
+           const retired=[{id:"retired-reviewer-one",name:"Fictional former reviewer"},{id:"retired-reviewer-two",name:"Fictional former reviewer"}];
+           if(mode==="retired"){
+             const briefing=handlers.briefing;handlers.briefing=(...args)=>({...briefing(...args),retired});
+           }
+           const reviewerIds=mode==="missing"?["unlisted-reviewer-one","unlisted-reviewer-two"]:
+             mode==="retired"?retired.map(row=>row.id):[first.id,second.id];
+           const fixtureRoster=members.filter(row=>reviewerIds.includes(row.id)).map(({id,name,role,sector})=>({id,name,role,sector}));
+           if(mode==="collision")assert.deepEqual(fixtureRoster,[{id:first.id,name:initialName,role:"Reviewer",sector:first.sector},
+             {id:second.id,name:initialName,role:"Reviewer",sector:first.sector}]);
+           if(mode==="missing"||mode==="retired")assert.deepEqual(fixtureRoster,[]);
+           const latest={key:"peer:31",title:"Fictional reviewed task",outcome:"approved",at:now-80,reviewer:reviewerIds[0]};
+           let summary={work:{approved:1,latest},reputation:1},standingReads=[];
+           const accepted=member=>{standingReads.push({member,reviewer:summary.work.latest.reviewer});return {member,as_of:now,...summary};};
+           handlers["member-standing"]=accepted;
+           const taskReads=[],worklog=handlers.worklog;
+           handlers.worklog=(...args)=>{const key=args[3].get("item");if(key)taskReads.push(key);return worklog(...args);};
+           await start();
+           // Read the live synthetic roster rail only. Both exact current member
+           // rows are present under their own IDs, and the identical display names
+           // are generated in the same authorized snapshot as the review.
+           const contacts=[];
+           for(const id of [first.id,second.id]){
+             const row=p.locator(`#rail-dms [data-thread="dm:${id}"]`);await row.waitFor();
+             contacts.push({id,text:await row.innerText()});
+           }
+           assert.ok(contacts[0].text.includes(initialName)&&contacts[1].text.includes(secondName),JSON.stringify(contacts));
+           await p.locator("#rail-dms [data-thread='dm:eng']").click();
+           await p.locator("#profile-toggle").press("Enter");
+           const panel=p.locator("#profile-standing"),review=panel.locator("button[data-key='peer:31']");
+           await review.waitFor();
+           const old=await review.elementHandle(),sample=async()=>({text:await review.innerText(),ax:await review.ariaSnapshot(),key:await review.getAttribute("data-key"),
+             approved:await panel.getByText("1 approved",{exact:true}).count(),adopters:await panel.getByText("1 guide adopter",{exact:true}).count()});
+           const before=await sample();
+           const held=Promise.withResolvers(),started=Promise.withResolvers();t.after(()=>held.resolve({member:subject.id,as_of:now,...summary}));
+           handlers["member-standing"]=member=>{started.resolve(member);return held.promise;};
+           const tick=p.clock.fastForward(13000);assert.equal(await started.promise,subject.id);
+           summary={...summary,work:{...summary.work,latest:{...latest,reviewer:reviewerIds[1]}}};
+           handlers["member-standing"]=accepted;held.resolve(accepted(subject.id));await tick;
+           await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+           const after=await sample(),oldConnected=await old.evaluate(e=>e.isConnected),same=await old.evaluate(e=>e===document.querySelector("#profile-standing button[data-key='peer:31']"));
+           console.log("PASS603_PROFILE_REVIEWER",JSON.stringify({width,mode,fixtureRoster,contacts,reviewerIds,before,after,oldConnected,same,standingReads}));
+           assert.deepEqual(standingReads,reviewerIds.map(reviewer=>({member:subject.id,reviewer})));
+           assert.deepEqual(taskReads,[]);assert.deepEqual(posts,[]);
+           for(const value of [before,after]){
+             assert.equal(value.key,latest.key);assert.equal(value.approved,1);assert.equal(value.adopters,1);
+             assert.ok(value.text.includes(latest.title)&&value.text.includes(latest.key));
+           }
+           if(mode==="collision"){
+             for(const [i,value] of [before,after].entries())for(const field of [value.text,value.ax]){
+               assert.ok(field.includes(initialName)&&field.includes(reviewerIds[i])&&!field.includes(reviewerIds[1-i]),JSON.stringify({i,field}));
+             }
+             assert.notEqual(before.text,after.text);assert.notEqual(before.ax,after.ax);assert.ok(!oldConnected&&!same);
+           }else if(mode==="unique"){
+             for(const [i,value] of [before,after].entries())for(const field of [value.text,value.ax]){
+               assert.ok(field.includes(i?secondName:initialName)&&reviewerIds.every(id=>!field.includes(id)),JSON.stringify({i,field}));
+             }
+             assert.notEqual(before.text,after.text);assert.ok(!oldConnected&&!same);
+           }else{
+             // This Profile entry route has no authorized retained briefing read.
+             // Even a retired fixture entry must not disclose its unused name or ID.
+             const neutral="Former member";
+             for(const value of [before,after])for(const field of [value.text,value.ax]){
+               assert.ok(field.includes(neutral)&&[...reviewerIds,first.id,second.id].every(id=>!field.includes(id)),JSON.stringify(field));
+             }
+             assert.equal(before.text,after.text);assert.equal(before.ax,after.ax);assert.ok(oldConnected&&same);
+           }
+          });
+          
+          JS
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$LANE" = attribution ]; then
+            if [ "$REVISION" = candidate ]; then
+              run_group attribution8 8 '^Pass603 Profile current reviewer attribution ' tests/cloud_portal.cjs
+            else
+              cat "$WORK/attribution.cjs" >> tests/cloud_portal.cjs
+              set +e
+              node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern='^Pass603 Profile current reviewer attribution ' tests/cloud_portal.cjs | tee "$WORK/baseline.tap"
+              rc=${PIPESTATUS[0]}
+              set -e
+              echo "BASELINE_ACTUAL_RC $rc"
+              test "$rc" = 0 || test "$rc" = 1
+              grep -Fx '# tests 8' "$WORK/baseline.tap"
+              grep -Fx '# cancelled 0' "$WORK/baseline.tap"
+              grep -Fx '# skipped 0' "$WORK/baseline.tap"
+              grep -Fx '# todo 0' "$WORK/baseline.tap"
+              git restore tests/cloud_portal.cjs
+            fi
+          else
+            run_group held14 14 '^Profile standing · held exact reviewed task ' tests/cloud_portal.cjs
+            run_group accepted8 8 '^Profile standing accepted passive caption ' tests/cloud_portal.cjs
+            run_group identity8 8 '^Member standing · current assignment and visible review identity ' tests/cloud_portal.cjs
+          fi
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" REVISION="$REVISION" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
