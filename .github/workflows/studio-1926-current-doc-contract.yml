@@ -1,0 +1,144 @@
+name: "Studio exact documented private spending and publication boundaries"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1926-current-doc-contract.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [docs_contract]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          STUDIO_QUAL_HEAD=d6f437d603077cefade74ff8b0731595f232ba27
+          STUDIO_QUAL_TREE=c0033c25ba57d026c89de35eb8742ad7d650e4bc
+          expected="$STUDIO_QUAL_TREE"
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'docs/agent-decisions.md')" = d44b3405d97f14cd7aeaf299f7b31088a7c9332c
+          test "$(git -C source hash-object 'docs/agent-inference.md')" = 5d63774d98af2c85f0bea3f16d6d335ed4450db7
+          test "$(git -C source hash-object 'docs/agent-startup.md')" = 8613ab201d10bdf22f609fcefaca4c73a6555e59
+          test "$(git -C source hash-object 'docs/agent-arrival.md')" = 945c4f67e6f000e301b2fc97075489bb8a28dda0
+          test "$(git -C source hash-object 'studio/agent_inference.py')" = cf949682ba7187d8065f2f1eb28d174e019bab29
+          test "$(git -C source hash-object 'studio/agent_reminders.py')" = a25b092a86767148bd2232601918a5c8e55cc847
+          test "$(git -C source hash-object 'studio/agent_store.py')" = 62b60f5294611b34fb7eff1fa35f26a98fc2cdd5
+          test "$(git -C source hash-object 'studio/agent_iterative.py')" = c5303115640e9a0ec33d07b9437b61285ad9a04f
+          test "$(git -C source hash-object 'studio/agent_authoring.py')" = ad7b6afdf3dd19c68bcab13c00217e83108a6a7f
+          test "$(git -C source hash-object 'studio/agent_worker.py')" = d98f357cbe47389c2dd0f64a3e2176d01af3cf40
+          test "$(git -C source hash-object 'studio/agent_actions.py')" = c888713c89fcfa72a675d639b014236afe4e7aa2
+          test "$(git -C source hash-object 'studio/agent_social.py')" = 48aed1fc6646f525b31367a8bf3b2ee2f2f653f3
+          test "$(git -C source hash-object 'tests/test_agent_payer_window.py')" = 4ed6f3ed59182bfa7006dd0cdba12070419d2a9b
+          test "$(git -C source hash-object 'tests/test_agent_operator_accounts.py')" = ce08a8080fdccc417ff67b74de806419d26a7da3
+          test "$(git -C source hash-object 'tests/test_agent_inference.py')" = e672b5724dc522f34cb622c706cc395ed81d3d80
+          test "$(git -C source hash-object 'tests/test_agent_work_authoring.py')" = 4a28f54121ef438aaa7106ad19084a77d100d348
+          test "$(git -C source hash-object 'tests/test_agent_reminders.py')" = 00b2b70810c917f50afd47d790da727c07fb55b5
+          test "$(git -C source hash-object 'tests/test_agent_worker.py')" = 47a248211dc342a4d9e626f7347f04d5b8d85475
+          test "$(git -C source hash-object 'tests/test_agent_actions.py')" = 24d5fa7e0d91dc3d0b363218bee2823566ee4710
+          test "$(git -C source hash-object 'tests/test_agent_social.py')" = 8c93dbb0a472082ad1b387da40eee192f01b1846
+          test "$(git -C source write-tree)" = "$expected"
+          test -z "$(git -C source status --porcelain)"
+          cat > "$work/source/tests/test_documented_reminder_bound.py" <<'PYFIX'
+          """Exact documented reminder byte boundary through the real local scheduler."""
+          from studio import agent_reminders
+          from tests.test_agent_reminders import Reminders
+          
+          class DocumentedReminderBound(Reminders):
+              def test_exact_utf8_reason_is_preserved_and_oversize_cannot_schedule(self):
+                  self.approve()
+                  now=1800000000
+                  reason="é"*2000
+                  with self.a.store(write=True) as db:
+                      generation,_=agent_reminders.approval(db,self.a.actor)
+                      valid=agent_reminders.schedule(db,self.a.actor,generation,"byte-boundary",
+                          dict(at=now+60,reason=reason),now=now)
+                      self.assertTrue(valid)
+                      with self.assertRaises(ValueError):
+                          agent_reminders.schedule(db,self.a.actor,generation,"byte-overflow",
+                              dict(at=now+61,reason=reason+"é"),now=now)
+                      self.assertEqual(agent_reminders.pending(db),[dict(id=valid,reason=reason,at=now+60)])
+                  self.provider.assert_not_called()
+          PYFIX
+          test "$(git -C source hash-object tests/test_documented_reminder_bound.py)" = 7242ab11305c395c87412e9b2f438c0747d5c045
+          python3 - "$work/source" <<'DOC'
+          import sys,pathlib
+          root=pathlib.Path(sys.argv[1])
+          read=lambda p:(root/p).read_text()
+          assert "entire signed card must fit in 32,768 UTF-8 bytes" in read("docs/agent-decisions.md")
+          assert "4,000 UTF-8 bytes when scheduled" in read("docs/agent-decisions.md")
+          assert "previous_local_results" in read("docs/agent-decisions.md")
+          assert "only reminder or notepad actions" in read("docs/agent-arrival.md")
+          assert "Each recorded dispatch attempt counts" in read("docs/agent-inference.md")
+          assert "later of its start and recorded end" in read("docs/agent-inference.md")
+          assert "unknown outcome keep counting until reconciled" in read("docs/agent-inference.md")
+          assert "Ordinary worker turns never invoke this adapter." in read("docs/agent-startup.md")
+          assert "reason = agent_store.text(reason, 4000)" in read("studio/agent_reminders.py")
+          assert 'max(started,coalesce(ended,started))' in read("studio/agent_inference.py")
+          assert 'coalesce(sum(dispatches),0)' in read("studio/agent_inference.py")
+          print("DOC_CONTRACT_EXACT",flush=True)
+          DOC
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          export PATH="$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import unittest
+          names=["tests.test_agent_payer_window.SQLiteWindow.test_current_payer_window_and_expiry_across_grants_and_receipts","tests.test_agent_payer_window.SQLiteWindow.test_late_reconciled_real_receipt_keeps_exact_standing_window","tests.test_agent_payer_window.SQLiteWindow.test_dispatches_survive_regrant_and_reopen","tests.test_agent_payer_window.HostedWindow.test_current_payer_window_and_expiry_across_grants_and_receipts","tests.test_agent_payer_window.HostedWindow.test_late_reconciled_real_receipt_keeps_exact_standing_window","tests.test_agent_payer_window.HostedWindow.test_dispatches_survive_regrant_and_reopen","tests.test_agent_operator_accounts.Accounts.test_refusal_rechecks_then_one_charge_two_attempts_no_replay","tests.test_agent_operator_accounts.Accounts.test_last_call_is_an_attempt_limit","tests.test_agent_operator_accounts.Accounts.test_unknown_second_response_cannot_be_dispatched_again","tests.test_agent_inference.Personal.test_rolling_shared_allowance_and_replay_id","tests.test_agent_work_authoring.WorkAuthoring.test_input_limit_uses_actual_utf8_bytes","tests.test_agent_work_authoring.WorkAuthoring.test_reminder_uses_chosen_reason_and_keeps_result_private","tests.test_documented_reminder_bound.DocumentedReminderBound.test_exact_utf8_reason_is_preserved_and_oversize_cannot_schedule","tests.test_agent_reminders.Reminders.test_valid_timer_due_during_its_own_inference_keeps_original_deadline","tests.test_agent_reminders.Reminders.test_tool_only_reconsideration_still_needs_call_allowance","tests.test_agent_reminders.Reminders.test_no_approval_and_replaced_standing_cannot_schedule_or_wake","tests.test_agent_worker.OfflineWorker.test_paid_decisions_do_not_offer_or_submit_a_personal_draft","tests.test_agent_actions.Actions.test_natural_prose_with_literal_selection_never_executes_or_retries","tests.test_agent_actions.Actions.test_choose_second_then_measure_and_correct","tests.test_agent_actions.Actions.test_decline_publication_by_choosing_review","tests.test_agent_social.Local.test_folder_disclosure_one_account_and_no_grant","tests.test_agent_social.Local.test_one_daily_original"]
+          suite=unittest.defaultTestLoader.loadTestsFromNames(names)
+          assert suite.countTestCases()==len(names)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==len(names) and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_PASS",names,len(names),flush=True)
+          PY
+          test "$(git hash-object tests/test_documented_reminder_bound.py)" = 7242ab11305c395c87412e9b2f438c0747d5c045
+          rm tests/test_documented_reminder_bound.py
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$expected" bash "$work/run-local.sh"
