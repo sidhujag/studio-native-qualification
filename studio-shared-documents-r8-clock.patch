@@ -1,0 +1,32 @@
+diff --git a/tests/test_agent_shared_documents.py b/tests/test_agent_shared_documents.py
+index e81bca3..0805128 100644
+--- a/tests/test_agent_shared_documents.py
++++ b/tests/test_agent_shared_documents.py
+@@ -30,7 +30,8 @@ class Documents(TestCase):
+         service.identity=Mock()
+         service.identity.validate.return_value=user
+         service.identity.confirm_owner_commit.return_value=True
+-        self.enterContext(patch.object(cloud,"time",SimpleNamespace(time=lambda:p.now)))
++        # All browser and organization handlers share the same lawful fixture clock.
++        self.enterContext(patch("time.time",side_effect=lambda:p.now))
+         self.http=self.enterContext(TestClient(cloud.routes(service),base_url=ORIGIN))
+         self.owner_headers={"Origin":ORIGIN,"X-Studio-Request":"1","Cookie":cloud.SESSION+"="+"a"*43}
+         return self.http
+diff --git a/tests/test_agent_shared_file_worker.py b/tests/test_agent_shared_file_worker.py
+index 8188c96..95cd53a 100644
+--- a/tests/test_agent_shared_file_worker.py
++++ b/tests/test_agent_shared_file_worker.py
+@@ -42,6 +42,13 @@ class SharedWorker(TestCase):
+             version=org_store.settings(db)["version"]
+         event=self._send_owner("message",dict(member_id=f.member,body="Check and send back this file.",version=version,
+                      request_id="import-and-return",media=[incoming["id"]]))["event_id"]
++        # The actual owner HTTP event must be within this worker placement's
++        # chronological history, not a fixture with two conflicting clocks.
++        with self.team.db() as db:
++            created=db.execute("SELECT created_at FROM org_events WHERE id=%s",(event,)).fetchone()[0]
++            placed=db.execute("SELECT placed FROM org_arrivals WHERE member=%s AND state='placed'",(f.member,)).fetchone()[0]
++        self.assertEqual(created,self.team.now)
++        self.assertGreaterEqual(created,placed)
+         calls=[]
+         def complete(route,prompt,**options):
+             data=json.loads(prompt)
