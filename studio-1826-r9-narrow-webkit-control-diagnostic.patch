@@ -1,0 +1,15 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -73473,7 +73473,11 @@
+  assert.ok(await unrelated.evaluate(e=>!e.paused),"Another actual recording must stay independent.");
+  const native=async player=>{
+    const bounds=await player.boundingBox();assert.ok(bounds&&bounds.width>80&&bounds.height>20);
++   const image=await player.screenshot({type:"png"});
++   console.log("SHARED_NATIVE_CONTROL_BOX",JSON.stringify({width,bounds,state:await player.evaluate(e=>({paused:e.paused,controls:e.controls,ready:e.readyState,current:e.currentTime,rect:e.getBoundingClientRect().toJSON()}))}));
++   console.log("SHARED_NATIVE_CONTROL_PNG",image.toString("base64"));
+    await player.click({position:{x:process.env.ENGINE==="webkit"?57:28,y:bounds.height/2}});
++   console.log("SHARED_NATIVE_CONTROL_AFTER",JSON.stringify(await player.evaluate(e=>({paused:e.paused,ready:e.readyState,current:e.currentTime}))));
+  };
+  await native(current);await p.waitForFunction(e=>e.paused,await current.elementHandle());
+  assert.ok(await unrelated.evaluate(e=>!e.paused));
