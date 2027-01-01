@@ -1,0 +1,191 @@
+name: Studio native stale End release paired
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1945-held-end-native-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium,webkit]
+        revision: [baseline,candidate]
+        lane: [held]
+        include:
+          - revision: baseline
+            head: 436dde853c798041fcabdba327f69d7d0ff1150d
+            tree: d3199695234af0e9e547e0a495534c3393baab03
+            size: f1ed8a578a50289068a8f3a49e4aebdeda82a99b
+            cloud: 9847f768c79833498c75f1b7a8f08e9aacfd26f5
+          - revision: candidate
+            head: 53140944f5c2945e8627c1ce4ece32a775f05220
+            tree: 46056aee126e57984d256332b3b65d7106592a26
+            size: 445393775b85dc5b537e05b9d893872ad94158d7
+            cloud: 9fe0c9db0802009425bf9417f17a9502e5990380
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '1945'
+      LANE: ${{ matrix.lane }}
+      REVISION: ${{ matrix.revision }}
+      CSS_PIN: 8c8fb50c6ca1158f546c839093a6aa2daa676e85
+      SIZE_PIN: ${{ matrix.size }}
+      CLOUD_PIN: ${{ matrix.cloud }}
+      UI_PIN: 1e9d3a85c90ad9377ecaf25e341cf91d2017aeec
+      STUDIO_QUAL_HEAD: ${{ matrix.head }}
+      STUDIO_QUAL_TREE: ${{ matrix.tree }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/media.js')" = '0c2a13d828d3f00534d1851b162d9c541e963a39'
+          test "$(git -C source hash-object 'portal/thread-files.js')" = '9ce0f164c8c87ca44687bea0c43920ed40b023b7'
+          test "$(git -C source hash-object 'portal/participants.js')" = 'fc703c0048770b3c87048e43ad517c4657986411'
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object 'portal/app.js')" = '17285284b8946a4f7eee1071158f30e547b840d4'
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = "$CLOUD_PIN"
+          test "$(git -C source hash-object 'portal/chat-size.js')" = "$SIZE_PIN"
+          test "$(git -C source hash-object 'portal/chat.js')" = '2ac5a667c1d704a08d153aa156b3b673a9f842c5'
+          test "$(git -C source hash-object 'portal/ui.js')" = "$UI_PIN"
+          test "$(git -C source hash-object 'portal/portraits.js')" = 'dd0d5b92aaf221f121f5b903336f77e866a6b0e5'
+          test "$(git -C source hash-object 'portal/style.css')" = "$CSS_PIN"
+          test "$(git -C source hash-object 'portal/index.html')" = '15a0fa1149787002509d4e132d6914cb9cf16d55'
+          test "$(git -C source hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
+          test "$(git -C source hash-object 'tests/support/reader_client_left.cjs')" = 'fbbe9d7ac0410c8ef485d1b3ea364e525d071ae0'
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Isolate the old fixture-only fetch from the exact shallow
+          # current checkout; only legacy registered lanes need it.
+          cat > "$work/held-end.cjs" <<'JS'
+          
+          for(const width of [320,1180])for(const mode of ["old release at clamp","later release after resize","fresh End at clamp"])
+          test("Native held End and newer reader wheel "+width+" "+mode,async t=>{
+           const {p,start,handlers,aster,posts}=await chatDesk(t,width,{nativeClock:true,wheel:true});
+           handlers.snapshot().members[0].independent=true;
+           handlers.messages=member=>({member,items:Array.from({length:40},(_,i)=>({id:i+1,member_id:member,created_at:now-40+i,body:"Reader row "+(i+1)+" — Read the exact original note."}))});
+           await start();await p.click(aster);
+           const log=p.locator("#messages");await log.locator('[data-message="40"]').waitFor();await p.fill("#draft","Unrelated draft");
+           await log.evaluate(async el=>{(await import("/ui.js")).focusChatReader();el.nativeHeldEnd=[];const record=event=>el.nativeHeldEnd.push({type:event.type,key:event.key||null,delta:event.deltaY||0,top:el.scrollTop,limit:el.scrollHeight-el.clientHeight,height:el.clientHeight,viewport:innerHeight});for(const type of ["keydown","keyup","wheel","scroll","scrollend"])el.addEventListener(type,e=>{if(e.isTrusted)record(e);},{passive:true});window.addEventListener("resize",record,{passive:true});});
+           const paint=()=>p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done)))));
+           const sample=()=>log.evaluate(async el=>{const {readablePosts}=await import("/ui.js"),bounds=el.getBoundingClientRect(),first=[...readablePosts(el,bounds)][0];return {width:el.clientWidth,height:el.clientHeight,top:el.scrollTop,limit:el.scrollHeight-el.clientHeight,anchor:first?{id:first.id,y:first.rect.top-bounds.top}:null,focused:document.activeElement===el&&document.hasFocus(),draft:document.querySelector("#draft").value};});
+           async function height(value){await p.setViewportSize({width,height:value});await paint();const first=await sample();await paint();const result=await sample();assert.deepEqual(result,first,"Actual layout settled");return result;}
+           await height(560);
+           await p.keyboard.press("End");
+           await p.waitForFunction(()=>{const el=document.querySelector("#messages");return el.scrollHeight-el.clientHeight-el.scrollTop<1;});
+           await paint();const pinned=await sample();assert.ok(pinned.focused&&pinned.top===pinned.limit);
+           await log.evaluate(el=>el.nativeHeldEnd=[]);
+           if(mode!=="fresh End at clamp")await p.keyboard.down("End");
+           const bounds=await log.boundingBox();await p.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);await p.mouse.wheel(0,-100);
+           await p.waitForFunction(top=>{const el=document.querySelector("#messages"),event=el.nativeHeldEnd.findLast(x=>x.type==="scrollend");return el.scrollTop<top-40&&event?.top===el.scrollTop;},pinned.top);
+           await paint();const chosen=await sample();assert.ok(chosen.limit-chosen.top>40&&chosen.anchor&&chosen.focused);
+           const tall=await height(760);
+           assert.ok(tall.height>pinned.height&&tall.top===tall.limit&&chosen.top>tall.limit,JSON.stringify({pinned,chosen,tall}));
+           if(mode==="old release at clamp")await p.keyboard.up("End");
+           if(mode==="fresh End at clamp")await p.keyboard.press("End");
+           await paint();const atRelease=await sample();
+           const back=await height(560);
+           if(mode==="later release after resize")await p.keyboard.up("End");
+           await paint();const final=await sample(),events=await log.evaluate(el=>el.nativeHeldEnd.slice());
+           console.log("NATIVE_HELD_END",JSON.stringify({width,mode,pinned,chosen,tall,atRelease,back,final,events}));
+           assert.ok(final.focused&&final.draft==="Unrelated draft"&&final.height===pinned.height&&final.width===pinned.width);
+           assert.deepEqual(posts,[]);
+           assert.deepEqual(events.filter(x=>x.type==="keydown"||x.type==="keyup"||x.type==="wheel").map(x=>x.type==="wheel"?"wheel":x.type+" "+x.key),mode==="fresh End at clamp"?["wheel","keydown End","keyup End"]:["keydown End","wheel","keyup End"]);
+           if(mode==="fresh End at clamp")assert.equal(final.top,final.limit);
+           else assert.ok(back.anchor.id===chosen.anchor.id&&Math.abs(back.anchor.y-chosen.anchor.y)<=1&&final.anchor.id===chosen.anchor.id&&Math.abs(final.anchor.y-chosen.anchor.y)<=1,JSON.stringify({chosen,back,final}));
+          });
+          JS
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          cat "$WORK/held-end.cjs" >> tests/cloud_portal.cjs
+          run_group held6 6 '^Native held End and newer reader wheel ' tests/cloud_portal.cjs
+          git restore --worktree tests/cloud_portal.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" REVISION="$REVISION" CSS_PIN="$CSS_PIN" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
