@@ -1,0 +1,153 @@
+name: Studio exact 1823 participant portrait denial and profile selection
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1823-1834-boundary-r2-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium,webkit]
+        lane: [baseline,candidate]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '1823'
+      LANE: ${{ matrix.lane }}
+      STUDIO_QUAL_HEAD: be7891add46fb598fe72792df262dad9caba4cb4
+      STUDIO_QUAL_TREE: 0cd8854a88ea2ceb06125d19bad464c57448002b
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object 'portal/app.js')" = 'bd4e496c0514f967f67b626a36637cb338ac2e01'
+          test "$(git -C source hash-object 'portal/participants.js')" = '700d02e06e778c8d0a5876c0997595e58576fe65'
+          test "$(git -C source hash-object 'portal/portraits.js')" = 'dd0d5b92aaf221f121f5b903336f77e866a6b0e5'
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = 'c135b1b5c34acf8badaacc6f9b98eef269e59ca6'
+          test "$(git -C source hash-object 'tests/participants.cjs')" = 'cd33317c364fbc824d499ffa57feb940a70bd204'
+          test "$(git -C source hash-object 'tests/profile_label_selection_static.cjs')" = '02e0ed4b4c2521fc13ecf5c415d5fd77739e1004'
+          test "$(git -C source hash-object 'portal/ui.js')" = 'd569b2397c1309279138f4bdf4473077711b7f5a'
+          test "$(git -C source hash-object 'portal/style.css')" = '686e2eb3d893ee337d9b4575a7ae7a9d4354d6db'
+          test "$(git -C source hash-object 'portal/index.html')" = 'c8b31276ee47fe71132b7a27a435086a2ffc05e3'
+          test "$(git -C source hash-object 'portal/participants.css')" = '4287fce40d5c09a24dd54c6e6307f8e4ca10ace8'
+          test "$(git -C source hash-object 'portal/portraits.css')" = '66f660023eb869adb2e914c38f162a2f4ca92682'
+          test "$(git -C source hash-object 'portal/chat.js')" = '756ef0b81e731e55a19b3dbb25accc3a19ecca6f'
+          test "$(git -C source hash-object 'portal/chat-nav.js')" = '60b3c51b5b0f1e351bc32c1d28db5c498d1180e0'
+          test "$(git -C source hash-object 'portal/worklog.js')" = 'f99f2d52f1d9b1f7d7fb2dbb7fa0e0b6fc5ede3d'
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test "$(git -C source hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          node <<'NODE'
+          const fs=require("node:fs");if(process.env.LANE==="candidate"){
+            const path="portal/app.js";let s=fs.readFileSync(path,"utf8");for(const [a,b] of [["  else if(line.firstChild){\n    for(const [i,text] of line.childNodes.entries()){\n      if(text.data===parts[i])continue;\n      const selection=profileSelection(line);\n      if(selection?.getRangeAt(0).intersectsNode(text))selection.removeAllRanges();\n      if(task)text.data=parts[i];\n    }\n    if(!task)line.replaceChildren();","  else if(line.firstChild){\n    for(const [i,text] of line.childNodes.entries()){\n      if(text.data===parts[i])continue;\n      prepareProfileFieldChange(text);\n      if(task)text.data=parts[i];\n    }\n    if(!task)line.replaceChildren();"],["  // Keep the role and activity mounted independently. A new reporting line\n  // changes an existing selection only when it crosses the insertion point.\n  const selection=same?profileSelection(box):null,range=selection?.getRangeAt(0);\n  if(range&&(box.firstChild.data!==role&&range.intersectsNode(box.firstChild)||\n     profileActivity.textContent!==suffix&&range.intersectsNode(profileActivity)||\n     prior&&!keep&&range.intersectsNode(reportingLine)||\n     keep&&range.intersectsNode(prior)&&prior.textContent!==memberDisplayName(label)||\n     !prior&&manager&&range.intersectsNode(box.firstChild)&&range.intersectsNode(profileActivity)))\n    selection.removeAllRanges();\n  if(profileActivity.textContent!==suffix)profileActivity.textContent=suffix;\n  if(!same)box.replaceChildren(role,profileActivity);\n  else if(box.firstChild.data!==role)box.firstChild.data=role;","  // Keep the role and activity mounted independently. A new reporting line\n  // changes an existing selection only when it crosses the insertion point.\n  const selection=same?profileSelection(box):null,range=selection?.getRangeAt(0);\n  if(range){\n    if(!prior&&manager&&range.intersectsNode(box.firstChild)&&range.intersectsNode(profileActivity))\n      selection.removeAllRanges();\n    else{\n      if(box.firstChild.data!==role)prepareProfileFieldChange(box.firstChild);\n      if(profileActivity.textContent!==suffix)prepareProfileFieldChange(profileActivity);\n      if(prior&&!keep)prepareProfileFieldChange(reportingLine);\n      else if(keep&&prior.textContent!==memberDisplayName(label))prepareProfileFieldChange(prior);\n    }\n  }\n  if(profileActivity.textContent!==suffix)profileActivity.textContent=suffix;\n  if(!same)box.replaceChildren(role,profileActivity);\n  else if(box.firstChild.data!==role)box.firstChild.data=role;"],["// Detaching a selected report can leave only the preceding fields ready to copy.\nfunction retireProfileSelection(field){\n  const selection=profileSelection(field),range=selection?.getRangeAt(0);\n  if(!range?.intersectsNode(field))return;\n  // A boundary inside the field can still select only its neighbour.\n  const part=range.cloneRange();\n  if(!field.contains(part.startContainer))part.setStartBefore(field);\n  if(!field.contains(part.endContainer))part.setEndAfter(field);\n  if(part.toString())selection.removeAllRanges();\n  else if(field.contains(range.startContainer))range.setStartAfter(field);\n}\n","// A boundary inside a changed field can still select only adjacent prose.\n// Move that empty contribution to the safe outer boundary before the\n// field changes; the surviving passage and native direction stay intact.\nfunction prepareProfileFieldChange(field){\n  const selection=profileSelection(field),range=selection?.getRangeAt(0);\n  if(!range?.intersectsNode(field))return;\n  const part=range.cloneRange();\n  if(!field.contains(part.startContainer))part.setStartBefore(field);\n  if(!field.contains(part.endContainer))part.setEndAfter(field);\n  if(part.toString()){selection.removeAllRanges();return;}\n  const start=field.contains(range.startContainer),end=field.contains(range.endContainer);\n  if(!start&&!end)return;\n  const backward=selection.anchorNode===range.endContainer&&selection.anchorOffset===range.endOffset;\n  const next=range.cloneRange();\n  if(start)next.setStartAfter(field);\n  if(end)next.setEndBefore(field);\n  // Directly mutating the live Range can reverse a backward Selection.\n  // Keep its original anchor/focus direction while moving only the empty edge.\n  const restore=()=>{\n    if(backward)selection.setBaseAndExtent(next.endContainer,next.endOffset,next.startContainer,next.startOffset);\n    else selection.setBaseAndExtent(next.startContainer,next.startOffset,next.endContainer,next.endOffset);\n  };\n  restore();\n  return restore;\n}\n"],["let b=existing.get(person.id);","let b=existing.get(person.id),restore;"],["retireProfileSelection(child)","prepareProfileFieldChange(child)"],["retireProfileSelection(heading.firstChild)","prepareProfileFieldChange(heading.firstChild)"],["if(title)retireProfileSelection(recent);","if(title)for(const child of recent.children)prepareProfileFieldChange(child);"],["}else if(b.textContent!==memberDisplayName(label))retireProfileSelection(b);","}else if(b.textContent!==memberDisplayName(label))restore=prepareProfileFieldChange(b);"],["    setMemberName(b,label);\n    b.onclick=e=>openRelatedMember(id,person.id,person.name,false,!e.detail);","    setMemberName(b,label);restore?.();\n    b.onclick=e=>openRelatedMember(id,person.id,person.name,false,!e.detail);"]]){if(s.split(a).length!==2)throw Error("exact source hunk");s=s.replace(a,()=>b);}fs.writeFileSync(path,s);
+          }
+          fs.appendFileSync("tests/cloud_portal.cjs","\n// A native range can end or start in a changed clock caption without\n// selecting any of that caption's text. Keep the actual copied passage.\nfor(const [surface,role,width] of [[\"assignment\",\"owner\",1180],[\"description\",\"viewer\",320]])\nfor(const backward of [false,true])test(\"Profile passive clock boundary preserves only adjacent selected text · \"+surface+\" \"+(backward?\"backward\":\"forward\"),async t=>{\n  const {p,open,handlers,posts}=await portal(t,{role,width});\n  const snapshot=handlers.snapshot(),person=snapshot.members.find(m=>m.id===\"eng\");\n  person.working=false;delete person.live;delete person.activity_status;\n  person.assignment={key:\"peer:71\",title:\"Fictional release notes\",active:true,at:now-58};\n  handlers.snapshot=()=>snapshot;\n  await open();await p.locator(\"#team-people\").press(\"Enter\");\n  await p.locator('#people [data-member=\"eng\"]').press(\"Enter\");\n  const owner=role===\"owner\",exit=owner?\"side-close\":\"close\";\n  if(owner){\n    await p.waitForSelector(\"#messages article\");\n    await p.fill(\"#draft\",\"Fictional unsent reply\");\n    await p.locator(\"#profile-toggle\").press(\"Enter\");\n  }\n  const caption=p.locator(surface===\"assignment\"?\"#profile-assignment\":\"#description .profile-activity\");\n  await caption.filter({hasText:\"Just now\"}).waitFor();await p.locator(\"#\"+exit).focus();\n  const select=contributes=>p.evaluate(({surface,backward,contributes})=>{\n    const box=document.querySelector(surface===\"assignment\"?\"#profile-assignment\":\"#description\"),\n      age=surface===\"assignment\"?box.firstChild:box.querySelector(\".profile-activity\").firstChild,\n      stable=surface===\"assignment\"?box.lastChild:box.firstChild,s=getSelection();\n    const first=surface===\"assignment\"?age:stable,last=surface===\"assignment\"?stable:age,\n      start=surface===\"assignment\"?age.length-(contributes?3:0):0,\n      end=surface===\"assignment\"?stable.length:(contributes?3:0);\n    if(backward)s.setBaseAndExtent(last,end,first,start);\n    else s.setBaseAndExtent(first,start,last,end);\n    const range=s.getRangeAt(0),clipped=range.cloneRange();\n    if(!age.contains(clipped.startContainer))clipped.setStart(age,0);\n    if(!age.contains(clipped.endContainer))clipped.setEnd(age,age.length);\n    window.profileBoundary={stable,text:s.toString(),offset:surface===\"assignment\"?stable.length:0,backward,\n      stableAnchor:backward===(surface===\"assignment\")};\n    return {text:s.toString(),ageContribution:clipped.toString(),intersects:range.intersectsNode(age),\n      stableConnected:stable.isConnected};\n  },{surface,backward,contributes});\n  const state=()=>p.evaluate(()=>{\n    const s=getSelection(),old=window.profileBoundary;\n    return {text:s.toString(),range:s.rangeCount,collapsed:s.isCollapsed,stable:old.stable.isConnected,\n      sameStableEndpoint:old.stableAnchor?s.anchorNode===old.stable&&s.anchorOffset===old.offset:\n        s.focusNode===old.stable&&s.focusOffset===old.offset,\n      focus:document.activeElement.id};\n  });\n  const refresh=async seconds=>{\n    snapshot.now+=seconds;\n    const response=p.waitForResponse(r=>new URL(r.url()).searchParams.get(\"op\")===\"snapshot\"&&r.ok());\n    await p.clock.fastForward(5300);await (await response).finished();await p.clock.runFor(75);\n  };\n  const before=await select(false);\n  assert.ok(before.text&&before.intersects&&before.stableConnected,JSON.stringify(before));\n  assert.equal(before.ageContribution,\"\");\n  if(surface===\"assignment\")assert.equal(before.text,person.assignment.title);\n  await refresh(5);await caption.filter({hasText:\"1m ago\"}).waitFor();\n  const after=await state();console.log(\"PROFILE_CLOCK_BOUNDARY\",JSON.stringify({surface,backward,before,after}));\n  assert.deepEqual(after,{text:before.text,range:1,collapsed:false,stable:true,sameStableEndpoint:true,focus:exit});\n  // A truly selected part of the changed clock still retires the passage.\n  const changed=await select(true);\n  assert.ok(changed.text&&changed.intersects&&changed.ageContribution,JSON.stringify(changed));\n  await refresh(65);await caption.filter({hasText:\"2m ago\"}).waitFor();\n  assert.ok(await p.evaluate(()=>getSelection().isCollapsed&&!getSelection().toString()));\n  assert.equal(await p.evaluate(()=>document.activeElement.id),exit);\n  if(owner)assert.equal(await p.inputValue(\"#draft\"),\"Fictional unsent reply\");\n  assert.deepEqual(posts,[]);\n});\n\nfor(const width of [320,1180])for(const edge of [\"start\",\"end\"])for(const backward of [false,true])\ntest(\"Profile direct report rename preserves exact adjacent boundary · \"+width+\" \"+edge+\" \"+(backward?\"backward\":\"forward\"),async t=>{\n const {p,open,handlers,reads,posts}=await portal(t,{role:\"owner\",width});\n const snapshot=handlers.snapshot(),person=snapshot.members.find(m=>m.id===\"eng\"),report=snapshot.members.find(m=>m.manager_id===person.id);\n person.working=false;handlers.snapshot=()=>snapshot;\n const latest={id:90,title:\"Review record one\",created_at:now-75,kind:\"progress\"};\n handlers.messages=member=>({member,items:[{id:78,member_id:member,body:\"Private message\",created_at:now-20}],reports:[latest]});\n await open();await p.locator(\"#team-people\").press(\"Enter\");await p.locator('#people [data-member=\"eng\"]').press(\"Enter\");\n await p.waitForSelector(\"#messages article\");await p.fill(\"#draft\",\"Private unsaved reply\");await p.locator(\"#profile-toggle\").press(\"Enter\");\n const selector='#reports [data-report=\"'+report.id+'\"]';\n const field=p.locator(selector);\n await field.waitFor();await p.locator(\"#recent > p\").waitFor();await p.locator(\"#side-close\").focus();\n const initial=await p.evaluate(({selector,edge,backward})=>{\n   const field=document.querySelector(selector),walker=document.createTreeWalker(field,NodeFilter.SHOW_TEXT),texts=[];\n   while(walker.nextNode())texts.push(walker.currentNode);\n   const left=edge===\"start\"?texts.at(-1):document.querySelector(\"#description\").firstChild;\n   const right=edge===\"start\"?document.querySelector(\"#recent > p\").firstChild:texts[0];\n   const start=edge===\"start\"?left.length:1,end=edge===\"start\"?right.length:0,s=getSelection();\n   if(backward)s.setBaseAndExtent(right,end,left,start);else s.setBaseAndExtent(left,start,right,end);\n   const range=s.getRangeAt(0),part=range.cloneRange();\n   if(!field.contains(part.startContainer))part.setStartBefore(field);\n   if(!field.contains(part.endContainer))part.setEndAfter(field);\n   window.directReportBoundary={field,parent:field.parentNode,slot:[...field.parentNode.childNodes].indexOf(field),\n     stable:edge===\"start\"?right:left,offset:edge===\"start\"?end:start,backward,edge,text:s.toString()};\n   return {text:s.toString(),contribution:part.toString(),intersects:range.intersectsNode(field)};\n },{selector,edge,backward});\n assert.ok(initial.text&&initial.intersects,JSON.stringify(initial));assert.equal(initial.contribution,\"\");\n for(const repeat of [1,2]){\n const changed=report.name+\" Updated \"+repeat;report.name=changed;\n const response=p.waitForResponse(r=>new URL(r.url()).searchParams.get(\"op\")===\"snapshot\"&&r.ok());\n await p.clock.fastForward(5300);await (await response).finished();await p.clock.runFor(75);\n await field.filter({hasText:changed}).waitFor();\n const observed=await p.evaluate(()=>{\n   const s=getSelection(),o=window.directReportBoundary,range=s.getRangeAt(0),\n     part=range.cloneRange();\n   let contribution=\"\";\n   if(range.intersectsNode(o.field)){\n     if(!o.field.contains(part.startContainer))part.setStartBefore(o.field);\n     if(!o.field.contains(part.endContainer))part.setEndAfter(o.field);\n     contribution=part.toString();\n   }\n   return {text:s.toString(),collapsed:s.isCollapsed,field:o.field.isConnected,stable:o.stable.isConnected,\n     contribution,\n     exactStable:o.edge===\"start\"?range.endContainer===o.stable&&range.endOffset===o.offset:range.startContainer===o.stable&&range.startOffset===o.offset,\n     direction:o.backward?s.anchorNode===range.endContainer&&s.anchorOffset===range.endOffset:s.anchorNode===range.startContainer&&s.anchorOffset===range.startOffset,\n     focus:document.activeElement.id};\n });\n console.log(\"DIRECT_REPORT_BOUNDARY\",JSON.stringify({width,edge,backward,repeat,initial,observed}));\n assert.deepEqual(observed,{text:initial.text,collapsed:false,field:true,stable:true,contribution:\"\",exactStable:true,direction:true,focus:\"side-close\"});\n }\n assert.equal(await p.inputValue(\"#draft\"),\"Private unsaved reply\");assert.ok(!reads.includes(\"worklog\"));assert.deepEqual(posts,[]);\n});\n");
+          NODE
+          if [ "$ENGINE" = webkit ]; then export NODE_OPTIONS="--require=$WORK/wheel-engine.cjs"; fi
+          run_group direct_boundary8 8 '^Profile direct report rename preserves exact adjacent boundary · ' tests/cloud_portal.cjs
+          run_group age_boundary4 4 '^Profile passive clock boundary preserves only adjacent selected text · ' tests/cloud_portal.cjs
+          if [ "$LANE" = candidate ]; then
+            run_group report4 4 '^Profile selection across fields on report change · ' tests/cloud_portal.cjs
+            run_group manager4 4 '^Profile selection across fields on manager rename and withdrawal · ' tests/cloud_portal.cjs
+            run_group renamed4 4 '^Viewer profile retires a selection spanning a renamed manager ' tests/cloud_portal.cjs
+            run_group viewer2 2 '^Viewer profile keeps the unchanged public activity selection ' tests/cloud_portal.cjs
+            run_group latest4 4 '^Profile latest report · authored direction and retained selection ' tests/cloud_portal.cjs
+            run_group caption4 4 '^Viewer profile exact caption range retires changed activity ' tests/cloud_portal.cjs
+            run_group standing12 12 '^Profile standing · native consecutive passive selection ' tests/cloud_portal.cjs
+          fi
+          git restore --worktree portal/app.js tests/cloud_portal.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
