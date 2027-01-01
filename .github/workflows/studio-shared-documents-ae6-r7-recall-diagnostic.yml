@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/studio-shared-documents-ae6-r7-worker-native-overlay.yml']
+    paths: ['.github/workflows/studio-shared-documents-ae6-r7-recall-diagnostic.yml']
 permissions:
   contents: read
 env:
