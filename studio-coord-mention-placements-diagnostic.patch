@@ -1,0 +1,96 @@
+diff --git a/tests/test_org_updates.py b/tests/test_org_updates.py
+--- a/tests/test_org_updates.py
++++ b/tests/test_org_updates.py
+@@ -16,6 +16,92 @@
+ 
+ 
+ class ChannelStateUpdates(TestCase):
++    def test_signed_mention_callback_measures_exact_final_journal_placements(self):
++        import json
++        from studio import org_coord_events as coord
++        from tests.test_agent_chat import Channels
++        from tests.native_signed_checks import measured, assert_read_only
++
++        f=setup_fixture(self,Channels())
++        p=f.team
++        room=f.create()
++        f.join(room,f.ada,f.bob)
++        ada,bob=f.ids["Ada"],f.ids["Bob"]
++        collect,placed,recipients=org_updates.collect,org_updates._placed,coord.recipients
++
++        def sample(label):
++            captured=[]
++            def observe(db,watched):
++                changes=org_updates._changed(db,watched)
++                if not changes.get("coord_audience"):
++                    return collect(db,watched)
++                projection,callback=[],[]
++                def measure_placed(db,*,actors=None):
++                    work=[]
++                    with measured(db,work=work):
++                        rows=placed(db,actors=actors)
++                    projection.append((None if actors is None else sorted(actors),len(rows),sum(work)))
++                    return rows
++                def measure_recipients(db,now,event,current):
++                    work,sql=[],[]
++                    with measured(db,sql=sql,work=work):
++                        rows=list(recipients(db,now,event,current))
++                    assert_read_only(sql)
++                    callback.append((event,len(current),len(rows),sum(work)))
++                    return rows
++                with patch.object(org_updates,"_placed",side_effect=measure_placed), patch.object(
++                        coord,"recipients",side_effect=measure_recipients):
++                    result=collect(db,watched)
++                event,=changes["coord_audience"]
++                kind=json.loads(db.execute("SELECT payload FROM org_coord_events WHERE event=%s",(event,)).fetchone()[0])["type"]
++                audience=set(r[0] for r in db.execute("""SELECT a.member FROM org_coord_audience c
++                    JOIN org_arrivals a ON a.id=c.applicant WHERE c.event=%s""",(event,)))
++                self.assertEqual(kind,"channel.mention")
++                self.assertEqual(audience,{bob})
++                self.assertEqual(result,("chat",{bob:"chat"}))
++                self.assertEqual(set(changes),{"chat_log","coord_audience"})
++                print("COORD_MENTION_JOURNAL",label,sorted(changes),projection,callback,flush=True)
++                captured.append((event,projection,callback))
++                return result
++
++            with patch.object(org_updates,"collect",side_effect=observe), patch.object(cloud_updates,"publish") as publish:
++                msg=f.ada.chat.post(f.ada.chat.get(room),"Current fictional report "+label+".",
++                                    operation="measure-mention-"+label,mentions=[bob])
++            publish.assert_called_once()
++            self.assertEqual(publish.call_args.args[2:],("chat",{bob:"chat"}))
++            event,projection,callback=captured.pop()
++            self.assertFalse(captured)
++            self.assertEqual(set(f.bob.event_stamps([event])),{event})
++            self.assertEqual(f.cam.event_stamps([event]),{})
++            addressed=next(m for m in f.bob.inbox()["result"]["messages"] if m["id"]==msg["event_id"])
++            f.bob.reply(addressed["id"],"",source=addressed["source"])
++            return projection,callback
++
++        small,small_cb=sample("small")
++        with p.db() as db:
++            db.execute("SELECT set_config('studio.watch','off',true)")
++            actors=[f"unrelated-callback-{i:05d}" for i in range(4096)]
++            db.executemany("""INSERT INTO org_members(id,parent_id,sector,rank,name,role,region,
++                personality,interests,active,created_at) VALUES(%s,%s,'engineering','staff',%s,
++                'Fixture engineer','Global','','',1,%s)""",
++                ((actor,ada,f"Unrelated active worker {i}",p.now) for i,actor in enumerate(actors)))
++            db.executemany("""INSERT INTO org_arrivals(batch,state,member,identity,public_key,reference,
++                invite_hash,expires,placed) VALUES(%s,'placed',%s,%s,%s,%s,'fixture',%s,%s)""",
++                ((p.batch,actor,f"{i+10000:064x}",f"{i+20000:064x}",f"{i+30000:032x}",
++                  p.now+3600,p.now) for i,actor in enumerate(actors)))
++            db.execute("ANALYZE org_members,org_arrivals")
++        dense,dense_cb=sample("dense")
++        self.assertEqual(len(small),1)
++        self.assertEqual(len(dense),1)
++        self.assertIsNone(small[0][0])
++        self.assertIsNone(dense[0][0])
++        self.assertEqual(dense[0][1]-small[0][1],4096)
++        self.assertEqual(len(small_cb),1)
++        self.assertEqual(len(dense_cb),1)
++        self.assertEqual(dense_cb[0][1]-small_cb[0][1],4096)
++        self.assertEqual(small_cb[0][2],dense_cb[0][2])
++        self.assertEqual(dense_cb[0][2],1)
++
+     def test_signed_agreement_callback_batches_exact_current_room_recipients(self):
+         from studio import org_coord_events as coord
+         from tests.test_agent_chat import Channels
