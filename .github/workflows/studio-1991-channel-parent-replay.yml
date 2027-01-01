@@ -1,0 +1,230 @@
+name: "Studio participant actual paired channel allocation"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1991-channel-parent-replay.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        pair: [parent]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '1991'
+      LANE: current
+      PAIR: ${{ matrix.pair }}
+      STUDIO_QUAL_HEAD: ${{ matrix.pair == 'parent' && '9c925675b93cae40ee393387c49d53e9eacba9b2' || '8df08bd06aab26e8dc13aa70e5afbc822a9fa392' }}
+      STUDIO_QUAL_TREE: ${{ matrix.pair == 'parent' && '4a7acdb711059fe2e5dbe5250a7911cde3986891' || '80bd5265581a656e35310a3585ae33921a15543a' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact native selection and current row move
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object portal/ui.js)" = 1e9d3a85c90ad9377ecaf25e341cf91d2017aeec
+          test "$(git -C source hash-object portal/style.css)" = 6d8053cea39e8c057cb11ef2ce64600d203be46b
+          test "$(git -C source hash-object portal/participants.css)" = 4287fce40d5c09a24dd54c6e6307f8e4ca10ace8
+          test "$(git -C source hash-object portal/portraits.js)" = dd0d5b92aaf221f121f5b903336f77e866a6b0e5
+          test "$(git -C source hash-object portal/portrait-image.js)" = 49551ac571a4b17f1a852689f4492fb615eab9db
+          test "$(git -C source hash-object portal/chat.js)" = 792ab60d4a2c66ca11b0c238fd2a4fb48ba095c4
+          test "$(git -C source hash-object portal/message-edits.js)" = 5d375de5ddfc75986accafb61463746f2833a21f
+          test "$(git -C source hash-object portal/media.js)" = 0d8ceaa83042cab9e95c8d7a5c301e1ef869202f
+          test "$(git -C source hash-object portal/work.js)" = e14b084833948d233a0dfed3313e464d7fef4ab1
+          test "$(git -C source hash-object tests/participants.cjs)" = c493a7b332e8392c40b1571ef7ee69a50e568a77
+          if [ "$PAIR" = parent ]; then
+            test ! -e source/tests/participant_channel_directory_alloc_static.cjs
+            test ! -e source/tests/participant_channel_directory_native_static.cjs
+            test "$(git -C source hash-object portal/participants.js)" = 3168d0cd721d1d275d7eca54e4d993e47c5c05a6
+            test "$(git -C source hash-object tests/participant_directory_alloc_static.cjs)" = 6e5e7517f390862ed944c7668b7e02502412882f
+            test "$(git -C source hash-object tests/participant_task_directory_alloc_static.cjs)" = 1b622993662ebb5304c5a7563511a28fbbaf5627
+          else
+            test "$(git -C source hash-object portal/participants.js)" = 757c5f907d353c296de305b324c26556fa102edc
+            test "$(git -C source hash-object tests/participant_channel_directory_alloc_static.cjs)" = ecf8e81bc0ad52bc803d92176d26ce65a0cafd17
+            test "$(git -C source hash-object tests/participant_channel_directory_native_static.cjs)" = 9204451a9c241d0c8fcdaeb850edb3c90e7941e3
+            test "$(git -C source hash-object tests/participant_directory_alloc_static.cjs)" = e7740cb6fcb32b467d558099a5ec5d3d2589bb0d
+            test "$(git -C source hash-object tests/participant_task_directory_alloc_static.cjs)" = 6930734acd9dc13a8845265ed85ec1f8e7ac719a
+          fi
+          cat > "$work/selection-fixture.cjs" <<'FIXTURE'
+          // Mounted ordinary participant, actual current accepted channel directory.
+          for(const [width,height] of [[360,640],[820,640],[1180,760]])
+          test("Pass614 mounted channel allocation and exact reading "+width,async t=>{
+           const p=await mount(t,width,"UTC",{height});await menu(p,width);
+           await p.evaluate(async()=>{
+             for(let id=3;id<=40;id++)fixture.info.channels.push({id,title:"Project "+id,revision:1,latest:0,updated_at:0});
+             fixture.info.channels.sort((a,b)=>b.latest-a.latest||b.id-a.id);
+             fixture.info.tasks=[];delete fixture.info.before;
+             await home.refresh();fixture.calls.length=0;
+           });
+           const search=p.getByRole("searchbox"),list=p.locator(".ph-list"),live=p.locator(".ph-directory-status");
+           await search.focus();await p.keyboard.insertText("e");
+           const projects=Array.from({length:38},(_,i)=>"channel:"+(40-i));
+           const initial=await p.evaluate(()=>{
+             window.channelRows=()=>[...document.querySelectorAll('.ph-list button.ph-nav[data-anchor^="channel:"]')];
+             window.saved=new Map(channelRows().map(e=>[e.dataset.anchor,e]));window.created=[];
+             const original=document.createElement;window.restoreCreate=()=>document.createElement=original;
+             document.createElement=function(tag,...args){const e=original.call(this,tag,...args);created.push(e);return e;};
+             return {order:channelRows().map(e=>e.dataset.anchor),current:channelRows().filter(e=>e.getAttribute("aria-current")==="page").map(e=>e.dataset.anchor)};
+           });
+           assert.deepEqual(initial.order,["channel:1",...Array.from({length:39},(_,i)=>"channel:"+(40-i))]);
+           assert.deepEqual(initial.current,["channel:1"]);
+           const sample=()=>p.evaluate(()=>{
+             const rows=channelRows(),built=created.filter(e=>e.matches('button.ph-nav[data-anchor^="channel:"]')),field=document.activeElement;
+             const state={order:rows.map(e=>e.dataset.anchor),retained:rows.every(e=>saved.get(e.dataset.anchor)===e),
+               constructed:built.length,descendants:built.reduce((n,e)=>n+1+e.querySelectorAll("*").length,0),
+               connectedBuilt:built.filter(e=>e.isConnected).length,current:rows.filter(e=>e.getAttribute("aria-current")==="page").map(e=>e.dataset.anchor),
+               focus:field===document.querySelector(".ph-search input"),caret:[field.selectionStart,field.selectionEnd],status:document.querySelector(".ph-directory-status").textContent};
+             created.length=0;return state;
+           });
+           let first,second,equal,changed,collision;
+           try{
+             await search.press("ControlOrMeta+A");await p.keyboard.insertText("pro");first=await sample();
+             assert.deepEqual(first.order,projects);assert.ok(first.retained&&first.focus,JSON.stringify(first));assert.deepEqual(first.caret,[3,3]);
+             assert.deepEqual(first.current,[]);assert.equal(first.status,"39 matches.");assert.equal(first.connectedBuilt,0);
+             await p.keyboard.insertText("j");second=await sample();
+             assert.deepEqual(second.order,projects);assert.ok(second.retained&&second.focus,JSON.stringify(second));assert.deepEqual(second.caret,[4,4]);assert.equal(second.status,"38 matches.");assert.equal(second.connectedBuilt,0);
+             await p.keyboard.insertText("e");equal=await sample();
+             assert.deepEqual(equal.order,projects);assert.ok(equal.retained&&equal.focus,JSON.stringify(equal));assert.deepEqual(equal.caret,[5,5]);assert.equal(equal.status,"38 matches.");assert.equal(equal.connectedBuilt,0);
+             assert.deepEqual(await p.evaluate(()=>fixture.calls),[]);
+             await search.press("ControlOrMeta+A");await p.keyboard.insertText("e");
+             const current=list.locator('[data-anchor="channel:1"]'),handle=await current.elementHandle();assert.equal(await current.getAttribute("aria-current"),"page");
+             await p.evaluate(()=>{saved=new Map(channelRows().map(e=>[e.dataset.anchor,e]));created.length=0;});
+             await p.evaluate(async()=>{const g=fixture.info.channels.find(x=>x.id===3);g.title="Project three";g.revision++;await home.refresh();});
+             changed=await p.evaluate(()=>{
+               const row=document.querySelector('[data-anchor="channel:3"]'),field=document.activeElement,built=created.filter(e=>e.matches('button.ph-nav[data-anchor^="channel:"]'));
+               const state={text:row.textContent,changed:row!==saved.get("channel:3"),others:channelRows().filter(e=>e!==row).every(e=>saved.get(e.dataset.anchor)===e),
+                 focus:field===document.querySelector(".ph-search input"),caret:[field.selectionStart,field.selectionEnd],constructed:built.length,connected:built.filter(e=>e.isConnected).length};
+               created.length=0;return state;
+             });
+             assert.match(changed.text,/Project three/);assert.ok(changed.changed&&changed.others&&changed.focus,JSON.stringify(changed));assert.deepEqual(changed.caret,[1,1]);assert.equal(changed.connected,1);
+             await p.evaluate(async()=>{const g=fixture.info.channels.find(x=>x.id===4);g.title=fixture.info.channels.find(x=>x.id===3).title;g.revision++;await home.refresh();});
+             collision=await p.evaluate(()=>{
+               const a=document.querySelector('[data-anchor="channel:3"]'),b=document.querySelector('[data-anchor="channel:4"]'),field=document.activeElement,built=created.filter(e=>e.matches('button.ph-nav[data-anchor^="channel:"]'));
+               return {texts:[a.textContent,b.textContent],others:channelRows().filter(e=>e!==a&&e!==b).every(e=>saved.get(e.dataset.anchor)===e),
+                 focus:field===document.querySelector(".ph-search input"),caret:[field.selectionStart,field.selectionEnd],constructed:built.length,connected:built.filter(e=>e.isConnected).length};
+             });
+             assert.match(collision.texts[0],/Channel #3/);assert.match(collision.texts[1],/Channel #4/);assert.ok(collision.others&&collision.focus,JSON.stringify(collision));assert.deepEqual(collision.caret,[1,1]);assert.equal(collision.connected,2);
+             assert.ok(await handle.evaluate(e=>e.isConnected&&e.getAttribute("aria-current")==="page"));
+             assert.equal(await live.textContent(),"42 matches.");
+             assert.ok(await p.evaluate(()=>fixture.calls.every(x=>["channel-list","channel-read"].includes(x.op))));
+             await noParticipantWrites(p);
+             console.log("PASS614_MOUNTED_NATIVE",JSON.stringify({width,pair:process.env.PAIR,first,second,equal,changed,collision}));
+           }finally{await p.evaluate(()=>restoreCreate());}
+           const candidate=process.env.PAIR==="candidate";
+           assert.deepEqual([first.constructed,first.descendants,second.constructed,second.descendants,equal.constructed],
+             candidate?[0,0,0,0,0]:[38,114,38,114,0]);
+           assert.deepEqual([changed.constructed,collision.constructed],candidate?[1,2]:[40,40]);
+          });
+          
+          FIXTURE
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          printf '\n\n' >> tests/participants.cjs
+          cat "$WORK/selection-fixture.cjs" >> tests/participants.cjs
+          run_group mounted3 3 '^Pass614 mounted channel allocation and exact reading ' tests/participants.cjs
+          run_group held24 24 '^Participant directory held exact navigation · (320|1180) (Space|pointer) channel ' tests/participants.cjs
+          run_group moving3 3 '^A channel moving to the top keeps the current directory rows in place at ' tests/participants.cjs
+          run_group filtered4 4 '^Pass17 diagnostic · filtered (passive participant directory preserves visible projection|directory updates visible fields without stealing newer focus) at ' tests/participants.cjs
+          if [ "$PAIR" = candidate ]; then
+            run_group detached3 3 '^Detached native current channel directory filtering · ' tests/participant_channel_directory_native_static.cjs
+          fi
+          if [ "$ENGINE" = chromium ]; then
+            run_group member_pure5 5 '.*' tests/participant_directory_alloc_static.cjs
+            run_group task_pure5 5 '.*' tests/participant_task_directory_alloc_static.cjs
+            if [ "$PAIR" = candidate ]; then
+              run_group channel_pure5 5 '.*' tests/participant_channel_directory_alloc_static.cjs
+            fi
+          fi
+          git checkout -- tests/participants.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" PAIR="$PAIR" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
