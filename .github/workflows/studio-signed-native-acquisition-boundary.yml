@@ -1,0 +1,247 @@
+name: "Studio signed native approved-acquisition boundary"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-signed-native-acquisition-boundary.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [current]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          STUDIO_QUAL_HEAD=bbed369e1a45b17890123df36d26e57d45cb8bea; STUDIO_QUAL_TREE=d8246e0adf5163458b3f6c28cdb6326a900ce69d
+          expected="$STUDIO_QUAL_TREE"
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'studio/agent_studio_turn.py')" = 79b94dcbcb4693f00002824b35082f23d9014a66
+          test "$(git -C source hash-object 'studio/agent_apps.py')" = 1bcf6035caa9b6d6e5b55c47426d3a4df1eba7f1
+          test "$(git -C source hash-object 'studio/app_knowledge.py')" = 406c9d859588a9f126205ad8ee6c2ec06f9f100d
+          test "$(git -C source hash-object 'studio/org_peers.py')" = 28f4d6686ef6881194d28d2e0cb6b9f01886051c
+          test "$(git -C source hash-object 'studio/org_apps.py')" = 54bdf85b9515384b20b53b4191a0d0c4035e91bb
+          test "$(git -C source hash-object 'studio/org_agent_library.py')" = 181075bc1dc69da601ab5696ad44129e88ffd834
+          test "$(git -C source hash-object 'studio/agent_peers.py')" = 357db0a5f9a1274f221701f1c199e74882090551
+          test "$(git -C source hash-object 'studio/agent_peer_tools.py')" = a9d483209101f3f8a90b318effbd96c9d16a19b0
+          test "$(git -C source hash-object 'studio/org_peer_resources.py')" = c961a7dbbcc92a902eebc512c20e620e483ffa70
+          test "$(git -C source hash-object 'tests/test_app_skills.py')" = 3b668bb505666fe50b34f96a30b5f0a6f5319616
+          test "$(git -C source hash-object 'tests/test_app_knowledge.py')" = ad6878ed0f88a5d23c105ca3023908e2056c0a6e
+          test "$(git -C source hash-object 'tests/peer_workspace.py')" = 4e61123d7e52411ab029d7bdc4e64e8ef9ba07ba
+          test "$(git -C source hash-object 'tests/test_peer_records.py')" = 206621b23ad9bc8c2e66d7f02ac31ca9098bd69d
+          test "$(git -C source hash-object 'tests/borrowed_fixture.py')" = 1150cfa0b2436f22a2fd49854be2ad0ca1750d9f
+          test "$(git -C source hash-object 'tests/peer_reviews.py')" = b3ff7749cdf04c8452e156d90901d976c14ced6e
+          test "$(git -C source write-tree)" = "$expected"
+          test -z "$(git -C source status --porcelain)"
+          cat > "$work/source/tests/test_native_acquisition_boundary.py" <<'PYFIX'
+          """Compare signed native discovery with explicit independent SDK acquisition."""
+          from unittest import TestCase
+          from unittest.mock import patch
+          
+          from studio import agent_apps, agent_models, agent_studio_turn, agent_wasm, app_knowledge
+          from studio import cloud_apps, org_apps
+          from studio.agent_store import digest
+          from tests.test_app_skills import SignedSkills, source_tool, skill, WORKED
+          from tests import peer_reviews
+          
+          
+          class NativeAcquisitionBoundary(SignedSkills):
+              def test_exact_approved_release_is_discovered_but_not_acquired_by_native_menu(self):
+                  from types import SimpleNamespace
+                  f=self.f
+                  f.w.service.apps=f.w.service.swarm.org_apps=org_apps.Hub(native=(app_knowledge.APP,))
+                  self.enterContext(patch.object(cloud_apps,"time",SimpleNamespace(time=lambda:f.w.now)))
+                  self.enterContext(patch.object(agent_models,"complete",side_effect=AssertionError("No model inference")))
+                  self.enterContext(patch.object(agent_wasm,"run",side_effect=AssertionError("Reading is not execution")))
+                  tool, guidance=source_tool(), skill()
+                  targets=[]
+                  for artifact,operation in ((tool,"acquire-boundary-source"),(guidance,"acquire-boundary-skill")):
+                      item=dict(self.recipe,format="tool",artifact=artifact,title=artifact["name"],body=artifact["purpose"])
+                      submitted=f.invoke(0,"publish_method",operation,grant=f.grants[0],item=item)["data"]
+                      self.assertEqual(submitted["state"],"pending")
+                      targets.append(submitted["id"])
+                      with f.w.db(write=True) as db:
+                          peer_reviews.review(db,f.w.now,submitted["id"],WORKED)
+                  agent=f.w.reopen(1)
+                  with agent.store() as db:
+                      placed=agent_studio_turn.scope(db)
+                  self.assertTrue(placed)
+                  def wire(packet):
+                      return f.w.transport(packet)
+                  wire.studio_origin=placed[0]
+                  config=dict(studio_scope=placed,studio_actions=["apps"],steps=41)
+                  reader=agent_studio_turn.NativeReader(agent,wire,config,current=lambda _db:True,
+                      observer=lambda:True,ticket="approved-acquisition-boundary",snapshot=None)
+                  self.addCleanup(reader.close)
+                  def perform(kind,call_id,predicate=lambda _p:True,selection=None):
+                      key,=[key for key,p in reader._menu().items() if p["studio"]==kind and predicate(p)]
+                      result=reader.choose(key,call_id,selection)
+                      self.assertEqual(result["state"],"read",str(result))
+                      reader.finish_delivery(call_id,True)
+                      return result["observations"][-1]["result"]
+                  with patch.object(agent_studio_turn,"transport",return_value=wire):
+                      perform("catalog","catalog")
+                      metadata=perform("tools","tools",lambda p:p["app"]["id"]==app_knowledge.APP.id)
+                      listings=list(metadata["items"])
+                      while metadata.get("next"):
+                          cursor=metadata["next"]
+                          metadata=perform("tools",f"tools-{cursor}",lambda p:p.get("cursor")==cursor)
+                          listings.extend(metadata["items"])
+                      acquired,=[t for t in listings if t["name"]=="acquire_tool"]
+                      self.assertEqual(acquired["effect"],"read")
+                      self.assertEqual(acquired["protocol"],dict(channel="board",command="fetch",operation=True))
+                      self.assertFalse(any(p.get("tool",{}).get("name")=="acquire_tool"
+                                           for p in reader._menu().values()))
+                      perform("describe","search-description",lambda p:p["tool"]["name"]=="search")
+                      # The exact signed search descriptor supports a chosen public key.
+                      # Each isolated native menu admits one search contract, so use the
+                      # first approved source tool here and test the skill via the SDK below.
+                      metadata=perform("call","search-source",lambda p:p["tool"]["name"]=="search",
+                                       selection={"query":f"tool:{targets[0]}"})
+                      row,=metadata["data"]["tools"]
+                      self.assertEqual(row["release"],f"peer:{targets[0]}:1")
+                      self.assertNotIn(tool["source"],str(row))
+                      self.assertFalse(any(p.get("tool",{}).get("name")=="acquire_tool"
+                                           for p in reader._menu().values()))
+                      with f.w.db() as db:
+                          before=db.execute("SELECT count(*) FROM org_peer_use WHERE resource='tools'").fetchone()[0]
+                      app=next(r["plan"]["app"] for r in reader.records if r["kind"]=="tools")
+                      guessed=dict(studio="describe",app=app,tool=acquired)
+                      self.assertEqual(reader.choose(digest(guessed),"unoffered-acquire"),dict(state="unavailable"))
+                      with f.w.db() as db:
+                          self.assertEqual(db.execute("SELECT count(*) FROM org_peer_use WHERE resource='tools'").fetchone()[0],before)
+                  # The identical enrolled actor, original current board grant, exact
+                  # releases and signed in-process transport can acquire without running.
+                  for target,artifact in zip(targets,(tool,guidance)):
+                      release=f"peer:{target}:1"
+                      result=f.b.fetch(release,grant=f.grants[1],purpose="Inspect the approved release locally.")
+                      self.assertEqual(result["artifact"],artifact)
+                      self.assertEqual(result["record"]["release"],release)
+                  with f.w.db() as db:
+                      self.assertEqual(db.execute("SELECT count(*) FROM org_peer_use WHERE resource='tools'").fetchone()[0],before+2)
+                  print("NATIVE_ACQUISITION_BOUNDARY",dict(descriptor=True,metadata=True,offered=False,
+                           unauthorized_guess=False,sdk_exact=2,acquisition_audit_delta=2),flush=True)
+          PYFIX
+          test "$(git -C source hash-object tests/test_native_acquisition_boundary.py)" = 1bc33353e14b5956cd21480c88e91f1694e58d64
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo create_main_cluster = false | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases=[["tests.test_native_acquisition_boundary.NativeAcquisitionBoundary.test_exact_approved_release_is_discovered_but_not_acquired_by_native_menu",1],["tests.test_app_skills.SignedSkills.test_signed_guidance_needs_review_and_is_never_executed_on_read",1],["tests.test_app_skills.SignedSkills.test_signed_generic_source_and_referenced_skill_are_only_read_on_explicit_selection",1]]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          assert suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          def flat(suite):
+              for case in suite:
+                  if isinstance(case,unittest.TestSuite): yield from flat(case)
+                  else: yield case.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids)),(name,ids)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git hash-object tests/test_native_acquisition_boundary.py)" = 1bc33353e14b5956cd21480c88e91f1694e58d64
+          rm tests/test_native_acquisition_boundary.py
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$expected" bash "$work/run-local.sh"
