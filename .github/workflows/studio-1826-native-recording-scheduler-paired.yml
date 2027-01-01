@@ -1,0 +1,155 @@
+name: Studio paired native recording scheduler before and after R12
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1826-native-recording-scheduler-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pr: '1826'
+            engine: webkit
+            lane: baseline
+            head: d91077cc9894f1da5d210909159a03a296e78efc
+            tree: ce107eb019c6f791dca704e8458871a265e12611
+          - pr: '1826'
+            engine: webkit
+            lane: candidate
+            head: bc51c106f4c7f7ad0134a913681882ebd762e657
+            tree: bb24818699c151873dc7adb094844aa6105afb54
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+      PR: ${{ matrix.pr }}
+      STUDIO_QUAL_HEAD: ${{ matrix.head }}
+      STUDIO_QUAL_TREE: ${{ matrix.tree }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1826.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. No product overlays; only pinned synthetic test additions.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          if [ "$LANE" = baseline ]; then
+            test "$(git -C source hash-object portal/app.js)" = 51974901e7ee4e1fed8011d870b4fbae0c3316b7
+            test "$(git -C source hash-object portal/media.js)" = 4bec2271d90bffca6bea02c83d1c2291277b7c09
+            test "$(git -C source hash-object portal/thread-files.js)" = ba98cb1653fd21d59d8342af170eb92ed078f5f2
+            test "$(git -C source hash-object portal/worklog.js)" = e1b6aad5a7cce467a2bdd17c7030a50a915d9e27
+            test "$(git -C source hash-object tests/support/owner-video-160x90.webm)" = 012666e4772d0c10e94fa39662ee6064db857326
+            test "$(git -C source hash-object tests/cloud_portal.cjs)" = d1dbb23e0a36a038429bf151eba5517eb62103b2
+            cp "$ci/studio-1826-native-recording-scheduler-baseline.patch" "$work/scheduler.patch"
+            test "$(git hash-object "$work/scheduler.patch")" = 9503e7c56a6e7ec406e748d745a828dde516cf79
+            expected=f3a791ac7d545f4362b41762a7265fcf6cdab49c
+          elif [ "$LANE" = candidate ]; then
+            test "$(git -C source hash-object portal/app.js)" = 6ee312b4abb66854911c958e35cc7c18aab46279
+            test "$(git -C source hash-object portal/media.js)" = 8be1b418d6b7201fd666ba0e7029a04d5875eae3
+            test "$(git -C source hash-object portal/thread-files.js)" = df48891104078e583d6f9a59cbc332ff0d7bf4e9
+            test "$(git -C source hash-object portal/worklog.js)" = 6bb6ee29a2d4e1aa996f0d29860dfb015fe0843c
+            test "$(git -C source hash-object tests/support/owner-video-160x90.webm)" = 012666e4772d0c10e94fa39662ee6064db857326
+            test "$(git -C source hash-object tests/cloud_portal.cjs)" = c2b87ce7b1db71f74fc64e00043cee421d40e66f
+            cp "$ci/studio-1826-native-recording-scheduler-candidate.patch" "$work/scheduler.patch"
+            test "$(git hash-object "$work/scheduler.patch")" = 94910613b62e12b6a78150f9dfd3cec8c629dff1
+            expected=6066f8e05b1b92e8a3424a457b8e336471e74b3b
+          else exit 1; fi
+          git -C source apply --check "$work/scheduler.patch"
+          git -C source apply "$work/scheduler.patch"
+          test "$(git -C source hash-object tests/cloud_portal.cjs)" = "$expected"
+          test "$(git -C source diff --name-only)" = tests/cloud_portal.cjs
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = 'f8bd88799cad06bbc678637b84d159dd4ffdff3c'
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git diff --name-only)" = tests/cloud_portal.cjs
+          test "$(git hash-object tests/cloud_portal.cjs)" = "$EXPECTED"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          run_group paired_grouped_native_scheduler4 4 '^Independent grouped native recording scheduler ' tests/cloud_portal.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git diff --name-only)" = tests/cloud_portal.cjs
+          test "$(git hash-object tests/cloud_portal.cjs)" = "$EXPECTED"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" EXPECTED="$expected" PR="$PR" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+

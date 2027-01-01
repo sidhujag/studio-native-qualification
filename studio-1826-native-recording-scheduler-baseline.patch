@@ -1,0 +1,108 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -18115,8 +18115,8 @@
+   assert.equal(posts.length,1);
+ });
+ 
+-async function taskChat(t,width=1180,long=false,duplicate=false,{wheel=false,rasterScreenshot=false}={}){
+-  const shell=await portal(t,{width,wheel,rasterScreenshot});
++async function taskChat(t,width=1180,long=false,duplicate=false,{wheel=false,rasterScreenshot=false,nativeClock=false}={}){
++  const shell=await portal(t,{width,wheel,rasterScreenshot,nativeClock});
+   const {p,open,handlers}=shell;
+   const names={owner:"Owner",eng:"Sam","dev-1":"Alex Reed",coordinator:"Aster"};
+   const key="peer:31",title="Reproduce the wallet sync delay on Android";
+@@ -73201,3 +73201,93 @@
+    if(one.native){assert.equal(one.native.role,"status");assert.equal(one.native.live,"polite");}
+  }
+ }
++
++for(const width of [320,1180])for(const kind of ["audio","video"])
++test("Independent grouped native recording scheduler "+kind+" "+width,async t=>{
++ const {p,handlers,posts,kept}=await taskChat(t,width,false,false,{nativeClock:true});
++ // Use the existing real browser poll while a native decoder is playing.
++ // The normal Shared refresh aperture is 12s plus the 3.5/7s chat poll.
++ const accepted=(op,predicate)=>p.waitForResponse(async response=>{
++   if(new URL(response.url()).searchParams.get("op")!==op||!response.ok())return false;
++   return predicate(await response.json());
++ },{timeout:24000});
++ const video=kind==="video",wav=silence().buffer,clip=video?await recordedChatFixture(p,160,90):{size:wav.length,data:wav.toString("base64")};
++ const ids=["fixture-recording-one","fixture-recording-two","fixture-recording-three"],type=video?"video/webm":"audio/wav",ext=video?"webm":"wav";
++ const media=ids.map(id=>({id,mime:type,size:clip.size}));
++ const first={id:81,member_id:"eng",created_at:now-120,media:media.slice(0,2)},other={id:80,member_id:"eng",created_at:now-120,media:media.slice(2)};
++ handlers.thread_files=thread=>({thread,category:"media",before:0,items:[first,other]});
++ let failed=false;
++ handlers.media=body=>{
++   assert.ok(ids.includes(body.id));assert.equal(body.event_id,body.id===ids[2]?80:81);
++   if(body.part===-1)return {data:clip.preview};
++   assert.equal(body.part,0);
++   if(body.id===ids[1]&&!failed){failed=true;return {status:503,error:"Fictional recording unavailable"};}
++   return {data:clip.data};
++ };
++ await p.click("#open-shared");const rows=p.locator("#side-shared .shelf-entry");await rows.nth(2).waitFor();
++ const files=["attachment-81-1."+ext,"attachment-81-2."+ext,"attachment-80-1."+ext];
++ const expected=files.map(f=>(video?"Video recording":"Audio recording")+" · "+f);
++ const observed=[];
++ for(let i=0;i<3;i++){
++   const row=rows.nth(i),button=row.locator(".preview");
++   assert.ok((await button.getAttribute("aria-label")).includes(files[i]));
++   assert.ok((await row.locator(".shelf-save").getAttribute("aria-label")).includes(files[i]));
++   await button.focus();await p.keyboard.press("Enter");
++   if(i===1){await button.getByText("Try again",{exact:true}).waitFor();assert.ok((await button.getAttribute("aria-label")).includes(files[i]));
++     assert.ok(await button.evaluate(el=>el===document.activeElement));await p.keyboard.press("Enter");}
++   const player=row.locator(kind);await player.waitFor();
++   await p.waitForFunction(({i,kind})=>document.querySelectorAll("#side-shared .shelf-entry")[i]?.querySelector(kind)?.readyState>=2,{i,kind});
++   await player.evaluate(el=>el.pause());
++   assert.ok(await player.evaluate(el=>el===document.activeElement&&el.controls));
++   let native=null;
++   if(p.context().browser().browserType().name()==="chromium"){
++     const cdp=await p.context().newCDPSession(p);const {root}=await cdp.send("DOM.getDocument");
++     const {nodeId}=await cdp.send("DOM.querySelector",{nodeId:root.nodeId,selector:"#side-shared .shelf-entry:nth-child("+(i+1)+") "+kind});
++     const {nodes}=await cdp.send("Accessibility.getPartialAXTree",{nodeId,fetchRelatives:false});
++     native={role:nodes[0].role?.value,name:nodes[0].name?.value,ignored:nodes[0].ignored};await cdp.detach();
++   }
++   observed.push({label:await player.getAttribute("aria-label"),native});
++ }
++ const retained=await rows.nth(1).locator(kind).elementHandle();await rows.nth(1).locator(kind).focus();
++ // Model the exact owner-authorized retirement projection: the former
++ // member leaves the current roster, but recorded source metadata survives.
++ const playback=await retained.evaluate(async e=>{
++   e.loop=true;e.muted=true;window.retainedPlayerEvents=[];
++   for(const type of ["pause","emptied","abort"])e.addEventListener(type,()=>retainedPlayerEvents.push(type));
++   await e.play();return {src:e.currentSrc||e.src,playing:!e.paused&&e.readyState>=2};
++ });
++ assert.ok(playback.playing);
++ const note=(event,value)=>console.log("NATIVE_RECORDING_SCHEDULER",JSON.stringify({width,kind,event,...value}));
++ const state=()=>retained.evaluate(e=>({hidden:document.hidden,visibility:document.visibilityState,focus:document.hasFocus(),active:e===document.activeElement,ready:e.readyState,paused:e.paused,current:e.currentTime,time:performance.now()}));
++ note("before",{state:await state()});
++ p.on("console",msg=>{if(msg.text().startsWith("NATIVE_SCHEDULER_TIMER "))console.log(msg.text());});
++ p.on("request",r=>{const op=new URL(r.url()).searchParams.get("op");if(["snapshot","messages","thread_files"].includes(op))note("request",{op});});
++ p.on("response",r=>{const op=new URL(r.url()).searchParams.get("op");if(["snapshot","messages","thread_files"].includes(op))note("response",{op,status:r.status()});});
++ await retained.evaluate(e=>{
++   window.schedulerTick=false;
++   const tick=ms=>{if(ms===8000)window.schedulerTick=true;console.log("NATIVE_SCHEDULER_TIMER "+JSON.stringify({ms,hidden:document.hidden,focus:document.hasFocus(),paused:e.paused,current:e.currentTime,time:performance.now()}));};
++   setTimeout(()=>tick(1000),1000);setTimeout(()=>tick(8000),8000);
++ });
++ const pollAt=performance.now(),beforeReads=posts.filter(r=>r.op==="media"&&r.body.part===0).length;
++ try{
++   const actual=await Promise.all([
++     accepted("snapshot",d=>d.members?.some(m=>m.id==="eng")),
++     accepted("messages",d=>d.member==="eng"),
++     accepted("thread_files",d=>d.category==="media"&&d.items?.length===2)
++   ]);
++   await p.waitForFunction(()=>schedulerTick===true);
++   note("poll-complete",{elapsedMs:Math.round(performance.now()-pollAt),status:actual.map(r=>r.status()),state:await state()});
++ }catch(error){
++   let timer;const deadline=new Promise(resolve=>{timer=setTimeout(()=>resolve({unresponsive:true}),1500);});
++   try{note("poll-stall",{state:await Promise.race([state().catch(e=>({error:e.name})),deadline]),error:error.name});}
++   finally{clearTimeout(timer);}
++   throw error;
++ }
++ const actual=await retained.evaluate(e=>({connected:e.isConnected,focus:e===document.activeElement,playing:!e.paused&&e.readyState>=2,src:e.currentSrc||e.src,events:retainedPlayerEvents.slice()}));
++ assert.deepEqual(actual,{connected:true,focus:true,playing:true,src:playback.src,events:[]});
++ assert.equal(posts.filter(r=>r.op==="media"&&r.body.part===0).length,beforeReads);
++ await retained.evaluate(e=>e.pause());
++ assert.deepEqual(observed.map(x=>x.label),expected);
++ assert.deepEqual(posts.filter(r=>r.op==="media"&&r.body.part===0).map(r=>[r.body.event_id,r.body.id]),[[81,ids[0]],[81,ids[1]],[81,ids[1]],[80,ids[2]]]);
++ await kept();
++});
