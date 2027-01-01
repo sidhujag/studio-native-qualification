@@ -17,8 +17,8 @@ jobs:
       ENGINE: ${{ matrix.engine }}
       PR: '1919'
       LANE: ${{ matrix.lane }}
-      STUDIO_QUAL_HEAD: 213e5926c6cd1272e7ec4de32b5f1a1de7adc2ab
-      STUDIO_QUAL_TREE: 655c45a4a6195aa4c00443f0c327a2934f5b38ad
+      STUDIO_QUAL_HEAD: 8ccecfa68049dc90159fafa29a3f7e724160d62a
+      STUDIO_QUAL_TREE: d68fb152d3ab7c93cccd17c2c8f88b8c73cac349
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
