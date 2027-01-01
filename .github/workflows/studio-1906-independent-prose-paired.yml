@@ -1,0 +1,138 @@
+name: "Studio exact optional-effect independent prose parity"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1906-independent-prose-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [baseline, candidate]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          if [ "$LANE" = baseline ]; then STUDIO_QUAL_HEAD=ee0c94010385943451c767f4c62205ce7bf44481; STUDIO_QUAL_TREE=0f013a478270c25c88142aeb5d473707f57a75d0; else STUDIO_QUAL_HEAD=0d7d840d4066727ed3ab4b687e9a2fed73d2dfd9; STUDIO_QUAL_TREE=af5a7dc9e69f8c8cdeeb37880b5c38cfabce5f3f; fi
+          expected="$STUDIO_QUAL_TREE"
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          if [ "$LANE" = baseline ]; then test "$(git -C source hash-object 'studio/agent_inference.py')" = d782307d42a52e8865873e571a760aa64b946df4; else test "$(git -C source hash-object 'studio/agent_inference.py')" = cb16b045df2e16ac334d9a1cea819047fe27c19e; fi
+          if [ "$LANE" = baseline ]; then test "$(git -C source hash-object 'studio/agent_models.py')" = 8049ce39b9903882dbe27d6170c7c676ad4c2979; else test "$(git -C source hash-object 'studio/agent_models.py')" = 638c81672071b13cde797300af19a9b7e450bf6b; fi
+          test "$(git -C source hash-object 'studio/agent_reminders.py')" = 07f4df573a690994ad284b18eca845c1d1ae44c2
+          test "$(git -C source hash-object 'studio/agent_local.py')" = f0189582b4b3dff233297e93735cf9ecf99a626c
+          test "$(git -C source hash-object 'studio/agent_notepad.py')" = 31750cf847cb658479d4fc17004f4929b6f9b886
+          test "$(git -C source hash-object 'studio/agent_local_effects.py')" = b27d50e468cf4da9a278ab28efee478db211dd5e
+          if [ "$LANE" = baseline ]; then test "$(git -C source hash-object 'tests/test_agent_reminders.py')" = 53a4d367305b49abe00a6798ff09124814812835; else test "$(git -C source hash-object 'tests/test_agent_reminders.py')" = e760635d7c768ebf675493f0fad0bd1d8fc1c26b; fi
+          test "$(git -C source hash-object 'tests/test_agent_iterative.py')" = cfd6531b18c1e80c45b236c68732cf4847f0c099
+          test "$(git -C source write-tree)" = "$expected"
+          test -z "$(git -C source status --porcelain)"
+          cat > "$work/source/tests/test_independent_prose_pressure.py" <<'PYFIX'
+          """Counterexample: independent natural facts do not depend on an optional local timer."""
+          import os
+          from unittest.mock import patch
+          
+          from studio import agent_local, agent_models, agent_reminders
+          from tests.test_agent_reminders import Reminders, A
+          
+          
+          class IndependentOptionalOutcome(Reminders):
+              def test_same_independent_fact_and_note_across_sources(self):
+                  self.approve()
+                  self.a.memory(enabled=True)
+                  now=1800000000
+                  fact="The canine unit test passed. The report contains exactly 42 checks."
+                  rows=[]
+                  for mode in ("malformed","refused","plain"):
+                      for source in ("work","direct","group"):
+                          goal=self.a.goal("Report the independently verified test result.")
+                          note=dict(id="note",name="write_notepad",arguments=dict(text=f"Verified evidence {mode} {source}."))
+                          timer=(dict(id="timer",name="schedule_reminder",arguments=dict(at=now+60))
+                              if mode=="malformed" else self.call(now+60))
+                          def complete(route,prompt,**kw):
+                              names={f["name"] for f in kw["functions"]}
+                              self.assertIn("schedule_reminder",names)
+                              calls=() if mode=="plain" else (timer,note)
+                              return agent_models.native_turn(fact,calls,kw["functions"]),(30,8)
+                          self.provider.side_effect=complete
+                          with patch.object(agent_local,"now",return_value=now),patch.object(agent_reminders,"schedule",return_value=None):
+                              result=agent_local.run(self.a,goal=goal,route=A,effort="low",steps=1,local_effect_source=source)
+                          self.assertFalse(self.pending())
+                          emitted=result.get("text")==fact
+                          rows.append((mode,source,result["state"],emitted))
+                          if mode!="plain":
+                              with self.a.store() as db:
+                                  self.assertEqual(db.execute("SELECT text FROM memories WHERE id='working-notepad'").fetchone()[0],
+                                                   f"Verified evidence {mode} {source}.")
+                  print("OPTIONAL_INDEPENDENT_FACT_PARITY",rows,flush=True)
+                  baseline=os.environ.get("LANE")=="baseline"
+                  expected=[(mode,source,"completed",True) if baseline or mode=="plain" or source=="work"
+                            else (mode,source,"failed",False)
+                            for mode in ("malformed","refused","plain") for source in ("work","direct","group")]
+                  self.assertEqual(rows,expected)
+                  self.assertEqual(self.provider.call_count,9)
+          PYFIX
+          test "$(git -C source hash-object tests/test_independent_prose_pressure.py)" = 55e2b0c6313b99ec9d035c44d4a8ccf1a86af77d
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          export PATH="$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import unittest
+          name="tests.test_independent_prose_pressure.IndependentOptionalOutcome.test_same_independent_fact_and_note_across_sources"
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          assert suite.countTestCases()==1
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==1 and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_PASS",name,1,flush=True)
+          PY
+          test "$(git hash-object tests/test_independent_prose_pressure.py)" = 55e2b0c6313b99ec9d035c44d4a8ccf1a86af77d
+          rm tests/test_independent_prose_pressure.py
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$expected" bash "$work/run-local.sh"
