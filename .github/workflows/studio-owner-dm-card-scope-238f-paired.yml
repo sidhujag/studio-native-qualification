@@ -1,0 +1,297 @@
+name: "Studio signed owner DM card scope pressure paired"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-owner-dm-card-scope-238f-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [baseline,candidate]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          STUDIO_QUAL_HEAD=238f710e2a25480b4f2b2d39b91b1a89ce875430
+          STUDIO_QUAL_TREE=056890a80bb43d622810aa7e51adf234ab9b0919
+          expected="$STUDIO_QUAL_TREE"
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          while read -r path sha; do test "$(git -C source hash-object "$path")" = "$sha"; done <<'PINS'
+          studio/org_arrival_mail.py 938d6b0bcd9725bb0da771fc3740b61f9dcfda2f
+          studio/org_peer_access.py 7e5863ca7129aaa157b1b8fd2bf72274d08f8f32
+          studio/org_interactive.py 7bf87f662362d5475d105b31ee2a54ed8a695e44
+          studio/org_agent_chat.py 4b35c211fb3cb20a40280558d20812aa9b0bd824
+          studio/org_coord_events.py d17559c098009b7e67dc2b30c57f3ff955e52d25
+          studio/org_agent_history.py c6282d9fa1f77a0395d8d3a1deda5c1c770f5980
+          studio/org_arrivals.py cb8a279ce177a30a4f399e2d5ea6f95274292888
+          studio/org_app_chat.py 9ef9a8880f9599f5b119be9b33b62fffa3ab46ab
+          studio/org_roster.py 688f18c44e4a72523b43075a9f0a51f6403f5566
+          studio/org_shared_work.py 2eee044427d3f85f3fbd83e4ca0b7d18479a3875
+          studio/org_arrival_media.py ecebc2a6ba2f25eeb60e2c0a6a4aef93fd110740
+          studio/org_meet_chat.py d4cf7b3c45c9f93d050b70612ff173d82f935cf1
+          studio/org_chat_sources.py 75e72ae75a47195e99b19709b3e2a64b4c3737e9
+          studio/sdk.py 24be8b9a796e8cc6b2e96d311702414ff74d529d
+          studio/agent_messages.py a104d83a8fbcc179a46da37c2d4da7d7ca2a7363
+          tests/test_agent_chat.py 41c6a34447b9a910e261202da0f8d8a9fd076c5c
+          tests/test_agent_voice_inbox.py 42f3fafdd10916b049d30181b144efb0dac7c92c
+          tests/test_peer_placement.py 90496a0bd3369774a673a1b5ce1f83addd89e3d0
+          tests/test_peer_tasks.py 01b588b82a70594802529c03f732fa4aadd21c57
+          tests/native_pg_metrics.py adc0b575bd8906efa9782f8023256431e308cbdc
+          tests/native_signed_checks.py eb9fc4b662eb22055dccfe2c7992be62737e2804
+          tests/borrowed_fixture.py 1150cfa0b2436f22a2fd49854be2ad0ca1750d9f
+          PINS
+          test "$(git -C source write-tree)" = "$expected"
+          test -z "$(git -C source status --porcelain)"
+          if [ "$LANE" = candidate ]; then
+            python3 - "$work/source" <<'PYOVER'
+          import sys,json,subprocess
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          row=json.loads("{\"path\":\"studio/org_arrival_mail.py\",\"pre\":\"938d6b0bcd9725bb0da771fc3740b61f9dcfda2f\",\"post\":\"2db2170c8a6687ad5f1be93749e8d5b47ab73c83\",\"hunks\":[[\"                or scope.owner or not scope.enabled or not getattr(scope,\\\"grant\\\",None)):\",\"                or scope.owner or not scope.enabled\\n                or (not getattr(scope,\\\"grant\\\",None) and (room is not None or not scope.narrow))):\"],[\"        nonlocal card_scope\\n        if scope is not None and card_scope is None:\",\"        nonlocal card_scope\\n        # The private owner card offer only binds this receiving seat. A\\n        # channel card still needs the complete exact room audience below.\\n        if room is None and scope is not None:\\n            return _card_audience(db,now,applicant,room,scope=scope)\\n        if scope is not None and card_scope is None:\"],[\"        # Reuse this inbox read's current full scope; every card still checks its\",\"        # Reuse this inbox read's current scope; every card still checks its\"]]}")
+          path=root/row["path"]
+          git=lambda:subprocess.check_output(["git","-C",str(root),"hash-object",row["path"]],text=True).strip()
+          assert git()==row["pre"]
+          data=path.read_text()
+          for old,new in row["hunks"]:
+              assert data.count(old)==1
+              data=data.replace(old,new,1)
+          path.write_text(data)
+          assert git()==row["post"]
+          PYOVER
+          fi
+          cat > "$work/source/tests/test_owner_dm_card_scope_scratch.py" <<'PYFIX'
+          """Signed owner inbox card scope pressure; no provider or live media."""
+          import json
+          import os
+          from unittest.mock import patch
+          from studio import org_arrival_mail as mail, org_peer_access as access, org_store as store
+          from studio.agent_store import digest
+          from tests.native_pg_metrics import measure_reads
+          from tests.test_agent_chat import Channels
+          
+          
+          class OwnerCardPoll(Channels):
+              def add_roster(self, start, end):
+                  with self.team.db() as db:
+                      db.execute("""INSERT INTO org_members(id,parent_id,sector,rank,name,role,region,
+                              personality,interests,active,created_at)
+                          SELECT 'dm-scope-scale-'||i,'coordinator','studio','staff','Unrelated '||i,
+                              'Unrelated','Global','','',1,1 FROM generate_series(%s::integer,%s::integer) i""",(start,end))
+                      db.execute("""INSERT INTO org_arrivals(batch,state,member,reference,invite_hash,expires,identity,public_key)
+                          SELECT %s,'placed','dm-scope-scale-'||i,'dm-scope-scale-'||i,'old',1,
+                              'dm-scope-scale-'||i,'key-'||i FROM generate_series(%s::integer,%s::integer) i""",
+                          (self.team.batch,start,end))
+                      db.execute("ANALYZE org_members,org_arrivals")
+          
+              def sample(self,label):
+                  full_rows=[]
+                  original=access._full_roster
+                  def full(*args,**kwargs):
+                      result=original(*args,**kwargs)
+                      full_rows.append(len(result[0]))
+                      return result
+                  with patch.object(access,"_full_roster",side_effect=full), measure_reads() as work:
+                      page=self.bob.inbox()["result"]
+                  metrics=dict(label=label,whole_reads=len(full_rows),whole_rows=sum(full_rows),
+                               queries=len(work.statements),blocks=work.blocks)
+                  print("OWNER_DM_CARD_SCOPE",json.dumps(metrics),flush=True)
+                  return page,metrics
+          
+              def exact_offer(self,question,page):
+                  message,=[m for m in page["messages"] if m["id"]==question]
+                  self.assertTrue(message["can_reply"])
+                  self.assertEqual(message["sender"],"owner")
+                  self.assertEqual(message["kind"],"message")
+                  with self.team.db() as db:
+                      actor=self.ids["Bob"]
+                      applicant=db.execute("SELECT * FROM org_arrivals WHERE member=%s AND state='placed' ORDER BY id DESC LIMIT 1",(actor,)).fetchone()
+                      broad=access.Scope(db,self.team.now,actor)
+                      narrow=access.Scope.current_actors(db,self.team.now,actor)
+                      self.assertEqual(broad.eligible_seat(actor),narrow.eligible_seat(actor))
+                      self.assertEqual(broad.eligible_seat(actor).grant,narrow.eligible_seat(actor).grant)
+                      expected=mail._card_audience(db,self.team.now,applicant,None,scope=broad)
+                      self.assertIsInstance(expected,str)
+                      self.assertEqual(message["reply_card"],digest([message["source"],expected]))
+                  return message
+          
+              def test_signed_owner_text_offer_scope_pressure_and_exact_reply(self):
+                  empty,empty_metrics=self.sample("no-question")
+                  self.assertEqual(empty_metrics["whole_reads"],0)
+                  actor=self.ids["Bob"]
+                  with self.team.db() as db:
+                      question=store.event(db,self.team.now,"owner","message","Question","Show a current status.",peer=actor,notify=True)
+                  original,small=self.sample("sparse")
+                  first=self.exact_offer(question,original)
+                  self.add_roster(1,1000)
+                  medium,medium_metrics=self.sample("1000")
+                  self.assertEqual(self.exact_offer(question,medium),first)
+                  self.assertEqual(medium["messages"],original["messages"])
+                  self.add_roster(1001,4096)
+                  dense,dense_metrics=self.sample("4096")
+                  self.assertEqual(self.exact_offer(question,dense),first)
+                  self.assertEqual(dense["messages"],original["messages"])
+                  # Each roster size is a complete signed poll. The small directory
+                  # intentionally differs from the existing large-directory projection.
+                  self.assertEqual(self.bob.inbox()["result"],dense)
+                  if os.environ["LANE"]=="candidate":
+                      self.assertTrue(all(x["whole_rows"]==0 for x in (small,medium_metrics,dense_metrics)))
+                  else:
+                      self.assertGreater(small["whole_rows"],0)
+                      self.assertGreaterEqual(medium_metrics["whole_rows"],1000)
+                      self.assertGreaterEqual(dense_metrics["whole_rows"],4096)
+                  self.team.share(False)
+                  paused,paused_metrics=self.sample("paused")
+                  old,=[m for m in paused["messages"] if m["id"]==question]
+                  self.assertNotIn("reply_card",old)
+                  self.assertEqual(paused_metrics["whole_reads"],0)
+                  card=dict(title="Private status",text="A current report.",data={"ready":True})
+                  with self.assertRaises(ValueError):
+                      self.bob.reply(question,source=first["source"],attachment=card,reply_card=first["reply_card"])
+                  self.team.share(True)
+                  current,current_metrics=self.sample("restored")
+                  live=self.exact_offer(question,current)
+                  self.assertNotEqual(live["source"],first["source"])
+                  self.assertNotEqual(live["reply_card"],first["reply_card"])
+                  with self.assertRaises(ValueError):
+                      self.bob.reply(question,source=live["source"],attachment=card,reply_card=first["reply_card"])
+                  result=self.bob.reply(question,source=live["source"],attachment=card,reply_card=live["reply_card"])["result"]
+                  self.assertEqual(result,self.bob.reply(question,source=live["source"],attachment=card,reply_card=live["reply_card"])["result"])
+                  self.assertEqual(result["observation"]["card_content"],card)
+                  self.assertEqual(self.bob.chat.card(result["event"])["data"],card["data"])
+                  self.assertRaises(ValueError,self.ada.chat.card,result["event"])
+                  with self.team.db() as db:
+                      self.assertEqual(db.execute("SELECT count(*) FROM org_chat_answers WHERE message=%s",(question,)).fetchone()[0],1)
+                      self.assertEqual(db.execute("SELECT count(*) FROM org_app_cards WHERE event=%s",(result["event"],)).fetchone()[0],1)
+                  print("OWNER_DM_CARD_PARITY",json.dumps(dict(sparse=small,medium=medium_metrics,dense=dense_metrics,
+                        resumed=current_metrics,exact_messages=True,exact_current_pin=True,replayed_once=True)),flush=True)
+          PYFIX
+          test "$(git -C source hash-object tests/test_owner_dm_card_scope_scratch.py)" = ce9059ef44d7d869d56ec914ebef1a44a56c45ee
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo create_main_cluster = false | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases=[["tests.test_owner_dm_card_scope_scratch.OwnerCardPoll.test_signed_owner_text_offer_scope_pressure_and_exact_reply",1],["tests.test_agent_chat.Channels.test_inbox_contacts_match_exact_current_signed_directory",1],["tests.test_agent_chat.Channels.test_native_addressed_card_reply_is_atomic_current_and_exact",1],["tests.test_agent_chat.Channels.test_owner_dm_card_reuses_exact_sdk_and_owner_view_with_no_cross_audience",1],["tests.test_agent_chat.Channels.test_owner_dm_actions_are_private_exact_responses_without_group_or_tool_authority",1],["tests.test_agent_chat.Channels.test_owner_card_offer_is_bound_to_exact_original_question",1],["tests.test_agent_chat.Channels.test_owner_card_actions_cannot_expand_group_reply_or_change_recipient",1],["tests.test_agent_chat.Channels.test_owner_dm_callback_replay_reuses_current_page_authority",1],["tests.test_agent_chat.Channels.test_native_conversation_and_exact_attention_while_shared_work_paused",1],["tests.test_agent_voice_inbox.Inbox.test_optional_card_offer_does_not_revise_plain_reply_on_call_transition",1],["tests.test_agent_voice_inbox.Inbox.test_paid_card_draft_keeps_original_offer_when_call_opens",1],["tests.test_agent_voice_inbox.Inbox.test_meet_without_private_sources_still_receives_the_reply",1]]
+          assert sum(n for _,n in cases)==12 and len({name for name,_ in cases})==len(cases)
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          assert suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          def flat(suite):
+              for case in suite:
+                  if isinstance(case,unittest.TestSuite): yield from flat(case)
+                  else: yield case.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids)),(name,ids)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git hash-object tests/test_owner_dm_card_scope_scratch.py)" = ce9059ef44d7d869d56ec914ebef1a44a56c45ee
+          rm tests/test_owner_dm_card_scope_scratch.py
+          if [ "$LANE" = candidate ]; then
+            test "$(git hash-object studio/org_arrival_mail.py)" = 2db2170c8a6687ad5f1be93749e8d5b47ab73c83
+            git restore -- studio/org_arrival_mail.py
+          fi
+          test "$(git hash-object studio/org_arrival_mail.py)" = 938d6b0bcd9725bb0da771fc3740b61f9dcfda2f
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$expected" bash "$work/run-local.sh"
