@@ -1,0 +1,202 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -18117,8 +18117,8 @@
+   assert.equal(posts.length,1);
+ });
+ 
+-async function taskChat(t,width=1180,long=false,duplicate=false,{wheel=false,rasterScreenshot=false,streamed=false}={}){
+-  const shell=await (streamed?streamPortal(t,{width,wheel,rasterScreenshot}):portal(t,{width,wheel,rasterScreenshot}));
++async function taskChat(t,width=1180,long=false,duplicate=false,{wheel=false,rasterScreenshot=false,streamed=false,nativeClock=false}={}){
++  const shell=await (streamed?streamPortal(t,{width,wheel,rasterScreenshot,nativeClock}):portal(t,{width,wheel,rasterScreenshot,nativeClock}));
+   const {p,open,handlers}=shell;
+   const names={owner:"Owner",eng:"Sam","dev-1":"Alex Reed",coordinator:"Aster"};
+   const key="peer:31",title="Reproduce the wallet sync delay on Android";
+@@ -68102,57 +68102,136 @@
+  }
+  assert.deepEqual(posts,[]);
+ });
+-for(const width of [320,1180])for(const kind of ["audio","video"])
+-test("Shared Media · native player retains exact file identity "+kind+" "+width,async t=>{
+- const {p,handlers,posts,kept}=await taskChat(t,width);await pauseAfterSetup(p);
+- const video=kind==="video",wav=silence().buffer,clip=video?await recordedChatFixture(p,160,90):{size:wav.length,data:wav.toString("base64")};
+- const ids=["fixture-recording-one","fixture-recording-two","fixture-recording-three"],type=video?"video/webm":"audio/wav",ext=video?"webm":"wav";
+- const media=ids.map(id=>({id,mime:type,size:clip.size}));
+- const first={id:81,member_id:"eng",created_at:now-120,media:media.slice(0,2)},other={id:80,member_id:"eng",created_at:now-120,media:media.slice(2)};
+- handlers.thread_files=thread=>({thread,category:"media",before:0,items:[first,other]});
+- let failed=false;
+- handlers.media=body=>{
+-   assert.ok(ids.includes(body.id));assert.equal(body.event_id,body.id===ids[2]?80:81);
+-   if(body.part===-1)return {data:clip.preview};
+-   assert.equal(body.part,0);
+-   if(body.id===ids[1]&&!failed){failed=true;return {status:503,error:"Fictional recording unavailable"};}
+-   return {data:clip.data};
+- };
+- await p.click("#open-shared");const rows=p.locator("#side-shared .shelf-entry");await rows.nth(2).waitFor();
+- const files=["attachment-81-1."+ext,"attachment-81-2."+ext,"attachment-80-1."+ext];
+- const expected=files.map(f=>(video?"Video recording":"Audio recording")+" · "+f);
+- const observed=[];
+- for(let i=0;i<3;i++){
+-   const row=rows.nth(i),button=row.locator(".preview");
+-   assert.ok((await button.getAttribute("aria-label")).includes(files[i]));
+-   assert.ok((await row.locator(".shelf-save").getAttribute("aria-label")).includes(files[i]));
+-   await button.focus();await p.keyboard.press("Enter");
+-   if(i===1){await button.getByText("Try again",{exact:true}).waitFor();assert.ok((await button.getAttribute("aria-label")).includes(files[i]));
+-     assert.ok(await button.evaluate(el=>el===document.activeElement));await p.keyboard.press("Enter");}
+-   const player=row.locator(kind);await player.waitFor();
+-   await p.waitForFunction(({i,kind})=>document.querySelectorAll("#side-shared .shelf-entry")[i]?.querySelector(kind)?.readyState>=2,{i,kind});
+-   await player.evaluate(el=>el.pause());
+-   assert.ok(await player.evaluate(el=>el===document.activeElement&&el.controls));
+-   let native=null;
+-   if(p.context().browser().browserType().name()==="chromium"){
+-     const cdp=await p.context().newCDPSession(p);const {root}=await cdp.send("DOM.getDocument");
+-     const {nodeId}=await cdp.send("DOM.querySelector",{nodeId:root.nodeId,selector:"#side-shared .shelf-entry:nth-child("+(i+1)+") "+kind});
+-     const {nodes}=await cdp.send("Accessibility.getPartialAXTree",{nodeId,fetchRelatives:false});
+-     native={role:nodes[0].role?.value,name:nodes[0].name?.value,ignored:nodes[0].ignored};await cdp.detach();
+-   }
+-   observed.push({label:await player.getAttribute("aria-label"),native});
+- }
+- const retained=await rows.nth(1).locator(kind).elementHandle();await rows.nth(1).locator(kind).focus();
+- first.media.shift();await p.clock.fastForward(16000);await rows.nth(2).waitFor({state:"detached"});
+- assert.ok(await retained.evaluate(el=>el.isConnected&&el===document.activeElement));
+- const after=await rows.locator(kind).evaluateAll(es=>es.map(e=>e.getAttribute("aria-label")));
+- const opened=posts.filter(r=>r.op==="media"&&r.body.part===0).map(r=>[r.body.event_id,r.body.id]);
+- console.log("SHARED_PLAYER_IDENTITY",JSON.stringify({width,kind,observed,after,opened}));
+- assert.deepEqual(opened,[[81,ids[0]],[81,ids[1]],[81,ids[1]],[80,ids[2]]]);assert.ok(posts.every(r=>r.op==="media"));
+- assert.deepEqual(observed.map(x=>x.label),expected);assert.deepEqual(after,expected.slice(1));
+- for(const [i,row] of observed.entries())if(row.native)assert.deepEqual(row.native,{role:video?"Video":"Audio",name:expected[i],ignored:false});
+- await kept();
+-});
++for(const width of [320,1180])for(const kind of ["audio","video"])
++test("Shared Media · native player retains exact file identity "+kind+" "+width,async t=>{
++ const {p,handlers,posts,kept}=await taskChat(t,width,false,false,{nativeClock:true});
++ // Use the existing real browser poll while a native decoder is playing.
++ // The normal Shared refresh aperture is 12s plus the 3.5/7s chat poll.
++ const relevant=new Set(["session","snapshot","messages","thread_files"]);
++ const opOf=request=>new URL(request.url()).searchParams.get("op");
++ const note=(event,details)=>console.log("FORMER_POLL_TRACE",JSON.stringify({width,kind,event,...details}));
++ const accepted=(op,predicate)=>p.waitForResponse(async response=>{
++   if(opOf(response)!==op||!response.ok())return false;
++   const value=await response.json(),matched=predicate(value);
++   note("predicate",{op,status:response.status(),matched,members:op==="snapshot"?value.members?.map(m=>m.id):undefined,member:op==="messages"?value.member:undefined,category:op==="thread_files"?value.category:undefined});
++   return matched;
++ },{timeout:24000}).catch(error=>{note("missing",{op,error:error.name});throw error;});
++ const video=kind==="video",wav=silence().buffer,stock=video?await recordedChatFixture(p,160,90):{size:wav.length,data:wav.toString("base64")};
++ const long=video?require("node:fs").readFileSync(process.env.LONG_VIDEO):null;
++ if(video)assert.ok(long.length>0&&long.length<256*1024);
++ const clip=video?{...stock,size:long.length,data:long.toString("base64")}:stock;
++ console.log("SHARED_LONG_CLIP",JSON.stringify({width,kind,stockBytes:stock.size,selectedBytes:clip.size,mime:video?"video/webm":"audio/wav"}));
++ const ids=["fixture-recording-one","fixture-recording-two","fixture-recording-three"],type=video?"video/webm":"audio/wav",ext=video?"webm":"wav";
++ const media=ids.map(id=>({id,mime:type,size:clip.size}));
++ const first={id:81,member_id:"eng",created_at:now-120,media:media.slice(0,2)},other={id:80,member_id:"eng",created_at:now-120,media:media.slice(2)};
++ handlers.thread_files=thread=>({thread,category:"media",before:0,items:[first,other]});
++ let failed=false;
++ handlers.media=body=>{
++   assert.ok(ids.includes(body.id));assert.equal(body.event_id,body.id===ids[2]?80:81);
++   if(body.part===-1)return {data:clip.preview};
++   assert.equal(body.part,0);
++   if(body.id===ids[1]&&!failed){failed=true;return {status:503,error:"Fictional recording unavailable"};}
++   return {data:clip.data};
++ };
++ await p.click("#open-shared");const rows=p.locator("#side-shared .shelf-entry");await rows.nth(2).waitFor();
++ const files=["attachment-81-1."+ext,"attachment-81-2."+ext,"attachment-80-1."+ext];
++ const expected=files.map(f=>(video?"Video recording":"Audio recording")+" · "+f);
++ const observed=[];
++ for(let i=0;i<3;i++){
++   const row=rows.nth(i),button=row.locator(".preview");
++   assert.ok((await button.getAttribute("aria-label")).includes(files[i]));
++   assert.ok((await row.locator(".shelf-save").getAttribute("aria-label")).includes(files[i]));
++   await button.focus();await p.keyboard.press("Enter");
++   if(i===1){await button.getByText("Try again",{exact:true}).waitFor();assert.ok((await button.getAttribute("aria-label")).includes(files[i]));
++     assert.ok(await button.evaluate(el=>el===document.activeElement));await p.keyboard.press("Enter");}
++   const player=row.locator(kind);await player.waitFor();
++   await p.waitForFunction(({i,kind})=>document.querySelectorAll("#side-shared .shelf-entry")[i]?.querySelector(kind)?.readyState>=2,{i,kind});
++   await player.evaluate(el=>el.pause());
++   assert.ok(await player.evaluate(el=>el===document.activeElement&&el.controls));
++   let native=null;
++   if(p.context().browser().browserType().name()==="chromium"){
++     const cdp=await p.context().newCDPSession(p);const {root}=await cdp.send("DOM.getDocument");
++     const {nodeId}=await cdp.send("DOM.querySelector",{nodeId:root.nodeId,selector:"#side-shared .shelf-entry:nth-child("+(i+1)+") "+kind});
++     const {nodes}=await cdp.send("Accessibility.getPartialAXTree",{nodeId,fetchRelatives:false});
++     native={role:nodes[0].role?.value,name:nodes[0].name?.value,ignored:nodes[0].ignored};await cdp.detach();
++   }
++   observed.push({label:await player.getAttribute("aria-label"),native});
++ }
++ const retained=await rows.nth(1).locator(kind).elementHandle();await rows.nth(1).locator(kind).focus();
++ // Model the exact owner-authorized retirement projection: the former
++ // member leaves the current roster, but recorded source metadata survives.
++ const playback=await retained.evaluate(async e=>{
++   e.loop=true;e.muted=true;window.retainedPlayerEvents=[];
++   for(const type of ["pause","emptied","abort"])e.addEventListener(type,()=>retainedPlayerEvents.push(type));
++   await e.play();return {src:e.currentSrc||e.src,playing:!e.paused&&e.readyState>=2};
++ });
++ assert.ok(playback.playing);
++ const nativeStart=await retained.evaluate(e=>({duration:e.duration,current:e.currentTime}));
++ if(video)assert.ok(nativeStart.duration>=40,JSON.stringify(nativeStart));
++ console.log("SHARED_LONG_PLAY_START",JSON.stringify({width,kind,nativeStart}));
++ const beforeReads=posts.filter(r=>r.op==="media"&&r.body.part===0).length;
++ const roster=handlers.snapshot().members,oldMessages=handlers.messages,snapshot=handlers.snapshot;
++ const retiring=roster.find(m=>m.id==="eng");assert.ok(retiring);
++ const formerName="Samuel";
++ p.on("request",r=>{const op=opOf(r);if(relevant.has(op))note("request",{op});});
++ p.on("response",r=>{const op=opOf(r);if(relevant.has(op))note("response",{op,status:r.status()});});
++ p.on("requestfailed",r=>{const op=opOf(r);if(relevant.has(op))note("failed",{op,error:r.failure()?.errorText});});
++ p.on("console",msg=>{if(msg.text().startsWith("FORMER_NATIVE_POLL "))console.log(msg.text());});
++ const nativeState=()=>retained.evaluate(e=>({hidden:document.hidden,visibility:document.visibilityState,focus:document.hasFocus(),active:e===document.activeElement,fullscreen:!!document.fullscreenElement,webkitFullscreen:!!e.webkitDisplayingFullscreen,paused:e.paused,ready:e.readyState,current:e.currentTime,time:performance.now(),sync:document.getElementById("sync")?.textContent}));
++ note("before-retire",{state:await nativeState()});
++ await retained.evaluate(e=>{
++   const observe=event=>console.log("FORMER_NATIVE_POLL "+JSON.stringify({event,hidden:document.hidden,visibility:document.visibilityState,focus:document.hasFocus(),paused:e.paused,current:e.currentTime,time:performance.now()}));
++   for(const name of ["visibilitychange","fullscreenchange"])document.addEventListener(name,()=>observe(name));
++   for(const name of ["focus","blur","pagehide","pageshow"])window.addEventListener(name,()=>observe(name));
++   for(const name of ["pause","playing","waiting","stalled","ended","error"])e.addEventListener(name,()=>observe(name));
++   setTimeout(()=>observe("native-timer-1s"),1000);
++   setTimeout(()=>observe("native-timer-8s"),8000);
++ });
++ const snapshotRead=accepted("snapshot",d=>Array.isArray(d.members)&&!d.members.some(m=>m.id==="eng"));
++ const chatRead=accepted("messages",d=>d.member==="eng"&&d.names?.eng===formerName);
++ const shelfRead=accepted("thread_files",d=>d.category==="media"&&d.items?.length===2&&d.items.every(m=>m.byline===formerName));
++ const acceptedRetirement=Promise.all([snapshotRead,chatRead,shelfRead]);const retireAt=performance.now();
++ // Reparent the active child in the same accepted retirement snapshot.
++ roster.find(m=>m.id==="dev-1").manager_id="coordinator";
++ roster.splice(roster.indexOf(retiring),1);
++ handlers.snapshot=()=>{const current=snapshot();return {...current,version:current.version+1};};
++ handlers.messages=(...args)=>{const current=oldMessages(...args);return current.member==="eng"?{...current,names:{eng:formerName}}:current;};
++ first.byline=other.byline=formerName;
++ let acceptedReads;
++ try{acceptedReads=await acceptedRetirement;}
++ catch(error){
++   let timer;const deadline=new Promise(resolve=>{timer=setTimeout(()=>resolve({unresponsive:true}),1500);});
++   try{const after=await Promise.race([nativeState().catch(e=>({error:e.name})),deadline]);note("retire-timeout",{state:after});}
++   finally{clearTimeout(timer);}
++   throw error;
++ }
++ console.log("SHARED_NATIVE_POLL_RETIREMENT",JSON.stringify({width,kind,elapsedMs:Math.round(performance.now()-retireAt),status:acceptedReads.map(r=>r.status())}));
++ const afterNativePoll=await retained.evaluate(e=>({duration:e.duration,current:e.currentTime,connected:e.isConnected,ready:e.readyState,paused:e.paused}));
++ console.log("SHARED_LONG_PLAY_PROGRESS",JSON.stringify({width,kind,nativeStart,afterNativePoll}));
++ await p.waitForFunction(()=>[...document.querySelectorAll("#side-shared .shelf-jump")].every(b=>b.ariaLabel.includes("Samuel"))&&
++   document.querySelectorAll("#side-shared .shelf-jump").length===3);
++ await p.waitForFunction(()=>document.querySelector('#messages [data-message="81"] .message-byline strong')?.textContent==="Samuel");
++ const currentPlayback=await retained.evaluate(e=>({connected:e.isConnected,focus:e===document.activeElement,playing:!e.paused&&e.readyState>=2,
++   src:e.currentSrc||e.src,events:retainedPlayerEvents.slice()}));
++ console.log("SHARED_FORMER_PLAYBACK",JSON.stringify({width,kind,playback,currentPlayback,beforeReads}));
++ assert.deepEqual(currentPlayback,{connected:true,focus:true,playing:true,src:playback.src,events:[]});
++ if(video)assert.ok(afterNativePoll.duration>=40&&afterNativePoll.current>nativeStart.current+1,JSON.stringify({nativeStart,afterNativePoll}));
++ assert.equal(posts.filter(r=>r.op==="media"&&r.body.part===0).length,beforeReads);
++ assert.equal(await rows.nth(1).locator(kind).evaluate(e=>e===document.activeElement),true);
++ // Retain the original exact sibling removal and source-control assertions.
++ await retained.evaluate(e=>e.pause());
++ const siblingRead=accepted("thread_files",d=>d.category==="media"&&d.items?.find(m=>m.id===81)?.media?.length===1);
++ const removalAt=performance.now();first.media.shift();const acceptedRemoval=await siblingRead;console.log("SHARED_NATIVE_POLL_REMOVAL",JSON.stringify({width,kind,elapsedMs:Math.round(performance.now()-removalAt),status:acceptedRemoval.status()}));
++ await rows.nth(2).waitFor({state:"detached"});
++ assert.ok(await retained.evaluate(el=>el.isConnected&&el===document.activeElement));
++ const after=await rows.locator(kind).evaluateAll(es=>es.map(e=>e.getAttribute("aria-label")));
++ const opened=posts.filter(r=>r.op==="media"&&r.body.part===0).map(r=>[r.body.event_id,r.body.id]);
++ console.log("SHARED_PLAYER_IDENTITY",JSON.stringify({width,kind,observed,after,opened}));
++ assert.deepEqual(opened,[[81,ids[0]],[81,ids[1]],[81,ids[1]],[80,ids[2]]]);assert.ok(posts.every(r=>r.op==="media"));
++ assert.deepEqual(observed.map(x=>x.label),expected);assert.deepEqual(after,expected.slice(1));
++ for(const [i,row] of observed.entries())if(row.native)assert.deepEqual(row.native,{role:video?"Video":"Audio",name:expected[i],ignored:false});
++ await kept();
++});
+ 
+ for(const width of [320,1180])for(const mode of ["cancel","accept"])
+ test("Unconfirmed photo draft · removal consent names exact current attachment "+width+" "+mode,async t=>{
