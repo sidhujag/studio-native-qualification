@@ -6,9 +6,6 @@ on:
     paths: ['.github/workflows/studio-1821-adjacent-webkit-paired.yml']
 permissions:
   contents: read
-env:
-  STUDIO_QUAL_HEAD: ${{ matrix.lane == 'baseline' && '1be5d24e41b737b875613fe9f3ab3afc44d871ff' || 'ac027518ae11f92253cb0b48b4cfc111b1bf02ad' }}
-  STUDIO_QUAL_TREE: ${{ matrix.lane == 'baseline' && '9bd475a52aa8ba9a7bc405b3745213f7138c91ad' || '5483f45bf1fc5d5f64fe08e01fa6a5c8b5895925' }}
 jobs:
   exact-native:
     strategy:
@@ -19,6 +16,8 @@ jobs:
     env:
       ENGINE: ${{ matrix.engine }}
       LANE: ${{ matrix.lane }}
+      STUDIO_QUAL_HEAD: ${{ matrix.lane == 'baseline' && '1be5d24e41b737b875613fe9f3ab3afc44d871ff' || 'ac027518ae11f92253cb0b48b4cfc111b1bf02ad' }}
+      STUDIO_QUAL_TREE: ${{ matrix.lane == 'baseline' && '9bd475a52aa8ba9a7bc405b3745213f7138c91ad' || '5483f45bf1fc5d5f64fe08e01fa6a5c8b5895925' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
