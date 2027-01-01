@@ -1,0 +1,60 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -67725,10 +67725,15 @@
+  const {p,handlers,posts,kept}=await taskChat(t,width,false,false,{nativeClock:true});
+  // Use the existing real browser poll while a native decoder is playing.
+  // The normal Shared refresh aperture is 12s plus the 3.5/7s chat poll.
+- const accepted=(op,predicate)=>p.waitForResponse(async response=>{
+-   if(new URL(response.url()).searchParams.get("op")!==op||!response.ok())return false;
+-   return predicate(await response.json());
+- },{timeout:24000});
++ const relevant=new Set(["session","snapshot","messages","thread_files"]);
++ const opOf=request=>new URL(request.url()).searchParams.get("op");
++ const note=(event,details)=>console.log("FORMER_POLL_TRACE",JSON.stringify({width,kind,event,...details}));
++ const accepted=(op,predicate)=>p.waitForResponse(async response=>{
++   if(opOf(response)!==op||!response.ok())return false;
++   const value=await response.json(),matched=predicate(value);
++   note("predicate",{op,status:response.status(),matched,members:op==="snapshot"?value.members?.map(m=>m.id):undefined,member:op==="messages"?value.member:undefined,category:op==="thread_files"?value.category:undefined});
++   return matched;
++ },{timeout:24000}).catch(error=>{note("missing",{op,error:error.name});throw error;});
+  const video=kind==="video",wav=silence().buffer,clip=video?await recordedChatFixture(p,160,90):{size:wav.length,data:wav.toString("base64")};
+  const ids=["fixture-recording-one","fixture-recording-two","fixture-recording-three"],type=video?"video/webm":"audio/wav",ext=video?"webm":"wav";
+  const media=ids.map(id=>({id,mime:type,size:clip.size}));
+@@ -67779,6 +67784,20 @@
+  const roster=handlers.snapshot().members,oldMessages=handlers.messages,snapshot=handlers.snapshot;
+  const retiring=roster.find(m=>m.id==="eng");assert.ok(retiring);
+  const formerName="Samuel";
++ p.on("request",r=>{const op=opOf(r);if(relevant.has(op))note("request",{op});});
++ p.on("response",r=>{const op=opOf(r);if(relevant.has(op))note("response",{op,status:r.status()});});
++ p.on("requestfailed",r=>{const op=opOf(r);if(relevant.has(op))note("failed",{op,error:r.failure()?.errorText});});
++ p.on("console",msg=>{if(msg.text().startsWith("FORMER_NATIVE_POLL "))console.log(msg.text());});
++ const nativeState=()=>retained.evaluate(e=>({hidden:document.hidden,visibility:document.visibilityState,focus:document.hasFocus(),active:e===document.activeElement,fullscreen:!!document.fullscreenElement,webkitFullscreen:!!e.webkitDisplayingFullscreen,paused:e.paused,ready:e.readyState,current:e.currentTime,time:performance.now(),sync:document.getElementById("sync")?.textContent}));
++ note("before-retire",{state:await nativeState()});
++ await retained.evaluate(e=>{
++   const observe=event=>console.log("FORMER_NATIVE_POLL "+JSON.stringify({event,hidden:document.hidden,visibility:document.visibilityState,focus:document.hasFocus(),paused:e.paused,current:e.currentTime,time:performance.now()}));
++   for(const name of ["visibilitychange","fullscreenchange"])document.addEventListener(name,()=>observe(name));
++   for(const name of ["focus","blur","pagehide","pageshow"])window.addEventListener(name,()=>observe(name));
++   for(const name of ["pause","playing","waiting","stalled","ended","error"])e.addEventListener(name,()=>observe(name));
++   setTimeout(()=>observe("native-timer-1s"),1000);
++   setTimeout(()=>observe("native-timer-8s"),8000);
++ });
+  const snapshotRead=accepted("snapshot",d=>Array.isArray(d.members)&&!d.members.some(m=>m.id==="eng"));
+  const chatRead=accepted("messages",d=>d.member==="eng"&&d.names?.eng===formerName);
+  const shelfRead=accepted("thread_files",d=>d.category==="media"&&d.items?.length===2&&d.items.every(m=>m.byline===formerName));
+@@ -67789,7 +67808,14 @@
+  handlers.snapshot=()=>{const current=snapshot();return {...current,version:current.version+1};};
+  handlers.messages=(...args)=>{const current=oldMessages(...args);return current.member==="eng"?{...current,names:{eng:formerName}}:current;};
+  first.byline=other.byline=formerName;
+- const acceptedReads=await acceptedRetirement;
++ let acceptedReads;
++ try{acceptedReads=await acceptedRetirement;}
++ catch(error){
++   let timer;const deadline=new Promise(resolve=>{timer=setTimeout(()=>resolve({unresponsive:true}),1500);});
++   try{const after=await Promise.race([nativeState().catch(e=>({error:e.name})),deadline]);note("retire-timeout",{state:after});}
++   finally{clearTimeout(timer);}
++   throw error;
++ }
+  console.log("SHARED_NATIVE_POLL_RETIREMENT",JSON.stringify({width,kind,elapsedMs:Math.round(performance.now()-retireAt),status:acceptedReads.map(r=>r.status())}));
+  await p.waitForFunction(()=>[...document.querySelectorAll("#side-shared .shelf-jump")].every(b=>b.ariaLabel.includes("Samuel"))&&
+    document.querySelectorAll("#side-shared .shelf-jump").length===3);
