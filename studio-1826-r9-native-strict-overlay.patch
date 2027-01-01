@@ -1,0 +1,235 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -71330,8 +71330,21 @@
+ });
+ // Inspect the actual native AX live-root topology, not synthesized speech.
+ async function exactPassiveLiveRoots(p,selector){
+- const roots=await p.locator(selector).evaluateAll(els=>els.map(e=>({text:e.innerText,role:e.getAttribute("role")})));
+  const browser=p.context().browser();
++ const webkit=browser.browserType().name()==="webkit";
++ const roots=await p.locator(selector).evaluateAll((els,webkit)=>els.map(e=>({text:webkit&&e.classList.contains("sr")?e.textContent:e.innerText,role:e.getAttribute("role")})),webkit);
++ if(webkit){
++   const clipped=p.locator(selector).and(p.locator(".sr"));
++   for(const el of await clipped.all()){
++     const facts=await el.evaluate(e=>({text:e.textContent,inner:e.innerText,role:e.getAttribute("role"),live:e.getAttribute("aria-live"),hidden:!!e.closest('[hidden],[aria-hidden="true"]'),display:getComputedStyle(e).display,position:getComputedStyle(e).position,clip:getComputedStyle(e).clipPath}));
++     const exposed=await el.and(p.getByRole("status")).count();
++     const snapshot=await el.ariaSnapshot();
++     console.log("SHARED_CLIPPED_DOM_STATUS",JSON.stringify({facts,exposed,snapshot}));
++     assert.equal(exposed,1);assert.equal(facts.role,"status");assert.ok(facts.live===null||facts.live==="polite");
++     assert.ok(!facts.hidden&&facts.display!=="none"&&facts.position==="absolute"&&facts.clip!=="none");
++     assert.ok(facts.text);assert.equal(await el.and(p.getByRole("status").filter({hasText:facts.text})).count(),1);
++   }
++ }
+  if(browser.browserType().name()==="chromium"){
+    const cdp=await p.context().newCDPSession(p),{root:doc}=await cdp.send("DOM.getDocument");
+    const {nodeIds}=await cdp.send("DOM.querySelectorAll",{nodeId:doc.nodeId,selector});
+@@ -73180,6 +73193,7 @@
+    const selected=await p.evaluateHandle(()=>document.activeElement);
+    held.resolve();await a.waitFor({state:"attached"});
+    assert.ok(await a.evaluate(e=>e.controls&&recordingCalls.length===1&&recordingCalls[0]===e));
++   await p.waitForFunction(e=>!e.paused&&e.readyState>=2,await a.elementHandle());
+    assert.ok(await selected.evaluate(e=>e===document.activeElement));
+  }else if(same){
+    assert.ok(await a.evaluate(e=>!e.paused));
+@@ -73292,6 +73306,16 @@
+  const selector=".shelf-status[role=status]";
+  const sample=async()=>{
+   const rows=await exactPassiveLiveRoots(p,selector);
++  const focus=await p.evaluate(()=>({document:document.hasFocus(),active:document.activeElement?.dataset.category,
++    selected:document.activeElement?.getAttribute("aria-selected")}));
++  console.log("SHARED_COMPLETION_FOCUS",JSON.stringify(focus));
++  if(p.context().browser().browserType().name()!=="chromium"){
++   const facts=await p.locator(selector).evaluateAll(els=>els.map(e=>({role:e.getAttribute("role"),live:e.getAttribute("aria-live"),
++     hidden:!!e.closest('[hidden],[aria-hidden="true"]'),display:getComputedStyle(e).display})));
++   const exposed=await p.locator(selector).and(p.getByRole("status")).count();
++   for(let i=0;i<rows.length;i++)rows[i].dom={...facts[i],exposed:exposed===rows.length};
++   return rows;
++  }
+   const cdp=await p.context().newCDPSession(p),{root:doc}=await cdp.send("DOM.getDocument");
+   const {nodeIds}=await cdp.send("DOM.querySelectorAll",{nodeId:doc.nodeId,selector});
+   for(let i=0;i<nodeIds.length;i++){
+@@ -73315,7 +73339,9 @@
+  assert.equal(reads.filter(op=>op==="media"||op==="briefing").length,0);assert.deepEqual(posts,[]);
+  if(mode==="nonempty"){assert.match(done[0].text,/1 link/,"explicit selected metadata category should announce successful page-local result");}
+  else assert.match(done[0].text,mode==="failed"?/Couldn’t load links/:/No links/);
+- assert.ok([initial,older,pending,done,late].flat().every(x=>!x.ignored&&x.native.role==="status"&&x.native.live==="polite"));
++ assert.ok([initial,older,pending,done,late].flat().every(x=>x.native?
++   !x.ignored&&x.native.role==="status"&&x.native.live==="polite":
++   x.dom.exposed&&x.dom.role==="status"&&(x.dom.live===null||x.dom.live==="polite")&&!x.dom.hidden&&x.dom.display!=="none"));
+ });
+ 
+ for(const width of [320,1180])for(const mode of ["pointer","departed"])test("Pass291 Shared explicit tab ownership and passive refresh "+width+" "+mode,async t=>{
+@@ -73393,3 +73419,172 @@
+  assert.deepEqual(await exactPassiveLiveRoots(p,selector),done);
+  assert.equal(reads.filter(op=>op==="media"||op==="briefing").length,0);assert.deepEqual(posts,[]);
+ });
++
++
++for(const width of [320,1180])test("Pass291 Shared earlier scope settles while newer selection remains pending "+width,async t=>{
++ const {p,handlers,posts,reads,item,page}=await keyboardLinkIndex(t,width,"empty");
++ const old=Promise.withResolvers(),oldEntered=Promise.withResolvers(),current=Promise.withResolvers(),currentEntered=Promise.withResolvers();
++ handlers.thread_files=(thread,_prior,_job,q)=>{
++  if(q.get("category")==="media"){oldEntered.resolve();return old.promise;}
++  currentEntered.resolve();return current.promise;
++ };
++ t.after(()=>{old.resolve({status:503,error:"Obsolete media read"});current.resolve(page("dm:eng",[]));});
++ const links=p.locator('.shelf-tab[data-category="links"]'),media=p.locator('.shelf-tab[data-category="media"]'),status=p.locator('.shelf-status');
++ await links.press("ArrowLeft");await oldEntered.promise;
++ await media.press("ArrowRight");await currentEntered.promise;
++ old.resolve({status:503,error:"Obsolete media read"});
++ // Give the obsolete request and its finally a genuine event-loop chance
++ // to settle while the current response is still withheld.
++ await p.waitForTimeout(100);
++ assert.equal(await p.locator(".shelf-panel").getAttribute("aria-busy"),"true");
++ assert.match(await status.textContent(),/Loading/);
++ assert.ok(await links.evaluate(e=>document.activeElement===e&&e.ariaSelected==="true"));
++ current.resolve(page("dm:eng",[item(81)]));await p.waitForSelector('.shelf-panel[aria-busy="false"]');
++ assert.equal(await status.textContent(),"1 link on this page.");
++ assert.equal(await p.locator(".shelf-entry").count(),1);
++ assert.ok(await links.evaluate(e=>document.activeElement===e&&e.ariaSelected==="true"));
++ assert.ok(await status.evaluate(e=>e.classList.contains("sr")&&e.getAttribute("role")==="status"));
++ assert.equal(reads.filter(op=>op==="media"||op==="briefing").length,0);assert.deepEqual(posts,[]);
++});
++for(const width of [320,1180])test("Shared actual native Play and Pause keep unrelated recordings independent "+width,async t=>{
++ const {p,handlers,posts,kept}=await taskChat(t,width);await pauseAfterSetup(p);
++ const wav=Buffer.alloc(44+16000*14);silence().buffer.copy(wav,0,0,44);
++ wav.writeUInt32LE(wav.length-8,4);wav.writeUInt32LE(wav.length-44,40);
++ const media=id=>({id,mime:"audio/wav",size:wav.length});
++ const held=Promise.withResolvers(),started=Promise.withResolvers();t.after(()=>held.resolve());
++ handlers.thread_files=(thread,_before,_job,q)=>({thread,category:q.get("category"),before:0,items:q.get("category")==="media"?[
++   {id:83,member_id:"eng",created_at:now-60,media:[media("unrelated")]},
++   {id:82,member_id:"eng",created_at:now-120,media:[media("current")]},
++   {id:81,member_id:"eng",created_at:now-468,media:[media("older")]}
++ ]:[]});
++ handlers.media=async body=>{
++   assert.equal(body.part,0);
++   assert.equal(body.event_id,body.id==="unrelated"?83:body.id==="current"?82:81);
++   if(body.id==="older"){started.resolve();await held.promise;}
++   return {data:wav.toString("base64")};
++ };
++ if(!await p.isVisible("#open-shared"))await p.press("#chat-tools","Enter");
++ await p.press("#open-shared","Enter");
++ const row=id=>p.locator('#side-shared .shelf-entry[data-event="'+id+'"]');
++ const unrelated=row(83).locator("audio"),current=row(82).locator("audio"),older=row(81).locator("audio");
++ const playing=async player=>{await player.waitFor();await p.waitForFunction(e=>!e.paused&&e.readyState>=2,await player.elementHandle());};
++ await row(83).locator(".preview").press("Enter");await playing(unrelated);
++ await row(82).locator(".preview").press("Enter");await playing(current);
++ assert.ok(await unrelated.evaluate(e=>!e.paused),"Another actual recording must stay independent.");
++ const native=async player=>{
++   const bounds=await player.boundingBox();assert.ok(bounds&&bounds.width>80&&bounds.height>20);
++   await player.click({position:{x:process.env.ENGINE==="webkit"?57:28,y:bounds.height/2}});
++ };
++ await native(current);await p.waitForFunction(e=>e.paused,await current.elementHandle());
++ assert.ok(await unrelated.evaluate(e=>!e.paused));
++ await row(81).locator(".preview").press("Enter");await started.promise;
++ const exact=await current.elementHandle(),untouched=await unrelated.elementHandle();
++ await native(current);await playing(current);
++ const focus=await p.evaluateHandle(()=>document.activeElement);
++ assert.ok(await unrelated.evaluate(e=>!e.paused));
++ held.resolve();await older.waitFor();
++ assert.ok(await older.evaluate(e=>e.paused),"Older valid load must mount paused after genuine current Play.");
++ assert.ok(await exact.evaluate(e=>e.isConnected&&!e.paused));assert.ok(await untouched.evaluate(e=>e.isConnected&&!e.paused));
++ assert.ok(await focus.evaluate(e=>e===document.activeElement));
++ assert.ok(posts.every(r=>r.op==="media"));await kept();
++});
++
++
++for(const width of [320,1180])test("Shared actual rapid native Play then explicit choice "+width,async t=>{
++ const {p,handlers,posts,kept}=await taskChat(t,width);await pauseAfterSetup(p);
++ const wav=Buffer.alloc(44+16000*14);silence().buffer.copy(wav,0,0,44);
++ wav.writeUInt32LE(wav.length-8,4);wav.writeUInt32LE(wav.length-44,40);
++ const media=id=>({id,mime:"audio/wav",size:wav.length});
++ handlers.thread_files=(thread,_before,_job,q)=>({thread,category:q.get("category"),before:0,items:q.get("category")==="media"?[
++   {id:82,member_id:"eng",created_at:now-120,media:[media("first")]},
++   {id:81,member_id:"eng",created_at:now-468,media:[media("next")]}
++ ]:[]});
++ handlers.media=body=>{
++   assert.equal(body.part,0);assert.equal(body.event_id,body.id==="first"?82:81);
++   return {data:wav.toString("base64")};
++ };
++ if(!await p.isVisible("#open-shared"))await p.press("#chat-tools","Enter");
++ await p.press("#open-shared","Enter");
++ const row=id=>p.locator('#side-shared .shelf-entry[data-event="'+id+'"]');
++ const first=row(82).locator("audio"),next=row(81).locator("audio"),launcher=row(81).locator(".preview");
++ await row(82).locator(".preview").press("Enter");await first.waitFor();
++ const original=await first.elementHandle();
++ await p.waitForFunction(e=>!e.paused&&e.readyState>=2,original);
++ const native=async()=>{
++   const box=await first.boundingBox();assert.ok(box&&box.width>80&&box.height>20);
++   await first.click({position:{x:process.env.ENGINE==="webkit"?57:28,y:box.height/2}});
++ };
++ await native();await p.waitForFunction(e=>e.paused,original);
++ await original.evaluate(e=>{
++   window.nativeSequence=[];
++   e.addEventListener("play",()=>nativeSequence.push({event:"first-play",paused:e.paused}),{once:true});
++   document.querySelector('#side-shared .shelf-entry[data-event="81"] .preview').addEventListener("click",event=>{
++     nativeSequence.push({event:"next-choice",trusted:event.isTrusted,firstPaused:e.paused});
++   },{once:true,capture:true});
++ });
++ await native();
++ // Deliberately do not await media's queued play notification before the
++ // next real trusted choice. Log actual browser ordering, not a modeled one.
++ await launcher.click();
++ await next.waitFor();const newer=await next.elementHandle();
++ await p.waitForFunction(e=>!e.paused&&e.readyState>=2,newer);
++ await p.waitForFunction(e=>!e.paused&&e.readyState>=2,original);
++ const order=await p.evaluate(()=>nativeSequence);
++ console.log("SHARED_ACTUAL_NATIVE_CHOICE_ORDER",JSON.stringify({width,order}));
++ const choice=order.find(e=>e.event==="next-choice");
++ assert.ok(choice?.trusted&&!choice.firstPaused,JSON.stringify(order));
++ assert.ok(order.some(e=>e.event==="first-play"&&!e.paused),JSON.stringify(order));
++ assert.ok(await original.evaluate(e=>e.isConnected&&!e.paused));
++ assert.ok(await newer.evaluate(e=>e.isConnected&&!e.paused));
++ assert.ok(posts.every(r=>r.op==="media"));await kept();
++});
++
++
++for(const width of [320,1180])for(const departed of [false,true])
++test("Shared explicit category replacement after actual confirmed removal "+width+" "+(departed?"departed":"owned"),async t=>{
++ const {p,handlers,open,posts}=await portal(t,{width});
++ const wav=silence().buffer,id="a".repeat(32),nextId="b".repeat(32);
++ const clip={id:9,member_id:"owner",body:"Original recorded message.",created_at:now-80,media:[{id,mime:"audio/wav",size:wav.length}]};
++ const original={...clip,media:[...clip.media]},replacement={id:10,member_id:"eng",created_at:now-60,media:[{id:nextId,mime:"audio/wav",size:wav.length}]};
++ const removing=Promise.withResolvers(),removed=Promise.withResolvers(),first=Promise.withResolvers(),firstEntered=Promise.withResolvers(),
++   second=Promise.withResolvers(),secondEntered=Promise.withResolvers();
++ let selected=false,mediaReads=0;
++ t.after(()=>{removed.resolve();first.resolve();second.resolve();});
++ handlers.messages=member=>({member,items:[clip]});
++ handlers.media=()=>({data:wav.toString("base64")});
++ handlers["remove-media"]=async body=>{
++   assert.deepEqual(body,{id,event_id:9,confirm:true});removing.resolve();
++   await removed.promise;delete clip.media;return {ok:true};
++ };
++ handlers.thread_files=async(thread,_before,_job,q)=>{
++   const category=q.get("category");
++   if(category==="links"||!selected)return {thread,category,items:[],before:0};
++   mediaReads++;
++   if(mediaReads===1){firstEntered.resolve();await first.promise;return {thread,category,items:[original],before:0};}
++   secondEntered.resolve();await second.promise;return {thread,category,items:[replacement],before:0};
++ };
++ await open();await p.click("#branches button");await p.locator("#messages .delete-file").waitFor();await pauseAfterSetup(p);
++ p.once("dialog",d=>d.accept());await p.locator("#messages .delete-file").press("Enter");await removing.promise;
++ if(!await p.isVisible("#open-shared"))await p.press("#chat-tools","Enter");
++ await p.press("#open-shared","Enter");
++ const links=p.getByRole("tab",{name:"Links",exact:true}),media=p.getByRole("tab",{name:"Media",exact:true}),status=p.locator(".shelf-status");
++ await p.waitForSelector('.shelf-panel[aria-busy="false"]');await links.press("Enter");
++ await p.waitForSelector('.shelf-panel[aria-busy="false"]');selected=true;
++ await media.press("Enter");await firstEntered.promise;
++ assert.ok(await media.evaluate(e=>e===document.activeElement&&e.ariaSelected==="true"));
++ removed.resolve();await p.locator("#messages .delete-file").waitFor({state:"detached"});
++ first.resolve();await secondEntered.promise;
++ assert.equal(await p.locator(".shelf-panel").getAttribute("aria-busy"),"true");
++ assert.equal(await p.locator("#side-shared .shelf-entry").count(),0);
++ assert.ok(await media.evaluate(e=>e===document.activeElement));
++ if(departed){await p.locator("#side-close").focus();await media.focus();}
++ second.resolve();await p.waitForSelector('.shelf-panel[aria-busy="false"]');
++ assert.equal(mediaReads,2);assert.equal(await p.locator("#side-shared .shelf-entry").count(),1);
++ assert.equal(await p.locator("#side-shared .shelf-entry").getAttribute("data-event"),"10");
++ assert.ok(await media.evaluate(e=>e===document.activeElement));
++ const final=await exactPassiveLiveRoots(p,".shelf-status[role=status]");
++ assert.equal(final.length,1);assert.equal(final[0].text,departed?"":"1 media item on this page.");
++ assert.equal(await status.evaluate(e=>e.classList.contains("sr")),!departed);
++ assert.deepEqual(posts.map(r=>[r.op,r.body]),[["remove-media",{id,event_id:9,confirm:true}]]);
++});
++
