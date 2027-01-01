@@ -1,0 +1,140 @@
+name: Studio baseline 1826 native delayed-source diagnostics
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1826-r3-final-baseline-browser.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pr: '1826'
+            engine: chromium
+            head: d01204aec11098105ac36dc4e094e882d3747a30
+            tree: 71482bcd75f38b5928465d8e2d45b2d707ab8d29
+          - pr: '1826'
+            engine: webkit
+            head: d01204aec11098105ac36dc4e094e882d3747a30
+            tree: 71482bcd75f38b5928465d8e2d45b2d707ab8d29
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: ${{ matrix.pr }}
+      STUDIO_QUAL_HEAD: ${{ matrix.head }}
+      STUDIO_QUAL_TREE: ${{ matrix.tree }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1826.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. No product or fixture overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object 'portal/thread-files.js')" = '237ef71fe67a0bd4ce26d50a91b4c99147e77378'
+          test "$(git -C source hash-object 'studio/org_chat.py')" = '0c8f0e44ead080f5942f8c801163669a92ea15fe'
+          test "$(git -C source hash-object 'studio/cloud_thread_files.py')" = 'd4620b4220db5bb52e3c324c24e59ea9c922d123'
+          test "$(git -C source hash-object 'studio/cloud_briefing.py')" = '1453de0a1e8bbd601f44b27eebdc3a42b5174d9a'
+          test "$(git -C source hash-object 'studio/cloud.py')" = 'faad1539e8e5aed8adca565d3a77317fedfde82e'
+          test "$(git -C source hash-object 'tests/test_thread_files.py')" = '73777e6f3e235a4e47b09324012b7618af943273'
+          test "$(git -C source hash-object 'tests/thread_files.cjs')" = '5034fec22b96c296efe0cb57c41c3378327fa209'
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = '5c385bfad17dfa0285d498afcf9c6ea8fdd07691'
+          # Only the exact new delayed-source fixture is appended to the old product. Expected adverse outcomes are diagnostic, not a qualification pass.
+          cp "$ci/studio-1826-r3-final-baseline-fixture.patch" "$work/playback.patch"
+          test "$(git hash-object "$work/playback.patch")" = '9aa8745bbbd62e3953f00376ee9397da023103e7'
+          git -C source apply --check "$work/playback.patch"
+          git -C source apply "$work/playback.patch"
+          test "$(git -C source hash-object tests/cloud_portal.cjs)" = '23f8a7534e17e7a443deacc304d708388f16324e'
+          test "$(git -C source diff --name-only)" = tests/cloud_portal.cjs
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git diff --name-only)" = tests/cloud_portal.cjs
+          test "$(git hash-object tests/cloud_portal.cjs)" = '23f8a7534e17e7a443deacc304d708388f16324e'
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          run_group native_play_baseline 1 '^Shared latest recording intent fences delayed chat native action$' tests/cloud_portal.cjs
+          echo "BASELINE_ONLY 1826 $ENGINE: 1 true native Play witness; failures remain failures"
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git diff --name-only)" = tests/cloud_portal.cjs
+          test "$(git hash-object tests/cloud_portal.cjs)" = '23f8a7534e17e7a443deacc304d708388f16324e'
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
