@@ -1,0 +1,258 @@
+name: Studio exact current chat log R1 narrow comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1945-r1-current-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium,webkit]
+        revision: [baseline,candidate]
+        lane: [tail,overlap,adjacent,current,raw]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '1945'
+      LANE: ${{ matrix.lane }}
+      REVISION: ${{ matrix.revision }}
+      CSS_PIN: 6d8053cea39e8c057cb11ef2ce64600d203be46b
+      SIZE_PIN: f1ed8a578a50289068a8f3a49e4aebdeda82a99b
+      CLOUD_PIN: d2795b2c2db2ae2edbbb341035b8699b38313afe
+      UI_PIN: 1e9d3a85c90ad9377ecaf25e341cf91d2017aeec
+      STUDIO_QUAL_HEAD: 8d0cc737726fb63dad850a683effa3d542bbc244
+      STUDIO_QUAL_TREE: 32691a2b624b92b5f06c56b8244a3cec769b731c
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object 'portal/app.js')" = '17285284b8946a4f7eee1071158f30e547b840d4'
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = "$CLOUD_PIN"
+          test "$(git -C source hash-object 'portal/chat-size.js')" = "$SIZE_PIN"
+          test "$(git -C source hash-object 'portal/chat.js')" = 'eb733a290e452a6400afa8c27a867b9f46db6d21'
+          test "$(git -C source hash-object 'portal/ui.js')" = "$UI_PIN"
+          test "$(git -C source hash-object 'portal/portraits.js')" = 'dd0d5b92aaf221f121f5b903336f77e866a6b0e5'
+          test "$(git -C source hash-object 'portal/style.css')" = "$CSS_PIN"
+          test "$(git -C source hash-object 'portal/index.html')" = '11c5afc5236ab11af2fd4068ced1448d83e7831f'
+          test "$(git -C source hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
+          test "$(git -C source hash-object 'tests/support/reader_client_left.cjs')" = 'fbbe9d7ac0410c8ef485d1b3ea364e525d071ae0'
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Isolate the old fixture-only fetch from the exact shallow
+          # current checkout; only legacy registered lanes need it.
+          git init old-fixture
+          git -C old-fixture remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C old-fixture fetch --no-tags --depth=1 origin ddb813ea6811a0f1f895ec158ff7b58c2c43646f
+          git -C old-fixture show FETCH_HEAD:portal/chat-size.js > "$work/r1-size.js"
+          test "$(git hash-object "$work/r1-size.js")" = 445393775b85dc5b537e05b9d893872ad94158d7
+          cat > "$work/r1-css.json" <<'JSON'
+          [" .with-rail>#chat-body{grid-area:body}\n #detail[open].with-rail:not(.maximized,[data-side=knowledge]) #chat{padding-inline:clamp(14px,1.6vw,28px)}"," .with-rail>#chat-body{grid-area:body}\n /* Let the header and composer reflow before the log grows. A temporary\n    taller scrollport can clamp the reader above the final message. */\n #detail[open].with-rail:not(.view-only,[data-side=knowledge])>#chat-body>#chat-main{\n  max-height:var(--chat-body-height,none)\n }\n #detail[open].with-rail:not(.maximized,[data-side=knowledge]) #chat{padding-inline:clamp(14px,1.6vw,28px)}"]
+          JSON
+          cat > "$work/r1-mounted.cjs" <<'JS'
+          for(const mode of ["restore","newer read","End"])
+          test("Chat resize · native desktop log near the end "+mode,async t=>{
+            const width=1180,{p,start,handlers,aster,posts}=await chatDesk(t,width,{nativeClock:true,wheel:true});
+            handlers.snapshot().members[0].independent=true;
+            handlers.messages=member=>({member,items:Array.from({length:40},(_,i)=>({
+              id:i+1,member_id:member,created_at:now-40+i,body:"Reader row "+(i+1)+" — Read the exact original note."
+            }))});
+            await start();await p.click(aster);
+            const log=p.locator("#messages");
+            await log.locator('[data-message="40"]').waitFor();
+            await p.fill("#draft","Unrelated draft");
+            await log.evaluate(async el=>{
+              (await import("/ui.js")).focusChatReader();
+              new ResizeObserver(([row])=>{el.observedRow=row.contentRect.height;}).observe(document.querySelector("#chat-body"));
+            });
+            async function end(){
+              await p.keyboard.press("End");
+              await p.waitForFunction(()=>{
+                const el=document.querySelector("#messages");
+                return el.scrollHeight-el.clientHeight-el.scrollTop<1;
+              });
+            }
+            async function position(height){
+              if(height){
+                await log.evaluate(el=>delete el.observedRow);
+                await resizeViewport(p,width,height);
+              }
+              await p.waitForFunction(()=>document.querySelector("#messages").observedRow>0);
+              return log.evaluate(async el=>{
+                await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+                const {readablePosts}=await import("/ui.js"),bounds=el.getBoundingClientRect();
+                const [{id,rect}]=readablePosts(el,bounds);
+                return {id,offset:rect.top-bounds.top,top:el.scrollTop,gap:el.scrollHeight-el.clientHeight-el.scrollTop,
+                  focused:document.hasFocus()&&el===document.activeElement,draft:document.querySelector("#draft").value};
+              });
+            }
+            await end();await position(560);await wheelReader(p,log,-184);
+            let chosen=await position();
+            const tall=await position(760);
+            assert.ok(chosen.gap>40&&tall.gap<40,JSON.stringify({chosen,tall}));
+            if(mode==="End")await end();
+            if(mode==="newer read"){await wheelReader(p,log,-160);chosen=await position();}
+            const back=await position(560),trace=JSON.stringify({chosen,tall,back});
+            assert.ok(back.focused&&back.draft==="Unrelated draft",trace);
+            if(mode==="End")assert.ok(Math.abs(back.gap)<1,trace);
+            else assert.ok(back.id===chosen.id&&Math.abs(back.offset-chosen.offset)<=1,trace);
+            assert.deepEqual(posts,[]);
+          });
+          JS
+          test "$(git hash-object "$ci/studio-1913-native-focused-log-fixture.cjs")" = 2e8aaa2d44eb1c4a8675051f77fa10252ab5c70b
+          test "$(git hash-object "$ci/studio-chat-tail-height-native-fixture.cjs")" = b2a8b4418d9f22f2fa699276fb9bc0ba6d69a9df
+          cp "$ci/studio-1913-native-focused-log-fixture.cjs" "$work/raw.cjs"
+          cp "$ci/studio-chat-tail-height-native-fixture.cjs" "$work/prior.cjs"
+          # Legacy appendices only: retain actual inputs, assertions and order;
+          # use the already-established real browser clock for geometry.
+          python3 - "$work/raw.cjs" "$work/prior.cjs" <<'PY'
+          import sys
+          from pathlib import Path
+          for path,n in [(sys.argv[1],0),(sys.argv[2],2)]:
+              p=Path(path);s=p.read_text()
+              assert s.count('{height:760}')==1
+              assert s.count('{wheel:mode.includes("wheel")}')==n
+              p.write_text(s.replace('{height:760}','{height:760,nativeClock:true}').replace('{wheel:mode.includes("wheel")}','{wheel:mode.includes("wheel"),nativeClock:true}'))
+          PY
+          test "$(git hash-object "$work/raw.cjs")" = cefaadc88ba1beb0fb8813ebc3c448d0a1d0a50f
+          test "$(git hash-object "$work/prior.cjs")" = dd708cf304250e3cb6eec67dfd1eb49d5a67aa53
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$REVISION" = candidate ]; then
+            cp "$WORK/r1-size.js" portal/chat-size.js
+            python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path("portal/style.css");s=p.read_text()
+          old,new=json.loads(Path(os.environ["WORK"],"r1-css.json").read_text())
+          assert s.count(old)==1
+          p.write_text(s.replace(old,new))
+          PY
+            test "$(git hash-object portal/chat-size.js)" = 445393775b85dc5b537e05b9d893872ad94158d7
+            test "$(git hash-object portal/style.css)" = d156eda40ec4cbbd3242a9a52a4618f879d0dfad
+          fi
+          git diff --check
+          cat "$WORK/r1-mounted.cjs" >> tests/cloud_portal.cjs
+          case "$LANE" in
+          stock)
+            run_group stock3 3 '^Chat resize · native desktop log near the end ' tests/cloud_portal.cjs;;
+          raw)
+            cat "$WORK/raw.cjs" >> tests/cloud_portal.cjs
+            run_group raw_height10 10 '^Native focused log height continuity · ' tests/cloud_portal.cjs;;
+          tail|overlap)
+            cat "$WORK/prior.cjs" >> tests/cloud_portal.cjs
+            if [ "$LANE" = tail ]; then
+              run_group tail_layout4 4 '^Native focused log height continuity · (320|1180) (tail|return)$' tests/cloud_portal.cjs
+              run_group away_growth6 6 '^Native focused log height continuity · (320|1180) (away|growth above|growth below)$' tests/cloud_portal.cjs
+              run_group actual_tail_input6 6 '^Native exact tail height restore with ' tests/cloud_portal.cjs
+            else
+              run_group actual_overlap6 6 '^Native overlapping focused log input · ' tests/cloud_portal.cjs
+              # R2 actual Chromium PageUp+ArrowUp 557→382 accumulated
+              # aperture bug was intermittent. Repeat the exact unchanged
+              # native prior case, preserving its row and terminal checks.
+              for trial in 1 2 3; do
+                run_group "desktop_key_$trial" 1 '^Native overlapping focused log input · 1180 key$' tests/cloud_portal.cjs
+              done
+            fi;;
+          adjacent)
+            run_group pending_resize10 10 '^Pending Chat resize status native · ' tests/cloud_portal.cjs
+            run_group attach_anchor2 2 '^Owner chats · attachment previews keep the latest post or the reader.s place at ' tests/cloud_portal.cjs
+            run_group live_tail2 2 '^Live chat · first history bar keeps the latest reply visible on mobile ' tests/cloud_portal.cjs
+            run_group landscape_tail1 1 '^Owner chats · returning from landscape keeps the newest approval in view$' tests/cloud_portal.cjs
+            run_group media_raw1 1 '^Chat media · scrolling during a resize leaves the focused recording behind$' tests/cloud_portal.cjs
+            run_group media_new_focus1 1 '^Chat media · rotation respects new focus$' tests/cloud_portal.cjs;;
+          current)
+            run_group stock_current3 3 '^Chat resize · native desktop log near the end ' tests/cloud_portal.cjs;;
+          esac
+          git restore --worktree tests/cloud_portal.cjs portal/chat-size.js portal/style.css
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" REVISION="$REVISION" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
