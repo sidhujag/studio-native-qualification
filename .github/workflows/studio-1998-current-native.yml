@@ -1,0 +1,191 @@
+name: "Studio exact Shared attachment status and paging"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1998-current-native.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        pair: [candidate]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '1998'
+      LANE: current
+      PAIR: ${{ matrix.pair }}
+      STUDIO_QUAL_HEAD: ea14ea055996a5085aa374947a64618379bb1343
+      STUDIO_QUAL_TREE: 034f5aa9c05f84493b9d793e5daf009d990e3a5b
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact native shared attachment count and paging
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object portal/app.js)" = 17285284b8946a4f7eee1071158f30e547b840d4
+          test "$(git -C source hash-object portal/ui.js)" = 1e9d3a85c90ad9377ecaf25e341cf91d2017aeec
+          test "$(git -C source hash-object portal/style.css)" = 8c8fb50c6ca1158f546c839093a6aa2daa676e85
+          test "$(git -C source hash-object portal/media.js)" = 0c2a13d828d3f00534d1851b162d9c541e963a39
+          test "$(git -C source hash-object portal/chat.js)" = 2ac5a667c1d704a08d153aa156b3b673a9f842c5
+          test "$(git -C source hash-object tests/cloud_portal.cjs)" = 9847f768c79833498c75f1b7a8f08e9aacfd26f5
+          test "$(git -C source hash-object tests/support/portal_headers.cjs)" = c09cd8f4803cfc937df2dee38041bc63ac7f8a26
+          test "$(git -C source hash-object tests/support/draft_reader.cjs)" = 9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0
+          test "$(git -C source hash-object portal/thread-files.js)" = ec313f31585da4471ff6acfd8c3bad2556ac5623
+          test "$(git -C source hash-object tests/thread_files.cjs)" = 430ead9df8fbc2e6b1a0d0e9fdaa156224c54904
+          test "$(git -C source hash-object tests/shared_link_passage_static.cjs)" = 0e7546461aabe1ae315c2038f5cfe47bd16d8539
+          test "$(git -C source hash-object tests/shared_link_passage_adjacent_static.cjs)" = 7da7ae1da823be630853ac7904e7cb40b1c70795
+          test "$(git -C source hash-object tests/shared_file_status_native_static.cjs)" = 78c28526037395b98b643e019c15750eebebd52a
+          test "$(git -C source hash-object docs/work-and-conversations.md)" = 548df795ae944971fcdd36f2b6de031e10f81932
+          cat > "$work/status-fixture.cjs" <<'FIXTURE'
+          
+          for(const width of [320,1180])test("Shared mounted attachment status · mixed files and actual Older retry "+width,async t=>{
+           const {p,handlers,posts,reads,tab:links}=await keyboardLinkIndex(t,width,"empty",{height:640});
+           const media=p.locator('.shelf-tab[data-category="media"]'),status=p.locator(".shelf-status");
+           const photoId="00000000-0000-4000-8000-000000000731",docId="00000000-0000-4000-8000-000000000732",olderId="00000000-0000-4000-8000-000000000733";
+           const file=(id,name)=>({id,mime:"application/json",size:13,filename:name,sha256:"a".repeat(64)});
+           const jpeg=await p.evaluate(()=>{const c=document.createElement("canvas");c.width=c.height=8;const g=c.getContext("2d");g.fillStyle="#66aa99";g.fillRect(0,0,8,8);return c.toDataURL("image/jpeg").split(",")[1];});
+           handlers.media=body=>{assert.deepEqual(body,{id:photoId,event_id:81,part:-1});return {data:jpeg};};
+           const calls=[],started=Promise.withResolvers(),held=Promise.withResolvers(),retryStarted=Promise.withResolvers(),retryHeld=Promise.withResolvers();
+           t.after(()=>{held.resolve({status:503,error:"Unavailable"});retryHeld.resolve({thread:"dm:eng",category:"media",items:[],before:0});});
+           let requests=0;
+           handlers.thread_files=(thread,_prior,_job,q)=>{
+             const category=q.get("category"),before=Number(q.get("before")||0);calls.push({thread,category,before});
+             assert.equal(thread,"dm:eng");
+             if(category==="links")return {thread,category,items:[{id:81,member_id:"eng",created_at:now-81,links:["https://example.invalid/report"]}],before:0};
+             if(!before)return {thread,category,items:[{id:81,member_id:"eng",created_at:now-81,media:[file(docId,"report.json"),{id:photoId,mime:"image/jpeg",size:16}]}],before:81};
+             assert.equal(before,81);
+             if(++requests===1){started.resolve();return held.promise;}
+             retryStarted.resolve();return retryHeld.promise;
+           };
+           const exact=await status.elementHandle();
+           await links.press("ArrowLeft");await p.waitForSelector('.shelf-panel[aria-busy="false"]');
+           await p.waitForSelector('.shelf-entry .photo-preview img[src]');
+           assert.equal(await p.locator(".shelf-entry").count(),2);
+           assert.equal(await p.locator(".shelf-entry .document-name").textContent(),"report.json");
+           assert.ok(await media.evaluate(e=>e===document.activeElement&&e.ariaSelected==="true"));
+           assert.equal(await status.textContent(),"2 attachments on this page.");
+           assert.ok(await status.evaluate(e=>e.classList.contains("sr")&&e.getAttribute("role")==="status"));
+           const older=p.locator(".shelf-older");await older.focus();await older.press("Enter");await started.promise;
+           assert.equal(await status.textContent(),"Loading…");await p.clock.runFor(2100);
+           assert.equal(await status.textContent(),"Still loading files and media…");
+           held.resolve({status:503,error:"Synthetic older page unavailable"});await p.waitForSelector('.shelf-panel[aria-busy="false"]');
+           assert.equal(await status.textContent(),"Couldn’t load files and media.");
+           const retry=p.locator(".shelf-retry");await retry.waitFor();assert.ok(await retry.evaluate(e=>e===document.activeElement));
+           await retry.press("Enter");await retryStarted.promise;assert.equal(await status.textContent(),"Loading…");
+           retryHeld.resolve({thread:"dm:eng",category:"media",items:[{id:50,member_id:"eng",created_at:now-50,media:[file(olderId,"older.json")]}],before:0});
+           await p.waitForSelector('.shelf-panel[aria-busy="false"]');
+           assert.equal(await p.locator(".shelf-entry .document-name").textContent(),"older.json");assert.equal(await status.textContent(),"");
+           assert.equal(await p.locator(".shelf-entry").count(),1);
+           await media.focus();await media.press("ArrowRight");await p.waitForSelector('.shelf-panel[aria-busy="false"]');
+           assert.equal(await status.textContent(),"1 link on this page.");assert.equal(await p.locator(".shelf-entry").count(),1);
+           assert.ok(await exact.evaluate(e=>e.isConnected&&e===document.querySelector(".shelf-status")));
+           assert.deepEqual(calls,[{thread:"dm:eng",category:"media",before:0},{thread:"dm:eng",category:"media",before:81},{thread:"dm:eng",category:"media",before:81},{thread:"dm:eng",category:"links",before:0}]);
+           assert.deepEqual(posts,[{op:"media",body:{id:photoId,event_id:81,part:-1}}]);
+           assert.equal(reads.filter(op=>op==="briefing").length,0);
+          });
+          FIXTURE
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          run_group detached10 10 '^Shared native status ' tests/shared_file_status_native_static.cjs
+          run_group pure47 47 '.*' tests/thread_files.cjs
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/wheel-engine.cjs"
+          fi
+          printf '\n\n' >> tests/cloud_portal.cjs
+          cat "$WORK/status-fixture.cjs" >> tests/cloud_portal.cjs
+          run_group mounted2 2 '^Shared mounted attachment status · ' tests/cloud_portal.cjs
+          run_group links_ownership4 4 '^Pass291 Shared explicit tab ownership and passive refresh ' tests/cloud_portal.cjs
+          run_group links_paging8 8 '^Ultra21 passive link paging · ' tests/cloud_portal.cjs
+          git checkout -- tests/cloud_portal.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" PAIR="$PAIR" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
