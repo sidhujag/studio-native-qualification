@@ -1,0 +1,31 @@
+{
+  "path": "tests/apps_forms.cjs",
+  "pre": "5b6bba419b3053446c414b9ea0289d4ffb8259f8",
+  "post": "c614e6b7a3adefe78d226feb79f515adf0b2d693",
+  "changes": [
+    [
+      "async function mount(t,role=\"owner\",width=390,access=\"on\",clock=true){",
+      "\nfunction providerInputTrace(){\n  const trace=[];let serial=0;\n  window.__providerInputTrace=trace;\n  const label=e=>!e?null:e===window?\"WINDOW\":e===document?\"DOCUMENT\":{tag:e.tagName||e.nodeName,id:e.id||\"\",name:e.name||\"\",className:typeof e.className===\"string\"?e.className:\"\",text:e.tagName===\"BUTTON\"?e.textContent?.trim().slice(0,60):undefined};\n  const flags=e=>e?{node:label(e),hidden:!!e.hidden,inert:!!e.inert,connected:!!e.isConnected}:null;\n  const box=e=>{\n    if(!e)return null;\n    const r=e.getBoundingClientRect(),style=getComputedStyle(e);\n    return {...flags(e),rect:{x:r.x,y:r.y,width:r.width,height:r.height},display:style.display,visibility:style.visibility,pointerEvents:style.pointerEvents};\n  };\n  const kind=()=>window===window.top?\"host\":location.href===\"about:srcdoc\"?\"provider\":\"relay\";\n  const frame=()=>document.querySelector(window===window.top?\".ap-view-frame\":\"iframe\");\n  const record=(type,e={},geometry=false)=>{\n    const row={seq:++serial,at:performance.timeOrigin+performance.now(),eventAt:e.timeStamp,kind:kind(),type,\n      trusted:e.isTrusted,target:label(e.target),related:label(e.relatedTarget),active:label(document.activeElement),\n      focused:document.hasFocus(),root:flags(document.documentElement),child:flags(frame()),key:e.key,buttons:e.buttons,\n      pointer:e.pointerType,inputType:e.inputType,value:e.target?.tagName===\"INPUT\"?e.target.value:undefined};\n    if(type===\"message\"){row.method=e.data?.method;row.paused=e.data?.params?.paused;row.leftFrame=e.data?.params?.leftFrame;}\n    if(geometry){\n      row.point=[e.clientX,e.clientY];row.hit=label(document.elementFromPoint(e.clientX,e.clientY));\n      row.childBox=box(frame());\n      row.hostBox=box(document.querySelector(\".apps-host\"));\n      row.targetBox=e.target?.nodeType===1?box(e.target):null;\n      row.inputBox=box(document.querySelector(\"input\"));\n    }\n    trace.push(row);\n  };\n  for(const type of [\"pointerdown\",\"pointerup\",\"click\",\"keydown\",\"keyup\",\"focusin\",\"focusout\",\"input\",\"change\"])\n    document.addEventListener(type,e=>record(type,e,type===\"pointerdown\"||type===\"pointerup\"),{capture:true,passive:true});\n  for(const type of [\"focus\",\"blur\",\"resize\"])window.addEventListener(type,e=>record(\"window \"+type,e),{passive:true});\n  window.addEventListener(\"message\",e=>{\n    if(typeof e.data?.method===\"string\"&&e.data.method.startsWith(\"ui/notifications/sandbox-\"))record(\"message\",e);\n  },{capture:true,passive:true});\n  new MutationObserver(records=>{\n    for(const change of records){\n      const e=change.target;\n      if(e===document.documentElement||e.matches?.(\"iframe,.apps-host,.ap-view-frame\"))\n        record(\"attribute \"+change.attributeName,{target:e});\n    }\n  }).observe(document,{subtree:true,attributes:true,attributeFilter:[\"hidden\",\"inert\",\"open\"]});\n}\nasync function dumpProviderInputTrace(p,name){\n  const frames=[];\n  for(const frame of p.frames()){\n    try{frames.push({url:frame.url(),parent:frame.parentFrame()?.url()||null,events:await frame.evaluate(()=>window.__providerInputTrace||[])});}\n    catch(error){frames.push({url:frame.url(),error:String(error)});}\n  }\n  console.log(\"PROVIDER_FIRST_PRESS_TRACE\",JSON.stringify({name,frames}));\n}\n\nasync function mount(t,role=\"owner\",width=390,access=\"on\",clock=true){"
+    ],
+    [
+      "  p.setDefaultTimeout(3500);",
+      "  if(/^(owner|participant) (can switch between chat and an app that focuses its first field|provider view can retain its own focused input through expand, restore and changing docks)$/.test(t.name))\n    await p.addInitScript(providerInputTrace);\n  p.setDefaultTimeout(3500);"
+    ],
+    [
+      "    const {p,state,frame,log,start}=await interactive(t,role,width);\n    await start();\n    await frame.locator(\"input\").fill(\"926\");",
+      "    const {p,state,frame,log,start}=await interactive(t,role,width);\n    try{\n    await start();\n    await frame.locator(\"input\").fill(\"926\");"
+    ],
+    [
+      "    assert.equal(log(\"view\").length,1);assert.deepEqual(log(\"call\"),[]);\n  });\n}\nfor(const role of [\"owner\",\"participant\"]){",
+      "    assert.equal(log(\"view\").length,1);assert.deepEqual(log(\"call\"),[]);\n    }finally{await dumpProviderInputTrace(p,t.name);}\n  });\n}\nfor(const role of [\"owner\",\"participant\"]){"
+    ],
+    [
+      "    const {p,log,state,frame,open}=await interactive(t,role,1320);\n    state.html=state.html.replace(\"ask.disabled=!schema;\",\"ask.disabled=!schema;document.querySelector('input').focus();\");",
+      "    const {p,log,state,frame,open}=await interactive(t,role,1320);\n    try{\n    state.html=state.html.replace(\"ask.disabled=!schema;\",\"ask.disabled=!schema;document.querySelector('input').focus();\");"
+    ],
+    [
+      "    assert.deepEqual(log(\"call\"),[]);assert.deepEqual(log(\"receipt\"),[]);\n  });\n}\n\nasync function visibility",
+      "    assert.deepEqual(log(\"call\"),[]);assert.deepEqual(log(\"receipt\"),[]);\n    }finally{await dumpProviderInputTrace(p,t.name);}\n  });\n}\n\nasync function visibility"
+    ]
+  ]
+}
