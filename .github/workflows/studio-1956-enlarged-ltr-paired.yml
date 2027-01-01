@@ -1,0 +1,209 @@
+name: Studio exact Knowledge filter label ring paired
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1956-enlarged-ltr-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium,webkit]
+        mode: [candidate, baseline]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '1956'
+      MODE: ${{ matrix.mode }}
+      CSS_PIN: da1d54bbfda36b8008b8a6b2e3700e78a750a074
+      CLOUD_PIN: 1e20e53c845cc7606e2b7493b39247041d6c53b7
+      STUDIO_QUAL_HEAD: e857e56ca455ff6f3e03c827a8e18e26f9f3d530
+      STUDIO_QUAL_TREE: 7bc44294bfaeed32bdc0a447251ee4cc4c6ccc31
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object tests/cloud_portal.cjs)" = "$CLOUD_PIN"
+          test "$(git -C source hash-object portal/knowledge.css)" = "$CSS_PIN"
+          git -C source show HEAD:tests/cloud_portal.cjs > "$work/original.cjs"
+          if [ "$MODE" = baseline ]; then
+            GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin 5cd1dc3d93ddcc1b5a1b27b31d2878964c82b943
+            git -C source checkout --detach FETCH_HEAD
+            export STUDIO_QUAL_HEAD=5cd1dc3d93ddcc1b5a1b27b31d2878964c82b943
+            export STUDIO_QUAL_TREE=6b9817bb27c909ea26ce887ed0effa023684bbb3
+            test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+            test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+            test "$(git -C source hash-object portal/knowledge.css)" = 064fa32f8dfa0965b0654555c70df94ad94da9bc
+            test "$(git -C source hash-object tests/cloud_portal.cjs)" = f18c4b9f6a054221cebbb350fb4a4f9235522dfd
+          fi
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object 'portal/app.js')" = '2e3b7054f76396397fbbf34f23d3313a39c7f60c'
+          test "$(git -C source hash-object 'portal/ui.js')" = '1e9d3a85c90ad9377ecaf25e341cf91d2017aeec'
+          test "$(git -C source hash-object 'portal/index.html')" = 'a3128d0a449474d72f1e97ba936490a4d21ed55c'
+          test "$(git -C source hash-object 'portal/knowledge.js')" = '24fa9bd095632b9ec6d510c9b0b628fe87eb2900'
+          test "$(git -C source hash-object 'portal/style.css')" = '77962eb441de7513a680e0f08f233cdacf428e39'
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test "$(git -C source hash-object 'vercel.json')" = '973aae0c07c81889adc4e1235eed28a25384c69c'
+          cat > "$work/filter-ltr.cjs" <<'CJS'
+          
+          for(const [width,height,scale,dir,forcedColors] of [[240,440,3,"ltr","none"],[320,400,3,"ltr","none"]])for(const scheme of ["light","dark"])
+          test("Knowledge filters enlarged LTR passive all-side ink "+[width,height,scale,dir,scheme].join(" "),async t=>{
+           const {p,box,strip,filter,reads,posts,scripts}=await passiveKnowledgeFilters(t,width,height,1,true,true);
+           await p.emulateMedia({reducedMotion:"reduce",forcedColors,colorScheme:scheme});await p.evaluate(dir=>document.documentElement.dir=dir,dir);
+           if(scale!==1)await box.evaluate((root,scale)=>{const es=[root,...root.querySelectorAll("*")].filter(e=>e instanceof HTMLElement),sz=es.map(e=>parseFloat(getComputedStyle(e).fontSize));es.forEach((e,i)=>{e.style.setProperty("font-size",sz[i]*scale+"px","important");e.style.setProperty("line-height","1.5","important");e.style.setProperty("letter-spacing",".12em","important");e.style.setProperty("word-spacing",".16em","important")});},scale);
+           await p.mouse.move(0,0);await filter("").focus();await p.keyboard.press("Shift+Tab");await p.keyboard.press("Tab");assert.ok(await filter("").evaluate(e=>e===document.activeElement&&e.matches(":focus-visible")));
+           const inspect=()=>strip.evaluate(async root=>{const {elementPlacement}=await import("/ui.js"),e=document.activeElement,p=elementPlacement(e),r=e.getBoundingClientRect(),style=getComputedStyle(e);
+           const rgb=s=>(s.match(/[\d.]+/g)||[]).map(Number),lum=x=>x.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0),ratio=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+           function bg(label){const layers=[];for(let n=label;n;n=n.parentElement){const a=rgb(getComputedStyle(n).backgroundColor);if(a.length<3)continue;layers.push(a);if((a[3]??1)===1)break;}let b=[255,255,255];for(const a of layers.reverse()){const alpha=a[3]??1;b=b.map((v,i)=>Math.round(a[i]*alpha+v*(1-alpha)));}return b;}
+           const labels=[...root.querySelectorAll("button")].map(label=>{const q=new Range(),w=document.createTreeWalker(label,NodeFilter.SHOW_TEXT),c=elementPlacement(label)?.clip||{left:0,right:0,top:0,bottom:0},s=getComputedStyle(label),glyphs=[];for(let n=w.nextNode();n;n=w.nextNode())for(const m of n.data.matchAll(/\S/gu)){q.setStart(n,m.index);q.setEnd(n,m.index+m[0].length);const g=q.getBoundingClientRect();const fragments=[...q.getClientRects()].filter(r=>r.width>0&&r.height>0).map(r=>({rect:r.toJSON(),hit:r.left>=c.left-.5&&r.right<=c.right+.5&&r.top>=c.top-.5&&r.bottom<=c.bottom+.5&&label.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}));glyphs.push({char:m[0],rect:g.toJSON(),contrast:ratio(rgb(s.color),bg(label)),fragments,hit:fragments.length>0&&fragments.every(f=>f.hit)});}return {text:label.textContent,kind:label.dataset.kind,pressed:label.getAttribute("aria-pressed"),rect:label.getBoundingClientRect().toJSON(),background:bg(label),border:[s.borderBottomWidth,s.borderBottomColor],decoration:s.textDecorationLine,glyphs};});
+           return {kind:e.dataset.kind,focus:root.contains(e)&&e.matches(":focus-visible"),rect:r.toJSON(),clip:p?.clip,outline:[style.outlineStyle,style.outlineWidth,style.outlineOffset],labels,scroll:root.scrollLeft,resultScroll:document.getElementById("knowledge-results").scrollTop,y:scrollY,horizontal:[document.documentElement.scrollWidth-innerWidth,root.closest("#knowledge").scrollWidth-root.closest("#knowledge").clientWidth],coarse:matchMedia("(any-pointer:coarse)").matches};});
+           const results=[],initialSizes=await strip.locator("button").evaluateAll(es=>es.map(e=>({w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height})));
+           for(const [i,kind] of ["","tool","writing","guide"].entries()){
+            if(i)await p.keyboard.press("Tab");await p.waitForTimeout(180);const a=await inspect();assert.equal(a.kind,kind);assert.deepEqual(a.labels.map(l=>({w:l.rect.width,h:l.rect.height})),initialSizes);assert.ok(a.focus&&a.outline[0]!=="none"&&a.horizontal.every(x=>x<=1),JSON.stringify(a));assert.deepEqual(a.labels.map(l=>l.pressed),["true","false","false","false"]);assert.ok(a.labels[i].glyphs.length>0&&a.labels[i].glyphs.every(g=>g.hit),JSON.stringify(a));
+            assert.equal(a.labels[0].border[0],"2px");if(forcedColors==="active")assert.equal(a.labels[0].decoration,"underline");else assert.notEqual(a.labels[0].border[1],a.labels[1].border[1]);
+            const paint=await p.screenshot({scale:"css",animations:"disabled"}),prior=await filter(kind).evaluate(e=>{const old=e.style.cssText;e.style.setProperty("outline","none","important");return old;});let bare;try{bare=await p.screenshot({scale:"css",animations:"disabled"});}finally{await filter(kind).evaluate((e,v)=>e.style.cssText=v,prior);}
+            const ink=await p.evaluate(async({paint,bare,a,i})=>{const decode=async bytes=>{const im=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:"image/png"})),c=new OffscreenCanvas(im.width,im.height),ctx=c.getContext("2d");ctx.drawImage(im,0,0);im.close();return ctx.getImageData(0,0,c.width,c.height);},f=await decode(paint),b=await decode(bare),pix=(im,x,y)=>Array.from(im.data.slice((y*im.width+x)*4,(y*im.width+x)*4+3)),lum=x=>x.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0),ratio=(x,y)=>(Math.max(lum(x),lum(y))+.05)/(Math.min(lum(x),lum(y))+.05),delta=(x,y)=>Math.max(...x.map((v,i)=>Math.abs(v-y[i])));
+            const labels=a.labels.map(l=>({text:l.text,glyphs:l.glyphs.map(g=>{let visible=0,replaced=0;if(g.hit)for(const {rect:r} of g.fragments)for(let y=Math.max(0,Math.ceil(r.top));y<Math.min(f.height,Math.floor(r.bottom));y++)for(let x=Math.max(0,Math.ceil(r.left));x<Math.min(f.width,Math.floor(r.right));x++){const q=pix(b,x,y),p=pix(f,x,y);if(ratio(q,l.background)>=3){visible++;if(delta(q,p)>40)replaced++;}}return {char:g.char,hit:g.hit,visible,replaced};})}));
+            const ring={left:0,right:0,top:0,bottom:0,bottomPaint:0};const r=a.rect;for(let y=Math.max(0,Math.floor(r.top));y<Math.min(f.height,Math.ceil(r.bottom));y++)for(let x=Math.max(0,Math.floor(r.left));x<Math.min(f.width,Math.ceil(r.right));x++){const q=pix(b,x,y),p=pix(f,x,y);if(x>=r.left+r.width*.25&&x<r.right-r.width*.25&&y>=r.bottom-3&&ratio(p,a.labels[i].background)>=3)ring.bottomPaint++;if(ratio(q,p)<3||delta(q,p)<40)continue;if(x>=r.left+r.width*.25&&x<r.right-r.width*.25){if(y<r.top+5)ring.top++;if(y>=r.bottom-5)ring.bottom++;}if(y>=r.top+r.height*.25&&y<r.bottom-r.height*.25){if(x<r.left+5)ring.left++;if(x>=r.right-5)ring.right++;}}return {labels,ring};},{paint:[...paint],bare:[...bare],a,i});
+            console.log("PASS579_MOUNTED_FILTER",JSON.stringify({width,height,scale,dir,scheme,kind,a,ink}));results.push({a,ink,i});
+           }
+           // All four native Tab stops are observed before asserting the raster issue.
+           for(const {a,ink,i} of results){assert.ok(ink.labels[i].glyphs.every(g=>g.visible>0),JSON.stringify(ink));assert.ok(ink.labels.every(l=>l.glyphs.every(g=>g.replaced===0)),JSON.stringify(ink));assert.ok(ink.ring.left>0&&ink.ring.right>0&&ink.ring.top>0&&ink.ring.bottomPaint>0,JSON.stringify(ink.ring));if(i!==0)assert.ok(ink.ring.bottom>0,"Unselected category must have actual newly painted bottom focus line: "+JSON.stringify(ink.ring));}
+           for(const kind of ["writing","tool",""]){await p.keyboard.press("Shift+Tab");await p.waitForTimeout(100);assert.ok(await filter(kind).evaluate(e=>e===document.activeElement&&e.matches(":focus-visible")));}
+           assert.equal(reads.filter(op=>op==="knowledge").length,1);assert.deepEqual(posts,[]);assert.deepEqual(scripts,[]);
+          });
+          CJS
+          test "$(git hash-object "$work/filter-ltr.cjs")" = 0a0911be236c5e23d63a240b8e347c1e1523df50
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          cp "$WORK/original.cjs" tests/cloud_portal.cjs
+          test "$(git hash-object tests/cloud_portal.cjs)" = 1e20e53c845cc7606e2b7493b39247041d6c53b7
+          if [ "$ENGINE" = webkit ]; then
+            # Native WebKit context locale/timezone (no CDP), exact existing
+            # synthetic raster CSS hash. Keep all actual assertions unchanged.
+            python3 - <<'PY'
+          from pathlib import Path
+          p=Path("tests/cloud_portal.cjs")
+          s=p.read_text()
+          def one(old,new):
+              global s
+              assert s.count(old)==1, old
+              s=s.replace(old,new,1)
+          one('async function passiveKnowledgeFilters(t,width,height,scale,wheel=false){','async function passiveKnowledgeFilters(t,width,height,scale,wheel=false,rasterScreenshot=false){')
+          one('const client=await portal(t,{width,wheel}),{p,open,handlers,user}=client;','const client=await portal(t,{width,wheel,rasterScreenshot}),{p,open,handlers,user}=client;')
+          a=s.index('test("Knowledge filters native focus preserves label ink "')
+          prefix,s=s[:a],s[a:]
+          one('passiveKnowledgeFilters(t,width,height,1,true);','passiveKnowledgeFilters(t,width,height,1,true,true);')
+          # Compact trace only. Keep original range union/hit/raster assertions.
+          one('glyphs.push({char:m[0],rect:g.toJSON(),contrast:', 'glyphs.push({char:m[0],rect:g.toJSON(),fragments:[...q.getClientRects()].map(f=>({rect:f.toJSON(),full:f.left>=c.left-.5&&f.right<=c.right+.5&&f.top>=c.top-.5&&f.bottom<=c.bottom+.5,hit:label.contains(document.elementFromPoint(f.x+f.width/2,f.y+f.height/2))})),contrast:')
+          old='assert.ok(a.labels[i].glyphs.length>0&&a.labels[i].glyphs.every(g=>g.hit),JSON.stringify(a));'
+          one(old,'console.log("KNOWLEDGE_FILTER_NATIVE_APERTURE",JSON.stringify({width,height,scale,dir,scheme,kind:a.kind,focus:a.focus,rect:a.rect,clip:a.clip,bad:a.labels[i].glyphs.filter(g=>!g.hit).map(g=>({char:g.char,rect:g.rect,fragments:g.fragments})),forcedColorsActual:await p.evaluate(()=>matchMedia("(forced-colors:active)").matches)}));'+old)
+          p.write_text(prefix+s)
+          PY
+            echo "WEBKIT_NATIVE_CONTEXT_AND_RASTER $(git hash-object tests/cloud_portal.cjs)"
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          cat "$WORK/filter-ltr.cjs" >> tests/cloud_portal.cjs
+          if [ "$MODE" = candidate ]; then
+            run_group ltr4 4 '^Knowledge filters enlarged LTR passive all-side ink ' tests/cloud_portal.cjs
+          else
+            set +e
+            node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern='^Knowledge filters enlarged LTR passive all-side ink ' tests/cloud_portal.cjs | tee "$WORK/baseline.tap"
+            rc=${PIPESTATUS[0]}
+            set -e
+            echo "BASELINE_ACTUAL_RC $rc"
+            grep -Fx '# tests 4' "$WORK/baseline.tap"
+            grep -Fx '# cancelled 0' "$WORK/baseline.tap"
+            grep -Fx '# skipped 0' "$WORK/baseline.tap"
+            grep -Fx '# todo 0' "$WORK/baseline.tap"
+          fi
+          git restore tests/cloud_portal.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" MODE="$MODE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
