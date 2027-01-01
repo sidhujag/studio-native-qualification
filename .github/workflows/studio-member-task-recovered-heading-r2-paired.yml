@@ -1,0 +1,157 @@
+name: Studio native compound member recovery R2
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-member-task-recovered-heading-r2-paired.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 07eb579b0398c22ce3a80d8bbd3647aa0d4b385d
+  STUDIO_QUAL_TREE: 183c68b1a374fc2d4819322f0a65049a98aec006
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [baseline,candidate]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-channel-resource-media.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact isolated exact published candidate only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 183c68b1a374fc2d4819322f0a65049a98aec006
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/participants.js')" = 685d84732b2b37a4a184cb2d1319da7caf494346
+          test "$(git -C source hash-object 'portal/ui.js')" = d569b2397c1309279138f4bdf4473077711b7f5a
+          test "$(git -C source hash-object 'portal/style.css')" = 686e2eb3d893ee337d9b4575a7ae7a9d4354d6db
+          test "$(git -C source hash-object 'portal/chat.js')" = 756ef0b81e731e55a19b3dbb25accc3a19ecca6f
+          test "$(git -C source hash-object 'portal/portraits.js')" = cf73413d307ee7ebf2374aa32ed1c3df319c8721
+          test "$(git -C source hash-object 'portal/participants.css')" = 4287fce40d5c09a24dd54c6e6307f8e4ca10ace8
+          test "$(git -C source hash-object 'portal/portraits.css')" = 66f660023eb869adb2e914c38f162a2f4ca92682
+          test "$(git -C source hash-object 'tests/participants.cjs')" = 4296c79d7ef92193c376b9ee68e1d3113cee0c53
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 183c68b1a374fc2d4819322f0a65049a98aec006
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/direct-engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          node --check portal/participants.js
+          node --check tests/participants.cjs
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          case "$LANE" in
+            baseline|candidate)
+              if [ "$LANE" = candidate ]; then
+                node <<'NODE'
+          const fs=require("node:fs"),path="portal/participants.js";let s=fs.readFileSync(path,"utf8");const [a,b]=["    const samePerson=type===\"person\"&&person&&el.firstElementChild?.isEqualNode(head)&&(nextPager?nextPager.isEqualNode(pager):!pager);","    let priorPerson=type===\"person\"&&person?el.firstElementChild:null;\n    if(priorPerson?.querySelector(\".ph-heading h2\")?.getAttribute(\"tabindex\")===\"-1\"&&!head.querySelector(\".ph-heading h2\")?.hasAttribute(\"tabindex\")){\n      priorPerson=priorPerson.cloneNode(true);\n      priorPerson.querySelector(\".ph-heading h2\").removeAttribute(\"tabindex\");\n    }\n    const samePerson=priorPerson?.isEqualNode(head)&&(nextPager?nextPager.isEqualNode(pager):!pager);"];if(s.split(a).length!==2)throw Error("exact source anchor");fs.writeFileSync(path,s.replace(a,()=>b));
+          NODE
+              fi
+              node <<'NODE'
+          require("node:fs").appendFileSync("tests/participants.cjs","\nfor(const width of [320,1180])for(const recovery of [\"removed\",\"retry\"])for(const driver of [\"Space\",\"pointer\"])\ntest(\"Member task sibling refresh after recovered heading \"+width+\" \"+recovery+\" \"+driver,async t=>{\n const p=await mount(t,width,undefined,{height:760,mouse:driver===\"pointer\"}),side=p.locator(\".ph-side\");\n await p.evaluate(async recovery=>{\n   const first=fixture.info.tasks[0];\n   fixture.info.tasks=[first,...Array.from({length:recovery===\"removed\"?24:23},(_,i)=>({key:\"peer:\"+(100+i),title:\"Fictional sibling \"+i,state:\"open\",workers:[\"ana\"],links:[]}))];\n   await home.refresh();\n },recovery);\n await menu(p,width);await p.locator('.ph-sidebar [data-anchor=\"member:ana\"]').press(\"Enter\");\n const pane=side.locator(\".ph-content\"),row=pane.locator('[data-anchor=\"task:peer:3\"]'),heading=side.locator(\".ph-heading h2\");\n await row.waitFor();\n if(recovery===\"removed\"){\n   const retired=pane.locator('[data-anchor=\"task:peer:123\"]');\n   await retired.focus();\n   await p.evaluate(async()=>{fixture.info.tasks.pop();await home.refresh();});\n   assert.equal(await retired.count(),0);\n }else{\n   await row.focus();\n   const retry=button(p.locator(\"#participant-home > .ph-notice\"),\"Try again\");\n   await p.evaluate(async()=>{fixture.directoryError=503;await home.refresh();});\n   await retry.waitFor();await retry.focus();\n   await p.evaluate(()=>{delete fixture.directoryError;});\n   await p.keyboard.press(\"Enter\");await retry.waitFor({state:\"detached\"});\n }\n assert.ok(await heading.evaluate(e=>e===document.activeElement&&e.getAttribute(\"tabindex\")===\"-1\"));\n const mountedHeading=await heading.elementHandle();\n await row.focus();await row.evaluate(e=>e.scrollIntoView({block:\"nearest\",behavior:\"instant\"}));\n assert.equal(await pane.locator(\"button[data-anchor]\").count(),24);\n await pane.evaluate(e=>{window.memberTaskRows=[...e.querySelectorAll(\"button[data-anchor]\")];fixture.calls.length=0;});\n if(driver===\"Space\")await p.keyboard.down(\"Space\");\n else {const b=await row.boundingBox();await p.mouse.move(b.x+b.width/2,b.y+b.height/2);await p.mouse.down();}\n await p.evaluate(async()=>{fixture.info.tasks.at(-1).title=\"Updated fictional sibling\";await home.refresh();});\n const observed=await pane.evaluate(e=>({kept:memberTaskRows.filter(x=>x.isConnected).length,active:memberTaskRows[0]===document.activeElement,changed:!memberTaskRows.at(-1).isConnected,current:e.querySelectorAll(\"button[data-anchor]\").length}));\n console.log(\"MEMBER_RECOVERED_HEADING_HELD\",JSON.stringify({width,recovery,driver,...observed}));\n if(driver===\"Space\")await p.keyboard.up(\"Space\");else await p.mouse.up();\n assert.deepEqual(observed,{kept:23,active:true,changed:true,current:24});\n await side.locator(\".ph-title\").waitFor({state:\"visible\",timeout:1000});\n assert.equal(await side.locator(\".ph-title\").textContent(),\"Check the release notes\");\n assert.equal(await side.locator(\".ph-link\").getAttribute(\"data-anchor\"),\"discussion:1:40\");\n assert.equal(await mountedHeading.evaluate(e=>e.getAttribute(\"tabindex\")),\"-1\");\n await noParticipantWrites(p);\n});\n");
+          NODE
+              run_group recovered8 8 '^Member task sibling refresh after recovered heading ' tests/participants.cjs
+              if [ "$LANE" = candidate ]; then
+                run_group member_sibling4 4 '^Member task sibling refresh holds exact native action ' tests/participants.cjs
+                run_group member_existing14 14 '^Public task row held native Space · (320|1180) member ' tests/participants.cjs
+                run_group member_passive2 2 '^Pass27 passive participant person pane retains unchanged visible task metadata at ' tests/participants.cjs
+                run_group member_parked12 12 '^Public member task detail parked reader after refresh ' tests/participants.cjs
+                run_group member_back6 6 '^Public member Tasks Back restores the exact invoking row' tests/participants.cjs
+              fi
+              git restore --worktree portal/participants.js tests/participants.cjs ;;
+            *) exit 2 ;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 183c68b1a374fc2d4819322f0a65049a98aec006
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
