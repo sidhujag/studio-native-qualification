@@ -1,0 +1,428 @@
+name: "Studio exact native acquisition R2 candidate qualification"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-native-acquisition-9ab6-r2-candidate.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [current]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          STUDIO_QUAL_HEAD=9ab6fb929a48bb4811fc1dbd13936f7c203fe442; STUDIO_QUAL_TREE=13b719041953d1b82cce8046a1dbd541a233a333
+          expected="$STUDIO_QUAL_TREE"
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'studio/agent_studio_turn.py')" = 79b94dcbcb4693f00002824b35082f23d9014a66
+          test "$(git -C source hash-object 'studio/agent_apps.py')" = 1bcf6035caa9b6d6e5b55c47426d3a4df1eba7f1
+          test "$(git -C source hash-object 'studio/app_knowledge.py')" = 406c9d859588a9f126205ad8ee6c2ec06f9f100d
+          test "$(git -C source hash-object 'studio/org_peers.py')" = 28f4d6686ef6881194d28d2e0cb6b9f01886051c
+          test "$(git -C source hash-object 'studio/org_apps.py')" = 54bdf85b9515384b20b53b4191a0d0c4035e91bb
+          test "$(git -C source hash-object 'studio/org_agent_library.py')" = 181075bc1dc69da601ab5696ad44129e88ffd834
+          test "$(git -C source hash-object 'studio/agent_peers.py')" = 357db0a5f9a1274f221701f1c199e74882090551
+          test "$(git -C source hash-object 'studio/agent_peer_tools.py')" = a9d483209101f3f8a90b318effbd96c9d16a19b0
+          test "$(git -C source hash-object 'studio/org_peer_resources.py')" = c961a7dbbcc92a902eebc512c20e620e483ffa70
+          test "$(git -C source hash-object 'tests/test_app_skills.py')" = 3b668bb505666fe50b34f96a30b5f0a6f5319616
+          test "$(git -C source hash-object 'tests/test_app_knowledge.py')" = ad6878ed0f88a5d23c105ca3023908e2056c0a6e
+          test "$(git -C source hash-object 'tests/peer_workspace.py')" = 4e61123d7e52411ab029d7bdc4e64e8ef9ba07ba
+          test "$(git -C source hash-object 'tests/test_peer_records.py')" = 206621b23ad9bc8c2e66d7f02ac31ca9098bd69d
+          test "$(git -C source hash-object 'tests/borrowed_fixture.py')" = 1150cfa0b2436f22a2fd49854be2ad0ca1750d9f
+          test "$(git -C source hash-object 'tests/peer_reviews.py')" = b3ff7749cdf04c8452e156d90901d976c14ced6e
+          test "$(git -C source hash-object 'studio/app_native.py')" = 1ac55f06bbfe2f5d3459f8856b9c317567563687
+          test "$(git -C source hash-object 'studio/org_app_results.py')" = 37855a387a14bb7949ab1524435bf64d6d529e2a
+          test "$(git -C source hash-object 'studio/agent_iterative.py')" = c5303115640e9a0ec33d07b9437b61285ad9a04f
+          test "$(git -C source hash-object 'studio/agent_inference.py')" = cf949682ba7187d8065f2f1eb28d174e019bab29
+          test "$(git -C source hash-object 'studio/agent_arrival.py')" = 546ae22f20a0cf52b6376dcb6edb7c577189a4df
+          test "$(git -C source hash-object 'tests/test_agent_studio_turn.py')" = c42fc29c99091276d000cfb351863ab522164b78
+          test "$(git -C source hash-object 'tests/test_agent_tool_menus.py')" = c4930ef11e01dc0c864017d3f36ea97c992714b9
+          test "$(git -C source hash-object 'tests/native_work_fixture.py')" = 3f47f29cda7fece7b14acfb11d9e8ff3b3c1beef
+          test "$(git -C source hash-object 'tests/test_agent_app_turn.py')" = 583c6a85c64ab75b92cb54ddc9fc01c6402ee470
+          test "$(git -C source hash-object 'studio/app_discovery.py')" = c7c3e440a1d66b65abbf77f9359f9d9d4378e893
+          test "$(git -C source write-tree)" = "$expected"
+          test -z "$(git -C source status --porcelain)"
+          python3 - "$work/source" <<'PYOVER'
+          import sys,json,subprocess
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          rows=json.loads("[{\"path\":\"studio/app_native.py\",\"pre\":\"1ac55f06bbfe2f5d3459f8856b9c317567563687\",\"post\":\"22fab1fe60c812dba1f9648dca3a066978a1f131\",\"hunks\":[[\"    def describe(self):\\n        return agent_apps.native_tool_profile(self.name,self.title,self.description,inputs=self.inputs,\\n            required=self.required,write=self.write,fresh=self.fresh,channel=self.channel,\\n            command=self.command,operation=self.operation,revision=self.revision,scope=self.scope)\\n\",\"    @property\\n    def checkable(self):\\n        return not (self.write or self.fresh) and self.recheck is not None\\n\\n    def describe(self):\\n        row = agent_apps.native_tool_profile(self.name,self.title,self.description,inputs=self.inputs,\\n            required=self.required,write=self.write,fresh=self.fresh,channel=self.channel,\\n            command=self.command,operation=self.operation,revision=self.revision,scope=self.scope)\\n        # An explicitly source-checkable, audited read can be selected by a\\n        # private native turn. The ordinary unaudited read boundary is unchanged.\\n        if self.operation and self.checkable:\\n            row[\\\"source_check\\\"] = True\\n        return row\\n\"]]},{\"path\":\"studio/org_app_results.py\",\"pre\":\"37855a387a14bb7949ab1524435bf64d6d529e2a\",\"post\":\"c58917804f74941ee728ff5c4d4c8f0cdd7d2ce1\",\"hunks\":[[\"require(tool and tool.readable and tool.recheck)\",\"require(tool and tool.checkable)\"],[\"source_check=bool(tool.recheck and tool.readable)\",\"source_check=tool.checkable\"]]},{\"path\":\"studio/agent_studio_turn.py\",\"pre\":\"79b94dcbcb4693f00002824b35082f23d9014a66\",\"post\":\"8fb3cbe46f4e459f6001db4260964a6dec30bd10\",\"hunks\":[[\"    # No provider calls or operation-bearing resource/compute methods. A\\n    # native read's domain adapter is already signed and validated by Studio.\\n    return (tool.get(\\\"effect\\\")==\\\"read\\\" and not tool.get(\\\"fresh\\\")\\n            and not tool.get(\\\"protocol\\\",{}).get(\\\"operation\\\"))\",\"    # A signed native read may record an acquisition audit only when its\\n    # server advertises and verifies the existing source-check contract.\\n    return (tool.get(\\\"effect\\\")==\\\"read\\\" and not tool.get(\\\"fresh\\\")\\n            and (not tool.get(\\\"protocol\\\",{}).get(\\\"operation\\\") or tool.get(\\\"source_check\\\") is True))\"],[\"\\\"inputSchema\\\",\\\"effect\\\",\\\"fresh\\\",\\\"protocol\\\") if k in t}\",\"\\\"inputSchema\\\",\\\"effect\\\",\\\"fresh\\\",\\\"protocol\\\",\\\"source_check\\\") if k in t}\"]]},{\"path\":\"studio/app_knowledge.py\",\"pre\":\"406c9d859588a9f126205ad8ee6c2ec06f9f100d\",\"post\":\"7dac406b5f23aae66bd9159726d538cd310967c4\",\"hunks\":[[\"def _board(name, c, args):\",\"def _acquisition_current(c, proof):\\n    scope = _worker(c)\\n    if not isinstance(proof, dict) or proof.get(\\\"grant\\\") != digest(scope.grant):\\n        return False\\n    # The existing exact-release projection checks current approval, audience,\\n    # dependencies and tools access. Rechecking never fetches or records a use.\\n    row = library.release(scope, proof[\\\"release\\\"])\\n    return row[\\\"fingerprint\\\"] == proof[\\\"fingerprint\\\"]\\n\\n\\ndef _board(name, c, args):\"],[\"        return _reply(f\\\"Public {kind} retrieved. Check it locally before use.\\\", result)\",\"        record = result[\\\"record\\\"]\\n        return _reply(f\\\"Public {kind} retrieved. Check it locally before use.\\\", result,\\n                      sources=dict(release=record[\\\"release\\\"], fingerprint=record[\\\"fingerprint\\\"],\\n                                   grant=digest(scope.grant)))\"],[\"                       operation=True, scope=binding)\\n\",\"                       operation=True, scope=binding, recheck=_acquisition_current)\\n\"]]},{\"path\":\"studio/app_discovery.py\",\"pre\":\"c7c3e440a1d66b65abbf77f9359f9d9d4378e893\",\"post\":\"18e40443d9194a9d60abab9296cce3e3dc27e8ca\",\"hunks\":[[\"    if result.get(\\\"native\\\") and \\\"protocol\\\" in item:\\n        result[\\\"protocol\\\"] = item[\\\"protocol\\\"]\\n\",\"    if result.get(\\\"native\\\") and \\\"protocol\\\" in item:\\n        result[\\\"protocol\\\"] = item[\\\"protocol\\\"]\\n    if result.get(\\\"native\\\") is True and item.get(\\\"source_check\\\") is True:\\n        result[\\\"source_check\\\"] = True\\n\"]]}]")
+          for row in rows:
+              path=root/row['path']
+              git=lambda:subprocess.check_output(['git','-C',str(root),'hash-object',row['path']],text=True).strip()
+              assert git()==row['pre'],row
+              data=path.read_text()
+              for old,new in row['hunks']:
+                  assert data.count(old)==1,row['path']
+                  data=data.replace(old,new,1)
+              path.write_text(data)
+              assert git()==row['post'],row
+          PYOVER
+          cat > "$work/source/tests/test_native_acquisition_candidate.py" <<'PYFIX'
+          """A signed approved artifact is optional private data, not an executable capability."""
+          import json
+          from types import SimpleNamespace
+          from unittest.mock import patch
+          
+          from studio import agent_apps, agent_inference, agent_models, agent_peer_tools, agent_studio_turn
+          from studio import agent_tools, agent_wasm, app_discovery, app_knowledge, app_native, cloud_apps, org_apps
+          from studio.agent import Agent
+          from tests import peer_reviews
+          from tests.native_work_fixture import NativeMemoryFixture
+          from tests.test_app_skills import SignedSkills, source_tool, skill, WORKED
+          
+          
+          class NativeAcquisition(SignedSkills):
+              def setUp(self):
+                  from tests.peer_workspace import PeerWorkspace, _ORIGIN
+                  self.enterContext(patch.object(PeerWorkspace.transport,"studio_origin",_ORIGIN,create=True))
+                  super().setUp()
+                  f=self.f
+                  self.agent=f.w.reopen(1)
+                  self.origin=_ORIGIN
+                  f.w.service.apps=f.w.service.swarm.org_apps=org_apps.Hub(native=(app_knowledge.APP,))
+                  self.enterContext(patch.object(cloud_apps,"time",SimpleNamespace(time=lambda:f.w.now)))
+                  self.enterContext(patch.object(agent_wasm,"run",side_effect=AssertionError("Reading is not execution")))
+                  self.calls=[]
+                  self.lost=False
+                  def wire(packet):
+                      self.calls.append(packet)
+                      reply=f.w.transport(packet)
+                      if (self.lost and packet["action"]=="apps" and packet["data"].get("action")=="call"
+                              and packet["data"]["tool"]=="acquire_tool"):
+                          self.lost=False
+                          raise TimeoutError("Original signed acquisition was committed")
+                      return reply
+                  wire.studio_origin=_ORIGIN
+                  self.wire=wire
+                  self.enterContext(patch.object(agent_studio_turn,"transport",return_value=wire))
+          
+              def approve(self,artifact,operation):
+                  f=self.f
+                  item=dict(self.recipe,format="tool",artifact=artifact,title=artifact["name"],body=artifact["purpose"])
+                  submitted=f.invoke(0,"publish_method",operation,grant=f.grants[0],item=item)["data"]
+                  self.assertEqual(submitted["state"],"pending")
+                  with f.w.db(write=True) as db:
+                      peer_reviews.review(db,f.w.now,submitted["id"],WORKED)
+                  return f"peer:{submitted['id']}:1"
+          
+              def uses(self):
+                  with self.f.w.db() as db:
+                      return db.execute("SELECT count(*) FROM org_peer_use WHERE resource='tools'").fetchone()[0]
+          
+              def no_install(self):
+                  with self.agent.store() as db:
+                      self.assertFalse(agent_tools.discover(db,self.agent.actor))
+                      self.assertFalse(agent_peer_tools._installed(db))
+          
+              def test_exact_explicit_acquisition_current_grant_dependencies_loss_and_no_install(self):
+                  source=source_tool()
+                  release=self.approve(source,"native-checked-source")
+                  guidance=skill(release)
+                  linked=self.approve(guidance,"native-checked-skill")
+                  with self.agent.store() as db:
+                      placed=agent_studio_turn.scope(db)
+                  self.assertTrue(placed)
+                  config=dict(studio_scope=placed,studio_actions=["apps"],steps=51)
+                  reader=agent_studio_turn.NativeReader(self.agent,self.wire,config,current=lambda _db:True,
+                      observer=lambda:True,ticket="native-acquisition-current",snapshot=None)
+                  self.addCleanup(reader.close)
+                  def perform(kind,call_id,predicate=lambda _p:True,selection=None):
+                      key,=[key for key,p in reader._menu().items() if p["studio"]==kind and predicate(p)]
+                      result=reader.choose(key,call_id,selection)
+                      self.assertEqual(result["state"],"read",str(result))
+                      reader.finish_delivery(call_id,True)
+                      self.assertEqual((result["observations"][-1]["source"],result["observations"][-1]["audience"]),
+                                       ("studio_tool","agent_private"))
+                      return result["observations"][-1]["result"]
+                  perform("catalog","catalog")
+                  page=perform("tools","tools",lambda p:p["app"]["id"]==app_knowledge.APP.id)
+                  items=list(page["items"])
+                  while page.get("next"):
+                      cursor=page["next"]
+                      page=perform("tools",f"tools-{cursor}",lambda p:p.get("cursor")==cursor)
+                      items.extend(page["items"])
+                  desc,=[t for t in items if t["name"]=="acquire_tool"]
+                  self.assertEqual(desc["effect"],"read")
+                  self.assertTrue(desc["protocol"]["operation"] and desc["source_check"])
+                  self.assertFalse(any(p.get("tool",{}).get("name")=="publish_method" for p in reader._menu().values()))
+                  perform("describe","search-contract",lambda p:p["tool"]["name"]=="search")
+                  perform("describe","board-contract",lambda p:p["tool"]["name"]=="opportunities")
+                  perform("describe","acquire-contract",lambda p:p["tool"]["name"]=="acquire_tool")
+                  found=perform("call","search-source",lambda p:p["tool"]["name"]=="search",{"query":release})
+                  self.assertEqual(found["data"]["tools"][0]["release"],release)
+                  self.assertNotIn(source["source"],str(found))
+                  grant=perform("call","board",lambda p:p["tool"]["name"]=="opportunities")["data"]["grant"]
+                  self.assertEqual(grant,self.f.grants[1])
+                  before=self.uses()
+                  args=dict(grant=grant,target=release,purpose="Inspect the approved source.")
+                  acquired=perform("call","acquire",lambda p:p["tool"]["name"]=="acquire_tool",args)
+                  self.assertEqual(acquired["data"]["artifact"],source)
+                  self.assertEqual(acquired["data"]["record"]["release"],release)
+                  self.assertIsInstance(acquired["source_stamp"],str)
+                  self.assertEqual(self.uses(),before+1)
+                  second=perform("call","acquire-skill",lambda p:p["tool"]["name"]=="acquire_tool",
+                                 dict(grant=grant,target=linked,purpose="Read the linked instructions."))
+                  self.assertEqual(second["data"]["artifact"],guidance)
+                  self.assertEqual(second["data"]["record"]["release"],linked)
+                  self.assertEqual(self.uses(),before+2)
+                  rec=[r for r in reader.records if r["call_id"] in ("acquire","acquire-skill")]
+                  agent_studio_turn.recheck(self.agent,rec,current=reader.current)
+                  self.assertEqual(self.uses(),before+2)
+                  # Explicit incorrect grant and version remain signed server denials.
+                  app=rec[0]["plan"]["app"]
+                  client=agent_apps.Client(self.agent,self.wire)
+                  contract=client.describe(app,desc,source_check=True)
+                  for bad in (dict(args,grant="0"*64),dict(args,target=release[:-1]+"2")):
+                      with self.assertRaises((self.http_error,ValueError)):
+                          client.call(app,contract,bad,request_id=agent_apps.request_id(),source_check=True)
+                  self.assertEqual(self.uses(),before+2)
+                  self.lost=True
+                  old=perform("call","lost",lambda p:p["tool"]["name"]=="acquire_tool",
+                              dict(args,purpose="A separate explicit read with a lost reply."))
+                  self.assertEqual(old["state"],"confirmed_status_only")
+                  self.assertNotIn("data",old)
+                  self.assertEqual(self.uses(),before+3)
+                  self.assertEqual(len([p for p in self.calls if p["action"]=="apps" and
+                                       p["data"].get("action")=="call" and p["data"].get("tool")=="acquire_tool" and
+                                       p["data"].get("arguments",{}).get("purpose")=="A separate explicit read with a lost reply."]),1)
+                  self.no_install()
+                  # Withdrawal of the exact dependency also retires the linked skill.
+                  self.f.a.withdraw(int(release.split(":")[1]),grant=self.f.grants[0],operation="withdraw-native-source")
+                  for record in rec:
+                      with self.assertRaises((self.http_error,ValueError,OSError)):
+                          agent_studio_turn.recheck(self.agent,[record],current=reader.current)
+                  self.assertEqual(self.uses(),before+3)
+                  self.no_install()
+                  print("NATIVE_APPROVED_ACQUISITION",dict(exact_artifacts=2,denied=2,current_rechecks=2,
+                      retired_source_and_dependency=2,lost_status_only=1,audited=3,installed=0),flush=True)
+          
+              def test_ordinary_private_worker_selects_and_reads_actual_artifact_next_turn(self):
+                  source=source_tool()
+                  release=self.approve(source,"ordinary-approved-source")
+                  route="llama:private-studio"
+                  with self.agent.store(write=True) as db:
+                      agent_inference.grant(db,self.agent.actor,route=route,private=True,calls=30,payer="own")
+                  self.agent.prefer(route)
+                  self.agent.continuation(dict(route=route,effort="low",steps=15,budget_micros=0,studio_actions=["apps"]))
+                  goal=self.agent.goal(f"Read the already discovered approved release {release} about preserving capitalization.")
+                  model=self.enterContext(patch.object(agent_models,"complete",new_callable=NativeMemoryFixture))
+                  def choose(name, operation=None, text="", check=lambda _data:None):
+                      def next_model(_route,prompt,**kw):
+                          packet=json.loads(prompt)
+                          check(packet)
+                          key,=[k for k,v in packet["methods"].items() if v["name"]==name and
+                                (operation is None or v.get("operation")==operation)]
+                          return json.dumps(dict(action=key,text=text,next="keep")),(30,8)
+                      return next_model
+                  def step(answer=None):
+                      if answer is not None:
+                          model.side_effect=answer
+                      return Agent(self.agent.path).run(goal=goal,steps=1)
+                  def paired(decision):
+                      self.assertEqual(step(decision)["state"],"ready")
+                      self.assertEqual(step()["state"],"ready")
+                  paired(choose("catalog"))
+                  paired(choose("inspect_app"))
+                  # The exact release was discovered previously. Use the ordinary
+                  # existing 16-step allowance; obtain a current signed board grant now.
+                  paired(choose("inspect_operation","acquire_tool"))
+                  paired(choose("inspect_operation","opportunities"))
+                  selections={}
+                  def grant_check(packet):
+                      board=packet["studio_observations"][-1]
+                      self.assertEqual(board["result"]["tool"],"opportunities")
+                      selections["grant"]=board["result"]["data"]["grant"]
+                      self.assertEqual(selections["grant"],self.f.grants[1])
+                  paired(choose("opportunities"))
+                  before=self.uses()
+                  def acquire(_route,prompt,**kw):
+                      packet=json.loads(prompt)
+                      grant_check(packet)
+                      key,=[k for k,v in packet["methods"].items() if v["name"]=="acquire_tool"]
+                      return json.dumps(dict(action=key,text=dict(grant=selections["grant"],target=release,
+                                                 purpose="Inspect the exact approved implementation."),next="keep")),(30,8)
+                  paired(acquire)
+                  def finish(_route,prompt,**kw):
+                      item=json.loads(prompt)["studio_observations"][-1]
+                      self.assertEqual((item["source"],item["audience"]),("studio_tool","agent_private"))
+                      self.assertEqual(item["result"]["data"]["artifact"],source)
+                      self.assertEqual(item["result"]["data"]["record"]["release"],release)
+                      return json.dumps(dict(action="answer",text="I read the approved implementation.",next="keep")),(30,8)
+                  self.assertEqual(step(finish)["text"],"I read the approved implementation.")
+                  self.assertEqual(model.call_count,7)
+                  self.assertEqual(self.uses(),before+1)
+                  self.no_install()
+                  with self.agent.store() as db:
+                      self.assertNotIn(source["source"],str([tuple(r) for r in db.execute("SELECT value,receipt FROM checkpoints WHERE goal=?",(goal,))]))
+                  print("ORDINARY_NATIVE_ACQUISITION",dict(model_turns=7,exact_private_next_context=True,installed=0),flush=True)
+          
+              def test_unchecked_audited_operations_are_not_offered(self):
+                  # Keep all existing ordinary read consumers' conservative boundary.
+                  for write,fresh,recheck,expected in ((False,False,None,False),(True,False,lambda *_:True,False),
+                                                      (False,True,lambda *_:True,False),(False,False,lambda *_:True,True)):
+                      tool=app_native.Tool("audit","Audit","Fixture",lambda *_:None,
+                          write=write,fresh=fresh,channel="board",command="fetch",operation=True,recheck=recheck)
+                      self.assertFalse(tool.readable)
+                      self.assertEqual(agent_studio_turn._safe_tool(tool.describe()),expected)
+                  # Provider metadata is never an attestation by Studio. The normal
+                  # directory also filters third-party catalog rows before native plans.
+                  fake=dict(name="external",native=False,effect="read",fresh=False,
+                            source_check=True,protocol=dict(operation=True))
+                  self.assertNotIn("source_check",app_discovery._public(fake))
+                  self.assertNotIn("protocol",app_discovery._public(fake))
+                  self.assertNotIn("source_check",app_discovery._public(dict(fake,native=True,source_check="true")))
+          
+              def test_large_approved_artifact_keeps_existing_app_limit_and_sdk_transfer(self):
+                  artifact=dict(source_tool(),source="def preserve(label):\n    return label\n# "+"x"*22500)
+                  release=self.approve(artifact,"native-oversize-approved")
+                  client=agent_apps.Client(self.agent,self.wire)
+                  app,=client.catalog(app_knowledge.APP.id)["items"]
+                  item,=[v for v in client.tools(app,"acquire_tool")["items"] if v["name"]=="acquire_tool"]
+                  contract=client.describe(app,item,source_check=True)
+                  before=self.uses()
+                  request=agent_apps.request_id()
+                  with self.assertRaises((self.http_error,ValueError,OSError)):
+                      client.call(app,contract,dict(grant=self.f.grants[1],target=release,purpose="Inspect large source."),
+                                  request_id=request,source_check=True)
+                  receipt=client.receipt(app,request)
+                  self.assertEqual(receipt["state"],"not_recorded")
+                  self.assertNotIn("data",receipt)
+                  self.assertEqual(self.uses(),before)
+                  actual=self.f.b.fetch(release,grant=self.f.grants[1],purpose="Explicit transfer of full source.")
+                  self.assertEqual(actual["artifact"],artifact)
+                  self.assertEqual(self.uses(),before+1)
+                  self.no_install()
+                  print("NATIVE_LARGE_SOURCE",dict(app_no_receipt=True,app_audit_delta=0,
+                        sdk_full_bytes=len(artifact["source"].encode()),sdk_audit_delta=1),flush=True)
+          PYFIX
+          test "$(git -C source hash-object tests/test_native_acquisition_candidate.py)" = d6638d4b172c00dccbba5f21c51f2f50f3b885e7
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo create_main_cluster = false | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases=[["tests.test_native_acquisition_candidate.NativeAcquisition.test_exact_explicit_acquisition_current_grant_dependencies_loss_and_no_install",1],["tests.test_native_acquisition_candidate.NativeAcquisition.test_ordinary_private_worker_selects_and_reads_actual_artifact_next_turn",1],["tests.test_native_acquisition_candidate.NativeAcquisition.test_unchecked_audited_operations_are_not_offered",1],["tests.test_native_acquisition_candidate.NativeAcquisition.test_large_approved_artifact_keeps_existing_app_limit_and_sdk_transfer",1],["tests.test_app_skills.SignedSkills.test_signed_guidance_needs_review_and_is_never_executed_on_read",1],["tests.test_app_skills.SignedSkills.test_signed_generic_source_and_referenced_skill_are_only_read_on_explicit_selection",1],["tests.test_agent_studio_turn.Turn.test_unfamiliar_signed_app_is_selected_and_private_result_is_receipt_bound",1],["tests.test_agent_studio_turn.Turn.test_native_read_receipt_recovers_status_only_after_repeated_transport_loss",1],["tests.test_agent_studio_turn.Turn.test_withdrawn_source_blocks_next_model_even_when_receipt_still_succeeded",1],["tests.test_agent_tool_menus.AppMenus.test_native_directory_keeps_reads_and_follows_without_offering_changes",1]]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          assert suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          def flat(suite):
+              for case in suite:
+                  if isinstance(case,unittest.TestSuite): yield from flat(case)
+                  else: yield case.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids)),(name,ids)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git hash-object tests/test_native_acquisition_candidate.py)" = d6638d4b172c00dccbba5f21c51f2f50f3b885e7
+          rm tests/test_native_acquisition_candidate.py
+          test "$(git hash-object 'studio/app_native.py')" = 22fab1fe60c812dba1f9648dca3a066978a1f131
+          test "$(git hash-object 'studio/org_app_results.py')" = c58917804f74941ee728ff5c4d4c8f0cdd7d2ce1
+          test "$(git hash-object 'studio/agent_studio_turn.py')" = 8fb3cbe46f4e459f6001db4260964a6dec30bd10
+          test "$(git hash-object 'studio/app_knowledge.py')" = 7dac406b5f23aae66bd9159726d538cd310967c4
+          test "$(git hash-object 'studio/app_discovery.py')" = 18e40443d9194a9d60abab9296cce3e3dc27e8ca
+          git restore -- studio/app_native.py studio/org_app_results.py studio/agent_studio_turn.py studio/app_knowledge.py studio/app_discovery.py
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$expected" bash "$work/run-local.sh"
