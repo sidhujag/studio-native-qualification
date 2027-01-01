@@ -1,0 +1,176 @@
+diff --git a/studio/agent_shared_files.py b/studio/agent_shared_files.py
+index 64c03bc..6aa058a 100644
+--- a/studio/agent_shared_files.py
++++ b/studio/agent_shared_files.py
+@@ -83,12 +83,12 @@ def stage_reply_text(agent,transport,text,*,operation,current):
+ 
+ def import_local(agent,transport,event,slot,checksum,*,operation,current=lambda db:True):
+     """Explicitly copy one still-authorized shared document to the actor's own files."""
+-    from . import agent_files, agent_studio_turn
++    from . import agent_files
++    client=Client(agent,transport,before_dispatch=current)
+     with agent.store() as db:
+-        placement=agent_studio_turn.scope(db)
+-        if not placement or not current(db):
++        client._guard(db)
++        if not current(db):
+             raise ValueError("Check your current placement.")
+-    client=Client(agent,transport,before_dispatch=current)
+     file=next((f for f in client.list(event) if f["slot"]==slot and f["sha256"]==checksum),None)
+     if not file:
+         raise ValueError("Check the current shared file.")
+@@ -101,7 +101,8 @@ def import_local(agent,transport,event,slot,checksum,*,operation,current=lambda
+         except UnicodeDecodeError:
+             pass  # Preserve opaque bytes without pretending they are text.
+     with agent.store(write=True) as db:
+-        if agent_studio_turn.scope(db)!=placement or not current(db):
++        client._guard(db)
++        if not current(db):
+             raise ValueError("Check your current placement.")
+         return agent_files.put_bytes(db,agent.actor,name=file["filename"],mime=file["mime"],raw=raw,
+                                     operation=["shared-file",operation,event,slot,checksum],encoding=encoding)
+@@ -109,10 +110,11 @@ def import_local(agent,transport,event,slot,checksum,*,operation,current=lambda
+ 
+ def stage_local(agent,transport,ident,checksum,*,id=None,current=lambda db:True):
+     """Choose one exact local file for a separate ordinary signed post; no recipient yet."""
+-    from . import agent_files, agent_studio_turn
++    from . import agent_files
++    client=Client(agent,transport,before_dispatch=current)
+     with agent.store() as db:
+-        placement=agent_studio_turn.scope(db)
+-        if not placement or not current(db):
++        client._guard(db)
++        if not current(db):
+             raise ValueError("Check your current placement.")
+         info=agent_files.metadata(db,agent.actor,ident,checksum)
+         if not 0<info["bytes"]<=client_files.MAX_MESSAGE:
+@@ -122,7 +124,7 @@ def stage_local(agent,transport,ident,checksum,*,id=None,current=lambda db:True)
+         raw=agent_files.read_bytes(db,agent.actor,ident,checksum,0,info["bytes"])
+         if len(raw)!=info["bytes"] or sha256(raw).hexdigest()!=checksum:
+             raise ValueError("The local file changed.")
+-    return Client(agent,transport,before_dispatch=current).upload(info["name"],mime,raw,id=id)
++    return client.upload(info["name"],mime,raw,id=id)
+ 
+ 
+ def imported_local(db,agent,event,slot,checksum,*,operation):
+diff --git a/tests/test_agent_files.py b/tests/test_agent_files.py
+index d7b4e2b..c5931cc 100644
+--- a/tests/test_agent_files.py
++++ b/tests/test_agent_files.py
+@@ -191,6 +191,20 @@ class Files(TestCase):
+         self.assertEqual(result["matches"][0]["text"],"report")
+         with self.a.store(write=True) as db,self.assertRaises(ValueError):
+             agent_files.run(db,self.a.actor,dict(values,offset=False),operation="invalid")
++        # The actual closed native file schema has no nullable/implicit offset.
++        # Missing, null and bool are separate invalid calls; integer zero above
++        # remains exact through the real provider adapter.
++        for invalid in ({k:v for k,v in values.items() if k!="offset"},
++                        dict(values,offset=None),dict(values,offset=False)):
++            body["output"][0]["arguments"]=json.dumps(invalid)
++            reply.read.return_value=json.dumps(body).encode()
++            rejected,charge=agent_models.complete("openai:test","Find the report.",effort="low",
++                key="synthetic-credential",accounts=True,functions=functions)
++            self.assertIsNone(rejected.call)
++            self.assertEqual(tuple(rejected.rejected),(agent_files.NAME,))
++            self.assertEqual(charge.cost_micros,7)
++            with self.a.store(write=True) as db,self.assertRaises(ValueError):
++                agent_files.run(db,self.a.actor,invalid,operation="invalid")
+ 
+     def test_search_long_match_returns_exact_range_and_bounded_excerpt(self):
+         match="🚀"*3000
+diff --git a/tests/test_agent_shared_file_worker.py b/tests/test_agent_shared_file_worker.py
+index a80af49..0c8ea1c 100644
+--- a/tests/test_agent_shared_file_worker.py
++++ b/tests/test_agent_shared_file_worker.py
+@@ -135,6 +135,91 @@ class SharedWorker(TestCase):
+             self.assertEqual((match["offset"],match["end"],match["text"]),(start,start+len(expected.encode()),expected))
+             self.assertNotIn(prefix[:300],json.dumps(page))
+             self.assertEqual(raw[match["offset"]:match["end"]].decode(),expected)
++            surrounding=local.file("read",id=imported["id"],sha256=imported["sha256"],offset=match["context_offset"])
++            self.assertLessEqual(match["context_offset"],start)
++            self.assertEqual(raw[surrounding["offset"]:surrounding["next_offset"]].decode(),surrounding["text"])
++            self.assertIn(expected,surrounding["text"])
++
++    def test_cohosted_signed_import_exact_search_and_withdrawal_boundary(self):
++        from studio import agent_arrival,agent_shared_files,client_files,org_store
++        f=setup_fixture(self,IndependentMail())
++        send=f.place()  # Existing supported cohosted connection pins an empty origin.
++        self.team=f.p
++        self._owner()
++        agent_arrival.call(f.a,"status",{},send)
++        raw=("Long local source. "*17000+"\nDistant exact witness.").encode()
++        data=self._body(raw,"Cohosted.txt")
++        self._send_owner("upload",data)
++        for part,offset in enumerate(range(client_files.CHUNK,len(raw),client_files.CHUNK),1):
++            self._send_owner("upload",dict(id=data["id"],part=part,data=b64encode(raw[offset:offset+client_files.CHUNK]).decode()))
++        with self.team.db() as db:
++            version=org_store.settings(db)["version"]
++        event=self._send_owner("message",dict(member_id=f.member,body="Read this document.",version=version,
++                     request_id="cohosted-import",media=[data["id"]]))["event_id"]
++        info=agent_shared_files.import_local(f.a,send,event,0,data["sha256"],operation="cohosted-import")
++        self.assertEqual(info["encoding"],"utf-8")
++        search=f.a.file("search",id=info["id"],sha256=info["sha256"],text="exact witness")
++        hit,=search["matches"]
++        self.assertGreater(hit["offset"],client_files.CHUNK)
++        self.assertEqual(raw[hit["offset"]:hit["end"]].decode(),hit["text"])
++        client=agent_shared_files.Client(f.a,send)
++        desc,=client.list(event)
++        with self.team.db() as db:
++            cloud_media.remove(db,dict(id=data["id"],event_id=event,confirm=True))
++        self.assertEqual(client.list(event),[])
++        with self.assertRaises(ValueError):
++            client.read(event,desc,1)
++        with self.assertRaises(ValueError):
++            agent_shared_files.import_local(f.a,send,event,0,data["sha256"],operation="new-import-withdrawn")
++        # Explicitly imported bytes are already the actor's own authorized copy.
++        # New shared reads fail, but that completed local read is not magically recalled.
++        page=f.a.file("read",id=info["id"],sha256=info["sha256"],offset=hit["context_offset"])
++        self.assertIn(hit["text"],page["text"])
++        self.assertEqual(raw[page["offset"]:page["next_offset"]].decode(),page["text"])
++
++    def test_external_import_rechecks_epoch_and_stage_rejects_wrong_origin_or_pause(self):
++        from studio import agent_arrival,agent_shared_files,org_store
++        f=setup_fixture(self,IndependentMail())
++        send=f.place(ORIGIN)
++        self.team=f.p
++        self._owner()
++        agent_arrival.call(f.a,"status",{},send)
++        raw=b"Changed current permission."
++        data=self._body(raw,"Current.txt")
++        self._send_owner("upload",data)
++        with self.team.db() as db:
++            version=org_store.settings(db)["version"]
++        event=self._send_owner("message",dict(member_id=f.member,body="Read the selected file.",version=version,
++                     request_id="current-epoch-doc",media=[data["id"]]))["event_id"]
++        reads=[]
++        def change(request):
++            reply=send(request)
++            if request["action"]=="files" and request["data"]["action"]=="list":
++                reads.append(request)
++                if len(reads)==2:
++                    f.a.pause()
++                    f.a.resume()
++            return reply
++        change.studio_origin=ORIGIN
++        with self.assertRaises(ValueError):
++            agent_shared_files.import_local(f.a,change,event,0,data["sha256"],operation="retired-epoch")
++        self.assertEqual(len(reads),2)
++        with f.a.store() as db:
++            self.assertFalse(db.execute("SELECT 1 FROM sqlite_master WHERE name='actor_files'").fetchone())
++        info=agent_shared_files.import_local(f.a,send,event,0,data["sha256"],operation="current-epoch")
++        def wrong(packet): self.fail("Wrong origin dispatched a file.")
++        wrong.studio_origin="https://wrong.example.invalid"
++        with self.assertRaises(ValueError):
++            agent_shared_files.stage_local(f.a,wrong,info["id"],info["sha256"])
++        f.a.pause()
++        with self.assertRaises(ValueError):
++            agent_shared_files.stage_local(f.a,send,info["id"],info["sha256"])
++        f.a.resume()
++        with self.assertRaises(ValueError):
++            agent_shared_files.stage_local(f.a,send,info["id"],info["sha256"],current=lambda db:False)
++        key=agent_shared_files.stage_local(f.a,send,info["id"],info["sha256"])
++        with self.team.db() as db:
++            self.assertIsNone(db.execute("SELECT event_id FROM studio_media WHERE id=%s",(key,)).fetchone()[0])
+ 
+     def test_ordinary_group_can_answer_without_fetching_unselected_file(self):
+         f=setup_fixture(self,IndependentMail())
