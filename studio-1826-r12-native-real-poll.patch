@@ -1,0 +1,60 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -18115,8 +18115,8 @@
+   assert.equal(posts.length,1);
+ });
+ 
+-async function taskChat(t,width=1180,long=false,duplicate=false,{wheel=false,rasterScreenshot=false,streamed=false}={}){
+-  const shell=await (streamed?streamPortal(t,{width,wheel,rasterScreenshot}):portal(t,{width,wheel,rasterScreenshot}));
++async function taskChat(t,width=1180,long=false,duplicate=false,{wheel=false,rasterScreenshot=false,streamed=false,nativeClock=false}={}){
++  const shell=await (streamed?streamPortal(t,{width,wheel,rasterScreenshot,nativeClock}):portal(t,{width,wheel,rasterScreenshot,nativeClock}));
+   const {p,open,handlers}=shell;
+   const names={owner:"Owner",eng:"Sam","dev-1":"Alex Reed",coordinator:"Aster"};
+   const key="peer:31",title="Reproduce the wallet sync delay on Android";
+@@ -67722,7 +67722,13 @@
+ });
+ for(const width of [320,1180])for(const kind of ["audio","video"])
+ test("Shared Media · native player retains exact file identity "+kind+" "+width,async t=>{
+- const {p,handlers,posts,kept}=await taskChat(t,width);await pauseAfterSetup(p);
++ const {p,handlers,posts,kept}=await taskChat(t,width,false,false,{nativeClock:true});
++ // Use the existing real browser poll while a native decoder is playing.
++ // The normal Shared refresh aperture is 12s plus the 3.5/7s chat poll.
++ const accepted=(op,predicate)=>p.waitForResponse(async response=>{
++   if(new URL(response.url()).searchParams.get("op")!==op||!response.ok())return false;
++   return predicate(await response.json());
++ },{timeout:24000});
+  const video=kind==="video",wav=silence().buffer,clip=video?await recordedChatFixture(p,160,90):{size:wav.length,data:wav.toString("base64")};
+  const ids=["fixture-recording-one","fixture-recording-two","fixture-recording-three"],type=video?"video/webm":"audio/wav",ext=video?"webm":"wav";
+  const media=ids.map(id=>({id,mime:type,size:clip.size}));
+@@ -67773,13 +67779,18 @@
+  const roster=handlers.snapshot().members,oldMessages=handlers.messages,snapshot=handlers.snapshot;
+  const retiring=roster.find(m=>m.id==="eng");assert.ok(retiring);
+  const formerName="Samuel";
++ const snapshotRead=accepted("snapshot",d=>Array.isArray(d.members)&&!d.members.some(m=>m.id==="eng"));
++ const chatRead=accepted("messages",d=>d.member==="eng"&&d.names?.eng===formerName);
++ const shelfRead=accepted("thread_files",d=>d.category==="media"&&d.items?.length===2&&d.items.every(m=>m.byline===formerName));
++ const acceptedRetirement=Promise.all([snapshotRead,chatRead,shelfRead]);const retireAt=performance.now();
+  // Reparent the active child in the same accepted retirement snapshot.
+  roster.find(m=>m.id==="dev-1").manager_id="coordinator";
+  roster.splice(roster.indexOf(retiring),1);
+  handlers.snapshot=()=>{const current=snapshot();return {...current,version:current.version+1};};
+  handlers.messages=(...args)=>{const current=oldMessages(...args);return current.member==="eng"?{...current,names:{eng:formerName}}:current;};
+  first.byline=other.byline=formerName;
+- await p.clock.fastForward(16000);
++ const acceptedReads=await acceptedRetirement;
++ console.log("SHARED_NATIVE_POLL_RETIREMENT",JSON.stringify({width,kind,elapsedMs:Math.round(performance.now()-retireAt),status:acceptedReads.map(r=>r.status())}));
+  await p.waitForFunction(()=>[...document.querySelectorAll("#side-shared .shelf-jump")].every(b=>b.ariaLabel.includes("Samuel"))&&
+    document.querySelectorAll("#side-shared .shelf-jump").length===3);
+  await p.waitForFunction(()=>document.querySelector('#messages [data-message="81"] .message-byline strong')?.textContent==="Samuel");
+@@ -67791,7 +67802,9 @@
+  assert.equal(await rows.nth(1).locator(kind).evaluate(e=>e===document.activeElement),true);
+  // Retain the original exact sibling removal and source-control assertions.
+  await retained.evaluate(e=>e.pause());
+- first.media.shift();await p.clock.fastForward(16000);await rows.nth(2).waitFor({state:"detached"});
++ const siblingRead=accepted("thread_files",d=>d.category==="media"&&d.items?.find(m=>m.id===81)?.media?.length===1);
++ const removalAt=performance.now();first.media.shift();const acceptedRemoval=await siblingRead;console.log("SHARED_NATIVE_POLL_REMOVAL",JSON.stringify({width,kind,elapsedMs:Math.round(performance.now()-removalAt),status:acceptedRemoval.status()}));
++ await rows.nth(2).waitFor({state:"detached"});
+  assert.ok(await retained.evaluate(el=>el.isConnected&&el===document.activeElement));
+  const after=await rows.locator(kind).evaluateAll(es=>es.map(e=>e.getAttribute("aria-label")));
+  const opened=posts.filter(r=>r.op==="media"&&r.body.part===0).map(r=>[r.body.event_id,r.body.id]);

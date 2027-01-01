@@ -1,0 +1,189 @@
+name: "Studio ordinary signed inbox batch parity"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-ordinary-inbox-batch-native.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [focal, concurrent, media, mail, replay]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          STUDIO_QUAL_HEAD=cb6d2f9a6ae92e65a2da806bf5d818b7f57d3b8f
+          STUDIO_QUAL_TREE=36976781ae2d521fd00602a74fc66284ae894622
+          expected=36976781ae2d521fd00602a74fc66284ae894622
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          while read -r path sha; do test "$(git -C source hash-object "$path")" = "$sha"; done <<'PINS'
+          studio/org_arrival_mail.py 8d570703c9392b52c8994153db4bbce36f4c3a28
+          studio/org_arrivals.py cb8a279ce177a30a4f399e2d5ea6f95274292888
+          studio/org_replies.py 1a121f51811993d21fbaf596e7518e45544bb987
+          studio/org_chat_sources.py 75e72ae75a47195e99b19709b3e2a64b4c3737e9
+          studio/org_chat.py cc13d733d36d19a02d316c477b571ecdc41cfb5e
+          studio/org_peer_access.py 7e5863ca7129aaa157b1b8fd2bf72274d08f8f32
+          studio/org_agent_history.py 1167166126faa3fa86219b77d24c91543c08266d
+          studio/org_arrival_media.py ecebc2a6ba2f25eeb60e2c0a6a4aef93fd110740
+          studio/pg_org.py fdf1679dd2047190cc9f7d4fd486f872e0f2b9db
+          tests/test_event_replay.py 982d67bfaded123863a40d0f785cc196d7f27e33
+          tests/test_agent_chat.py 1ec5a9a26cd2fdf0cb34829310ee10d7060443f8
+          tests/test_native_inbox_buffer.py b92e55cb315bc55dafdf8ccb5fc930ef984d75cd
+          tests/test_native_inbox_scope.py 9fa8d6d4990ca2a211d36758bbc4d676fe8ffea8
+          tests/test_inbox_card_scope.py 2721b02f4b6508a28039aef82ba67a595cd8897a
+          tests/test_arrival_media.py 70497731ef9e919e9e4feea886ea0ca12264f9a1
+          tests/test_arrival_mail.py 6f8625199aa335d069a61d3591b9fa4830ccb736
+          tests/test_replay_route_pages.py c2c6ff8ad28461852c515c84e01c78c07c93fcd2
+          tests/test_arrival_exact_inbox.py bdc47edfdbf0b703d7062eb494e5baa755c6062c
+          tests/test_exact_mail_scope.py b63462760cc158422dceb2a8713609fcb54f8d9c
+          tests/native_pg_metrics.py adc0b575bd8906efa9782f8023256431e308cbdc
+          tests/borrowed_fixture.py 1150cfa0b2436f22a2fd49854be2ad0ca1750d9f
+          PINS
+          test "$(git -C source write-tree)" = "$expected"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git hash-object "$ci/studio-ordinary-inbox-batch-test.py")" = cbf14cec7095c2e3755ec90c762de0845f56e804
+          cp "$ci/studio-ordinary-inbox-batch-test.py" source/tests/test_ordinary_inbox_batch.py
+          cd source
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          patch=json.loads(r'''{"path":"studio/org_arrival_mail.py","pre":"8d570703c9392b52c8994153db4bbce36f4c3a28","post":"a504394186c990294ef54898a107f05696e756a6","changes":[["from itertools import chain\n",""],["        rows = cursor if exact else chain.from_iterable(iter(lambda: cursor.fetchmany(limit or _PAGE), []))\n        # Exact signed stamp requests bound the selected rows. Normal inbox and\n        # cursor replay keep their original streaming checks.\n        current=None\n        if replay_after is not None and candidates is not None and not media:\n            rows=list(rows)\n            current=_current_direct(db,now,[r for r in rows\n                if r[\"thread\"]==(\"dm:\"+actor if r[\"sender\"]==\"owner\" else org_chat.pair(actor,r[\"sender\"]))\n                and r[\"sender\"]!=actor])","        current=None\n        def current_batch(rows):\n            return _current_direct(db,now,[r for r in rows\n                if r[\"thread\"]==(\"dm:\"+actor if r[\"sender\"]==\"owner\" else org_chat.pair(actor,r[\"sender\"]))\n                and r[\"sender\"]!=actor])\n\n        def batches():\n            nonlocal current\n            for batch in iter(lambda: cursor.fetchmany(limit or _PAGE), []):\n                # Ordinary inbox uses the same exact source checks as signed\n                # stamp replay, bounded to the already fetched page batch.\n                if replay_after is None:\n                    current=current_batch(batch)\n                yield from batch\n\n        rows = cursor if exact else batches()\n        if replay_after is not None and candidates is not None and not media:\n            rows=list(rows)\n            current=current_batch(rows)"]]}''')
+          path=Path(patch["path"])
+          s=path.read_text()
+          for old,new in patch["changes"]:
+              assert s.count(old)==1
+              s=s.replace(old,new,1)
+          path.write_text(s)
+          PY
+          test "$(git hash-object studio/org_arrival_mail.py)" = a504394186c990294ef54898a107f05696e756a6
+          test "$(git hash-object tests/test_ordinary_inbox_batch.py)" = cbf14cec7095c2e3755ec90c762de0845f56e804
+          test "$(git diff --name-only)" = studio/org_arrival_mail.py
+          test "$(git ls-files --others --exclude-standard)" = tests/test_ordinary_inbox_batch.py
+          cd "$work"
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo create_main_cluster = false | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          lanes={"focal":[["tests.test_ordinary_inbox_batch.OrdinaryInboxBatch",2],["tests.test_native_inbox_buffer.NativeInboxBuffer",1]],"concurrent":[["tests.test_native_inbox_scope.InboxScope",6],["tests.test_native_inbox_scope.GroupInboxScope",1],["tests.test_inbox_card_scope.InboxCardScope",2]],"media":[["tests.test_arrival_media.Mail",10],["tests.test_arrival_media.Portal",3],["tests.test_arrival_media.ReservationScale",1]],"mail":[["tests.test_arrival_mail.Mail",23],["tests.test_arrival_exact_inbox.ExactInbox",1],["tests.test_exact_mail_scope.ExactMailScope",2]],"replay":[["tests.test_event_replay.Events",10],["tests.test_replay_route_pages.ChronologicalRoutes",2]]}
+          assert sum(n for v in lanes.values() for _,n in v)==64
+          cases=lanes[os.environ["LANE"]]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          assert suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          def flat(suite):
+              for case in suite:
+                  if isinstance(case,unittest.TestSuite): yield from flat(case)
+                  else: yield case.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids)),(name,ids)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git hash-object studio/org_arrival_mail.py)" = a504394186c990294ef54898a107f05696e756a6
+          test "$(git hash-object tests/test_ordinary_inbox_batch.py)" = cbf14cec7095c2e3755ec90c762de0845f56e804
+          git checkout -- studio/org_arrival_mail.py
+          rm tests/test_ordinary_inbox_batch.py
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$expected" bash "$work/run-local.sh"
