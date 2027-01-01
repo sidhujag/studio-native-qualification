@@ -1,0 +1,39 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -71849,11 +71849,30 @@
+    await p.waitForFunction(()=>recordingPlays.length===1);
+    await newer.locator("audio").evaluate(e=>e.pause());
+    await older.locator(".preview").press("Enter");await started.promise;
+-   // Real native controls: Play from the existing focused player, not a
+-   // scripted play() call. The observed second play is mandatory.
+-   const player=newer.locator("audio");
+-   await player.focus();await p.keyboard.press("Space");
+-   await p.waitForFunction(()=>recordingPlays.length===2);
++   // Diagnostic only: real trusted native media control interaction. A
++   // browser may consume its controls inside closed native shadow, so a DOM
++   // target event is diagnostic, not a substitute for actual media state.
++   const player=newer.locator("audio");await player.hover();
++   const aperture=await player.boundingBox();assert.ok(aperture&&aperture.width>80&&aperture.height>20);
++   await player.evaluate(e=>{
++     window.recordingInput=[];
++     for(const type of ["pointerdown","pointerup","mousedown","mouseup","click","keydown","keyup","play","playing","pause"]){
++       document.addEventListener(type,event=>{
++         recordingInput.push({type,trusted:event.isTrusted,target:event.target.nodeName,
++           exact:event.target===e,path:event.composedPath().includes(e),paused:e.paused});
++       },true);
++     }
++   });
++   console.log("NATIVE_MEDIA_BEFORE",JSON.stringify({aperture,state:await player.evaluate(e=>({
++     paused:e.paused,ready:e.readyState,controls:e.controls,dir:getComputedStyle(e).direction,
++     focused:document.activeElement===e,hit:document.elementFromPoint(e.getBoundingClientRect().left+20,e.getBoundingClientRect().top+e.getBoundingClientRect().height/2)?.nodeName
++   })),raster:(await player.screenshot()).toString("base64")}));
++   await player.click({position:{x:20,y:aperture.height/2}});
++   try{await p.waitForFunction(()=>recordingPlays.length===2);}
++   finally{console.log("NATIVE_MEDIA_AFTER",JSON.stringify({events:await p.evaluate(()=>recordingInput),
++     plays:await p.evaluate(()=>recordingPlays),state:await player.evaluate(e=>({paused:e.paused,ready:e.readyState,focused:document.activeElement===e})),
++     raster:(await player.screenshot()).toString("base64")}));}
++   assert.ok(await player.evaluate(e=>!e.paused),"Native Play must actually resume the newer recording.");
+  }else{
+    await older.locator(".preview").press("Enter");await started.promise;
+    await newer.locator(".preview").press("Enter");await newer.locator("audio").waitFor();
