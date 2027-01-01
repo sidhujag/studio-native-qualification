@@ -1,0 +1,174 @@
+name: "Studio exact actor-owned notepad ABA exact paired"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-notepad-1898-aba-paired.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 41ae00f706dee0688bc9772b131ed33a845e693a
+  STUDIO_QUAL_TREE: 3390e3c67fd73c5700ab6913cf60c102a513e8a4
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [baseline, candidate]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-cpu-actor-scope.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          EXPECTED_TREE="$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object tests/test_agent_live_optional_arguments.py)" = e4997c9f274d40b2a2cab51ce57c0621a5f76eda
+          test "$(git -C source hash-object tests/test_agent_notepad.py)" = 3c822a8abcb864574749318d1137a8bc46b06814
+          test "$(git -C source hash-object tests/test_meet_local_recall.py)" = 1db2884942ac8bc4db550125dcded66f6c823d1d
+          test "$(git -C source hash-object studio/agent_notepad.py)" = 4d5da0dd2105d91481e62d7b80a0b00a8cc98915
+          test "$(git -C source hash-object studio/agent_inference.py)" = 2140ee7e6bdadc5493cb6c95820d266a5d060d6d
+          test "$(git -C source hash-object studio/agent_live.py)" = 0a47a63f6261dd3a78e4d7f3ffb25548d3ec5656
+          test "$(git -C source hash-object studio/agent_live_sdk.py)" = 6b846cf46c980582a2cab2a98500407aa45c97c3
+          test "$(git -C source hash-object studio/agent_recall.py)" = a3209f33018164f665c6a6941d05564a4b93aaf0
+          test "$(git -C source hash-object studio/agent_memory.py)" = faefc432d88e57455427f78ea4a0b1767c4dfbfe
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          restore_source(){
+            git checkout -- studio/agent_notepad.py studio/agent_memory.py studio/agent_live.py studio/agent_recall.py tests/test_agent_notepad.py
+            git diff --exit-code
+            test -z "$(git status --porcelain)"
+          }
+          trap restore_source EXIT
+          "$CI_WORK/venv/bin/python" -B - <<'OVERLAY'
+          import json,os
+          from pathlib import Path
+          packet=json.loads("{\"base\":\"41ae00f706dee0688bc9772b131ed33a845e693a\",\"tree\":\"3390e3c67fd73c5700ab6913cf60c102a513e8a4\",\"source\":[{\"path\":\"studio/agent_notepad.py\",\"before\":\"4d5da0dd2105d91481e62d7b80a0b00a8cc98915\",\"edits\":[{\"old\":\"    if expected is not _UNSET and expected != _stamp(old):\",\"new\":\"    if expected is not _UNSET and expected != _stamp(db,old):\"},{\"old\":\"    return {\\\"id\\\": ID, \\\"updated\\\": True}\\n\\n\\ndef _stamp(row):\\n    return digest(list(row)) if row else None\\n\\n\\ndef stamp(db):\\n    return _stamp(db.execute(\\\"SELECT text,provenance FROM memories WHERE id=?\\\",(ID,)).fetchone())\",\"new\":\"    # The private scratch revision survives clear/recreate and equal-text ABA.\\n    # It is not the global memory-profile revision.\\n    db.execute(\\\"UPDATE agent_mind SET notepad_revision=notepad_revision+1\\\")\\n    return {\\\"id\\\": ID, \\\"updated\\\": True}\\n\\n\\ndef _stamp(db,row):\\n    mind=db.execute(\\\"SELECT notepad_revision FROM agent_mind\\\").fetchone() if agent_memory._present(db) else None\\n    revision=mind[0] if mind else 0\\n    return digest([revision,list(row) if row else None]) if row or revision else None\\n\\n\\ndef stamp(db):\\n    return _stamp(db,db.execute(\\\"SELECT text,provenance FROM memories WHERE id=?\\\",(ID,)).fetchone())\"}]},{\"path\":\"studio/agent_memory.py\",\"before\":\"faefc432d88e57455427f78ea4a0b1767c4dfbfe\",\"edits\":[{\"old\":\"owner TEXT, revision INTEGER)\\\"\\\"\\\")\\n    db.execute(\\\"INSERT INTO agent_mind VALUES(1,0,'','[]','',0)\\\")\",\"new\":\"owner TEXT, revision INTEGER, notepad_revision INTEGER NOT NULL DEFAULT 0)\\\"\\\"\\\")\\n    db.execute(\\\"INSERT INTO agent_mind(id,enabled,profile,core,owner,revision) VALUES(1,0,'','[]','',0)\\\")\"}]},{\"path\":\"studio/agent_live.py\",\"before\":\"0a47a63f6261dd3a78e4d7f3ffb25548d3ec5656\",\"edits\":[{\"old\":\"            elif selector[\\\"open\\\"]==[agent_notepad.ID] and not pins and agent_notepad.stamp(db) is None:\\n                observed=dict(version=None,cursor=None)\",\"new\":\"            elif (selector[\\\"open\\\"]==[agent_notepad.ID] and not pins\\n                    and not db.execute(\\\"SELECT 1 FROM memories WHERE id=?\\\",(agent_notepad.ID,)).fetchone()):\\n                observed=dict(version=agent_notepad.stamp(db),cursor=None)\"}]},{\"path\":\"studio/agent_recall.py\",\"before\":\"a3209f33018164f665c6a6941d05564a4b93aaf0\",\"edits\":[{\"old\":\"def _open_binding(db,selector):\\n    return agent_store.digest([_history_binding(db,\\\"\\\",\\\"\\\"),selector[\\\"open\\\"]])\",\"new\":\"def _open_binding(db,selector):\\n    binding=[_history_binding(db,\\\"\\\",\\\"\\\"),selector[\\\"open\\\"]]\\n    from . import agent_notepad\\n    if agent_notepad.ID in selector[\\\"open\\\"]:\\n        binding.append(agent_notepad.stamp(db))\\n    return agent_store.digest(binding)\"}]}],\"fixture\":{\"path\":\"tests/test_agent_notepad.py\",\"before\":\"3c822a8abcb864574749318d1137a8bc46b06814\",\"anchor\":\"    def test_note_only_is_not_completed_work_and_invalid_note_does_not_cancel_words(self):\",\"method\":\"    def test_same_second_aba_rejects_ordinary_and_staged_stale_replacements(self):\\n        for staged in (False,True):\\n            for initial in (\\\"Original\\\",\\\"\\\"):\\n                with self.subTest(staged=staged,initial=initial):\\n                    self.write(initial,100)\\n                    def response(*args,**kwargs):\\n                        self.write(\\\"Concurrent edit\\\",100)\\n                        self.write(initial,100)\\n                        call=dict(id=\\\"edit\\\",name=agent_notepad.NAME,arguments=dict(text=\\\"Stale replacement\\\"))\\n                        return agent_models.NativeTurn(\\\"Independent answer.\\\",call),(30,8)\\n                    with self.agent.store() as db:\\n                        original_revision=agent_memory.revision(db)\\n                    with patch.object(agent_models,\\\"complete\\\",side_effect=response):\\n                        loop=dict(route=ROUTE,effort=\\\"low\\\",steps=3,budget_micros=0)\\n                        goal=self.agent.goal(\\\"Do independent work\\\",loop=loop if staged else None)\\n                        result=self.agent.run(goal=goal,steps=3) if staged else self.agent.run(goal=goal,route=ROUTE)\\n                    self.assertEqual(result[\\\"state\\\"],\\\"completed\\\")\\n                    self.assertEqual([r[\\\"text\\\"] for r in self.page()[\\\"items\\\"]],\\n                        [initial] if initial else [],\\\"ABA stale ordinary or staged replacement\\\")\\n                    with self.agent.store() as db:\\n                        self.assertEqual(agent_memory.revision(db),original_revision)\\n                    self.assertFalse([r for r in self.agent.history(\\\"write_notepad\\\")[\\\"personal\\\"][\\\"items\\\"]\\n                                      if r.get(\\\"tool\\\")==agent_notepad.NAME])\\n\\n    def test_same_second_aba_after_live_recall_requires_new_read(self):\\n        from types import SimpleNamespace\\n        from studio import agent_live\\n\\n        with self.agent.store(write=True) as db:\\n            db.execute(\\\"\\\"\\\"INSERT INTO agent_model_runs(actor,request_id,kind,scope,started,state)\\n                VALUES(?,'call','live','private',100,'completed')\\\"\\\"\\\",(self.agent.actor,))\\n        grant=agent_live.Grant(\\\"\\\",\\\"\\\",\\\"\\\",\\\"meet\\\",\\\"ticket\\\",self.agent,self.agent,SimpleNamespace(live_route=ROUTE),{})\\n        for method in (\\\"current\\\",\\\"observer_current\\\",\\\"context_access\\\"):\\n            self.enterContext(patch.object(agent_live.Grant,method,return_value=True))\\n        self.enterContext(patch.object(agent_live,\\\"_row\\\",return_value=dict(request=\\\"call\\\",state=\\\"open\\\",session=\\\"open\\\")))\\n        self.enterContext(patch.object(agent_live,\\\"_private_keys\\\",return_value=()))\\n\\n        def read(cursor=\\\"\\\"):\\n            return grant.local_recall(json.dumps(dict(query=\\\"\\\",cursor=cursor,open=[agent_notepad.ID])))[\\\"result\\\"]\\n        def edit(call,body):\\n            return grant.local_notepad(call,json.dumps(dict(text=body)))[\\\"result\\\"]\\n\\n        for i,initial in enumerate((\\\"Original\\\",\\\"\\\")):\\n            with self.subTest(initial=initial):\\n                self.write(initial,100)\\n                self.assertEqual([r[\\\"text\\\"] for r in read()[\\\"items\\\"]],[initial] if initial else [])\\n                self.write(\\\"Concurrent edit\\\",100)\\n                self.write(initial,100)\\n                self.assertIn(\\\"error\\\",edit(f\\\"stale-{i}\\\",\\\"Stale replacement\\\"),\\\"ABA stale live replacement\\\")\\n                self.assertEqual([r[\\\"text\\\"] for r in read()[\\\"items\\\"]],[initial] if initial else [])\\n                self.assertTrue(edit(f\\\"fresh-{i}\\\",\\\"New current replacement\\\")[\\\"updated\\\"])\\n\\n        body=\\\"界\\\"*4000\\n        self.write(body,100)\\n        first=read()\\n        self.assertTrue(first[\\\"truncated\\\"])\\n        self.write(\\\"Intervening separate edit\\\",100)\\n        self.write(body,100)\\n        self.assertIsInstance(read(first[\\\"cursor\\\"]),str,\\\"ABA stale live continuation\\\")\\n        self.assertIn(\\\"error\\\",edit(\\\"unread-current\\\",\\\"Stale from partial source\\\"))\\n        first=read()\\n        second=read(first[\\\"cursor\\\"])\\n        self.assertFalse(second[\\\"truncated\\\"])\\n        self.assertEqual(\\\"\\\".join(r[\\\"text\\\"] for page in (first,second) for r in page[\\\"items\\\"]),body)\\n        self.assertTrue(edit(\\\"fresh-full\\\",\\\"A deliberate final edit\\\")[\\\"updated\\\"])\\n\\n    def test_same_second_aba_invalidates_partial_cursor_without_global_revision_change(self):\\n        body=\\\"界\\\"*4000\\n        self.write(body,100)\\n        first=self.page()\\n        self.assertTrue(first[\\\"truncated\\\"])\\n        with self.agent.store() as db:\\n            before=agent_memory.revision(db)\\n        self.write(\\\"Intervening separate edit\\\",100)\\n        self.write(body,100)\\n        with self.agent.store() as db:\\n            self.assertEqual(agent_memory.revision(db),before)\\n        with self.assertRaises(ValueError,msg=\\\"ABA stale partial cursor\\\"):\\n            self.page(cursor=first[\\\"cursor\\\"])\\n        fresh=self.page()\\n        self.assertEqual(\\\"\\\".join(r[\\\"text\\\"] for page in (fresh,self.page(cursor=fresh[\\\"cursor\\\"])) for r in page[\\\"items\\\"]),body)\\n\\n\"}}")
+          if os.environ["LANE"]=="candidate":
+              for item in packet["source"]:
+                  target=Path(item["path"]); source=target.read_text()
+                  for edit in item["edits"]:
+                      assert source.count(edit["old"])==1,item["path"]
+                      source=source.replace(edit["old"],edit["new"],1)
+                  target.write_text(source)
+          fixture=packet["fixture"]
+          target=Path(fixture["path"]); source=target.read_text()
+          assert source.count(fixture["anchor"])==1
+          target.write_text(source.replace(fixture["anchor"],fixture["method"]+fixture["anchor"],1))
+          OVERLAY
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"; restore_source' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases=[("tests.test_agent_notepad.Notepad."+name,1) for name in (
+              "test_same_second_aba_rejects_ordinary_and_staged_stale_replacements",
+              "test_same_second_aba_after_live_recall_requires_new_read",
+              "test_same_second_aba_invalidates_partial_cursor_without_global_revision_change")] if os.environ["LANE"]=="baseline" else [
+              ("tests.test_agent_notepad.Notepad",10),
+              ("tests.test_agent_live_optional_arguments.LiveNotepadBoundary",6),
+              ("tests.test_meet_local_recall.Recall",17)]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          def ids(tests):
+              for test in tests:
+                  if isinstance(test,unittest.TestSuite):
+                      yield from ids(test)
+                  else:
+                      yield test.id()
+          actual=list(ids(suite))
+          assert len(actual)==count==len(set(actual))==suite.countTestCases(),(name,actual,count)
+          assert all("_FailedTest" not in i for i in actual),actual
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          if os.environ["LANE"]=="baseline":
+              expected={
+                  "test_same_second_aba_rejects_ordinary_and_staged_stale_replacements":["ABA stale ordinary or staged replacement"]*4,
+                  "test_same_second_aba_after_live_recall_requires_new_read":["ABA stale live replacement"]*2+["ABA stale live continuation"],
+                  "test_same_second_aba_invalidates_partial_cursor_without_global_revision_change":["ABA stale partial cursor"]
+              }[name.split(".")[-1]]
+              assert not result.errors and len(result.failures)==len(expected),(result.failures,result.errors)
+              assert all(marker in failure[1] for marker,failure in zip(expected,result.failures)),result.failures
+              print("BASELINE_EXPECTED_RED",name,count,len(expected),flush=True)
+          else:
+              assert result.wasSuccessful(),(result.failures,result.errors)
+              print("QUAL_CONTROL_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.S
