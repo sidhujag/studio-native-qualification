@@ -1,0 +1,254 @@
+name: Studio Pro R3 lawful growing page and desktop aperture
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-pro-r3-incoming-resize-aperture.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            revision: baseline
+            lane: growth
+          - engine: chromium
+            revision: candidate
+            lane: growth
+          - engine: webkit
+            revision: baseline
+            lane: growth
+          - engine: webkit
+            revision: baseline
+            lane: ownership
+          - engine: webkit
+            revision: candidate
+            lane: growth
+          - engine: webkit
+            revision: candidate
+            lane: ownership
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '1945'
+      LANE: ${{ matrix.lane }}
+      REVISION: ${{ matrix.revision }}
+      CSS_PIN: 8c8fb50c6ca1158f546c839093a6aa2daa676e85
+      SIZE_PIN: 5f4c477f6998d208483726fa0972e91763e23387
+      CLOUD_PIN: fa1664ebd7a2ab9a7819abf11aa09cead8f259cb
+      UI_PIN: 1e9d3a85c90ad9377ecaf25e341cf91d2017aeec
+      STUDIO_QUAL_HEAD: 082f508940c645035f02c911c9080021828a6553
+      STUDIO_QUAL_TREE: 301fa4c1408d91cd7efeb53c42642b0d2844c8b1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/media.js')" = '0c2a13d828d3f00534d1851b162d9c541e963a39'
+          test "$(git -C source hash-object 'portal/thread-files.js')" = 'ec313f31585da4471ff6acfd8c3bad2556ac5623'
+          test "$(git -C source hash-object 'portal/participants.js')" = 'fc703c0048770b3c87048e43ad517c4657986411'
+          test "$(git -C source hash-object 'tests/history_reader_row_static.cjs')" = '3deebfa78a6dee8406389237fe7deb74a633dadc'
+          test "$(git -C source hash-object 'portal/worklog.js')" = '3a63c4c2f5df6c9ff2dc3c183bd546d6fb39fec4'
+          test "$(git -C source hash-object 'portal/knowledge.js')" = '70d08242f46ca3971481d9a0afb3d66f5b4c00e1'
+          test "$(git -C source hash-object 'portal/knowledge.css')" = 'da1d54bbfda36b8008b8a6b2e3700e78a750a074'
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test "$(git -C source hash-object 'vercel.json')" = '973aae0c07c81889adc4e1235eed28a25384c69c'
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object 'portal/app.js')" = 'c22d0d7bb51e8fe307fe9e82edc2e111284b6df8'
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = "$CLOUD_PIN"
+          test "$(git -C source hash-object 'portal/chat-size.js')" = "$SIZE_PIN"
+          test "$(git -C source hash-object 'portal/chat.js')" = '2ac5a667c1d704a08d153aa156b3b673a9f842c5'
+          test "$(git -C source hash-object 'portal/ui.js')" = "$UI_PIN"
+          test "$(git -C source hash-object 'portal/portraits.js')" = 'dd0d5b92aaf221f121f5b903336f77e866a6b0e5'
+          test "$(git -C source hash-object 'portal/style.css')" = "$CSS_PIN"
+          test "$(git -C source hash-object 'portal/index.html')" = '15a0fa1149787002509d4e132d6914cb9cf16d55'
+          test "$(git -C source hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
+          test "$(git -C source hash-object 'tests/support/reader_client_left.cjs')" = 'fbbe9d7ac0410c8ef485d1b3ea364e525d071ae0'
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Isolate the old fixture-only fetch from the exact shallow
+          # current checkout; only legacy registered lanes need it.
+          cat > "$work/pro-r3-growth.cjs" <<'JS'
+          
+          for(const [width,height] of [[320,760],[1180,820],[1180,900]])for(const appendMessage of [false,true])test("Lawful growing page poll during resize "+width+" height "+height+" append "+appendMessage,async t=>{
+           const {p,start,handlers,aster,posts}=await chatDesk(t,width,{nativeClock:true,wheel:true});
+           handlers.snapshot().members[0].independent=true;
+           let n=39;
+           handlers.messages=member=>({member,items:Array.from({length:n},(_,i)=>({id:i+1,member_id:member,created_at:now-40+i,body:"Reader row "+(i+1)+" — Read the exact original note."}))});
+           await p.setViewportSize({width,height:560});await start();await p.click(aster);
+           const log=p.locator('#messages');await log.locator('[data-message="39"]').waitFor();
+           await p.fill('#draft','Unrelated draft');
+           await log.evaluate(async()=>{(await import('/ui.js')).focusChatReader()});
+           const measure=()=>log.evaluate(async el=>{
+             await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+             const {readablePosts}=await import('/ui.js'),r=el.getBoundingClientRect(),[{id,rect}]=readablePosts(el,r);
+             return {id,offset:rect.top-r.top,top:el.scrollTop,gap:el.scrollHeight-el.clientHeight-el.scrollTop,client:el.clientHeight,full:el.scrollHeight,focused:document.activeElement===el,draft:document.querySelector('#draft').value};
+           });
+           await p.keyboard.press('End');await p.waitForFunction(()=>{const e=document.querySelector('#messages');return e.scrollHeight-e.clientHeight-e.scrollTop<1});
+           await measure();await wheelReader(p,log,-100);const chosen=await measure();
+           await p.setViewportSize({width,height});const tall=await measure();
+           if(appendMessage){n++;await log.locator('[data-message="40"]').waitFor({timeout:11000});}
+           const during=await measure();await p.setViewportSize({width,height:560});const back=await measure();
+           const result={width,height,appendMessage,chosen,tall,during,back};console.log("RESIZE_POLL",JSON.stringify(result));
+           assert.deepEqual(posts,[]);assert.ok(chosen.gap>40&&tall.gap<1&&tall.top<chosen.top);
+           assert.ok(back.focused&&back.draft==="Unrelated draft");
+           assert.ok(chosen.id===back.id&&Math.abs(chosen.offset-back.offset)<=1,JSON.stringify(result));
+          });
+          
+          JS
+          cat > "$work/pro-r3-ownership.cjs" <<'JS'
+          
+          for(const height of [820,900])for(const action of ["parked","fresh End","newer wheel","tail"])test("Incoming resize reader ownership "+height+" "+action,async t=>{
+           const width=1180;
+           const {p,start,handlers,aster,posts}=await chatDesk(t,width,{nativeClock:true,wheel:true});
+           handlers.snapshot().members[0].independent=true;
+           let n=40;
+           handlers.messages=member=>({member,before:n>40?n-39:null,items:Array.from({length:Math.min(n,40)},(_,i)=>({id:Math.max(0,n-40)+i+1,member_id:member,created_at:now-40+Math.max(0,n-40)+i,body:"Reader row "+(Math.max(0,n-40)+i+1)+" — Read the exact original note."}))});
+           await p.setViewportSize({width,height:560});await start();await p.click(aster);
+           const log=p.locator('#messages');await log.locator('[data-message="40"]').waitFor();
+           await p.fill('#draft','Unrelated draft');
+           await log.evaluate(async()=>{(await import('/ui.js')).focusChatReader()});
+           const measure=()=>log.evaluate(async el=>{
+             await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+             const {readablePosts}=await import('/ui.js'),r=el.getBoundingClientRect(),[{id,rect}]=readablePosts(el,r);
+             return {id,offset:rect.top-r.top,top:el.scrollTop,gap:el.scrollHeight-el.clientHeight-el.scrollTop,client:el.clientHeight,full:el.scrollHeight,focused:document.activeElement===el,draft:document.querySelector('#draft').value};
+           });
+           await p.keyboard.press('End');await p.waitForFunction(()=>{const e=document.querySelector('#messages');return e.scrollHeight-e.clientHeight-e.scrollTop<1});
+           await measure();if(action!=="tail")await wheelReader(p,log,width===1180?-50:-100);const chosen=await measure();
+           await p.setViewportSize({width,height});const tall=await measure();
+           if(action==="fresh End")await p.keyboard.press("End");
+           if(action==="newer wheel")await wheelReader(p,log,-100);
+           const selected=await measure();
+           n++;await log.locator('[data-message="41"]').waitFor({timeout:11000});
+           const during=await measure();await p.setViewportSize({width,height:560});const back=await measure();
+           const result={width,height,action,chosen,tall,selected,during,back};console.log("RESIZE_POLL",JSON.stringify(result));
+           assert.deepEqual(posts,[]);
+           if(action==="tail")assert.ok(chosen.gap<1&&tall.gap<1,JSON.stringify(result));
+           else assert.ok(chosen.gap>40&&tall.gap<1&&tall.top<chosen.top,JSON.stringify(result));
+           assert.ok(back.focused&&back.draft==="Unrelated draft");
+           if(action==="tail"||action==="fresh End")assert.ok(selected.gap<1&&during.gap<1&&back.gap<1,JSON.stringify(result));
+           else {
+             const wanted=action==="newer wheel"?selected:chosen;
+             if(action==="newer wheel")assert.ok(selected.gap>40&&selected.top<tall.top,JSON.stringify(result));
+             assert.ok(wanted.id===back.id&&Math.abs(wanted.offset-back.offset)<=1,JSON.stringify(result));
+           }
+          });
+          
+          JS
+          cat > "$work/pro-r3-patch.json" <<'JSON'
+          [{"path":"portal/chat-size.js","old":"watchReaderScroll,readablePosts} from \"./ui.js\";","new":"watchReaderScroll,readablePosts,retainedReaderPosition} from \"./ui.js\";"},{"path":"portal/chat-size.js","old":"  box.addEventListener(\"scroll\",()=>{","new":"  if(!mediaOnly&&!navigation)retainedReaderPosition.set(box,()=>{\n    // A redraw at the physical tail must not forget the temporarily\n    // clamped reading position. A newer scroll or focus still wins.\n    if(!anchor||end||keepFocus||box.scrollTop!==top||!atEnd()||\n       !Array.from(box.children).some(row=>id(row)===anchor))return null;\n    const wanted=anchor,position=offset;\n    return ()=>{\n      const row=Array.from(box.children).find(n=>id(n)===wanted);\n      if(!row){box.scrollTop=box.scrollHeight;save();return;}\n      const rect=row.getBoundingClientRect(),edge=box.getBoundingClientRect().top;\n      const target=position+rect.height<=0?22-rect.height:position;\n      box.scrollTop+=rect.top-edge-target;\n      save(true);\n    };\n  });\n  box.addEventListener(\"scroll\",()=>{"},{"path":"portal/ui.js","old":"export function rememberPosition(box,{requireAnchor=false}={}){","new":"export const retainedReaderPosition=new WeakMap();\nexport function rememberPosition(box,{requireAnchor=false}={}){"},{"path":"portal/ui.js","old":"  if(end&&!focus?.full)return ()=>{box.scrollTop=box.scrollHeight;};","new":"  if(end&&!focus?.full)return retainedReaderPosition.get(box)?.()||(()=>{box.scrollTop=box.scrollHeight;});"}]
+          JSON
+          cat > "$work/pro-r3-patch.py" <<'PY'
+          import json, pathlib, sys
+          for item in json.loads(pathlib.Path(sys.argv[1]).read_text()):
+              p=pathlib.Path(item["path"])
+              source=p.read_text()
+              assert source.count(item["old"])==1, item["path"]
+              p.write_text(source.replace(item["old"],item["new"],1))
+          PY
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          if [ "$REVISION" = candidate ]; then
+            python3 "$WORK/pro-r3-patch.py" "$WORK/pro-r3-patch.json"
+            test "$(git hash-object portal/chat-size.js)" = "6e4e271b12ea8e35e5d73cf73d4c32b989dfecc3"
+            test "$(git hash-object portal/ui.js)" = "15597468df0d78721c56a3a8613bf742bf739acd"
+          fi
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          case "$LANE" in
+            growth)
+              cat "$WORK/pro-r3-growth.cjs" >> tests/cloud_portal.cjs
+              run_group growth6 6 '^Lawful growing page poll during resize ' tests/cloud_portal.cjs;;
+            ownership)
+              cat "$WORK/pro-r3-ownership.cjs" >> tests/cloud_portal.cjs
+              run_group ownership8 8 '^Incoming resize reader ownership ' tests/cloud_portal.cjs;;
+            *) exit 80;;
+          esac
+          git restore --worktree tests/cloud_portal.cjs portal/chat-size.js portal/ui.js
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" REVISION="$REVISION" CSS_PIN="$CSS_PIN" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
