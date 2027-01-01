@@ -1,0 +1,131 @@
+diff --git a/tests/test_agent_shared_documents.py b/tests/test_agent_shared_documents.py
+index e81bca3..894ae20 100644
+--- a/tests/test_agent_shared_documents.py
++++ b/tests/test_agent_shared_documents.py
+@@ -30,7 +30,8 @@ class Documents(TestCase):
+         service.identity=Mock()
+         service.identity.validate.return_value=user
+         service.identity.confirm_owner_commit.return_value=True
+-        self.enterContext(patch.object(cloud,"time",SimpleNamespace(time=lambda:p.now)))
++        # All browser and organization handlers share the same lawful fixture clock.
++        self.enterContext(patch("time.time",side_effect=lambda:p.now))
+         self.http=self.enterContext(TestClient(cloud.routes(service),base_url=ORIGIN))
+         self.owner_headers={"Origin":ORIGIN,"X-Studio-Request":"1","Cookie":cloud.SESSION+"="+"a"*43}
+         return self.http
+@@ -232,3 +233,85 @@ class Documents(TestCase):
+         self.assertRaises(ValueError,self.bob.files.read,event,descriptor,0)
+         page=self.bob.events(after=0)["events"]
+         self.assertEqual(next(x for x in page if x["id"]==event)["files"],[])
++
++    def test_browser_document_thread_retries_and_current_projection(self):
++        from studio import org_people
++        room=self.create()
++        self.join(room,self.ada,self.bob,"browser-doc-thread")
++        with self.team.db() as db:
++            rev=db.execute("SELECT revision FROM org_chat_groups WHERE id=%s",(room,)).fetchone()[0]
++            actor=org_people.change(db,self.team.now,dict(action="add",group_id=room,revision=rev,
++                         email="thread-reader@example.invalid",name="Thread Reader"),owner="owner@example.invalid")["id"]
++        root=self.ada.chat.post(self.ada.chat.get(room),"Thread root.",operation="browser-doc-root")["event_id"]
++        self._owner()
++        owner=self.owner_service.identity.validate.return_value
++        with self.team.db() as db:
++            version=org_store.settings(db)["version"]
++        revision=self.ada.chat.get(room)["revision"]
++        # The ordinary browser composer uses this exact first/continuation
++        # upload and group-message reply envelope, without preview consent.
++        raw=b"O"*(client_files.CHUNK+7)
++        staged=self._body(raw,"owner-report.pdf","application/pdf")
++        self._send_owner("upload",staged)
++        continuation=dict(id=staged["id"],part=1,data=b64encode(raw[client_files.CHUNK:]).decode())
++        self._send_owner("upload",continuation)
++        self._send_owner("upload",continuation)
++        owner_post=dict(group_id=room,revision=revision,version=version,request_id="owner-doc-thread",
++                        body=staged["filename"],reply_to=root,media=[staged["id"]])
++        owner_event=self._send_owner("group-message",owner_post)["event_id"]
++        self.assertEqual(self._send_owner("group-message",owner_post)["event_id"],owner_event)
++        owner_descriptor,=self.bob.files.list(owner_event)
++        self.assertEqual(self.bob.files.download(owner_event,owner_descriptor),raw)
++        # The participant composer uses the same chunk denomination but
++        # binds both upload and post to the ordinary current channel stay.
++        participant=SimpleNamespace(role="participant",email=actor,expires_at=self.team.now+900)
++        self.owner_service.identity.validate.return_value=participant
++        self.owner_service.identity.confirm_current_commit.return_value=True
++        before=self.http.get("/api/studio",params=dict(op="channel-read",member="group:"+str(room),root=root),
++                             headers=self.owner_headers)
++        self.assertEqual(before.status_code,200,before.text)
++        current=before.json()
++        self.assertEqual(current["root"]["id"],root)
++        self.assertEqual(current["group"]["revision"],revision)
++        self.assertIn(owner_event,[item["id"] for item in current["items"]])
++        response=b"P"*(client_files.CHUNK+11)
++        uploaded=self._body(response,"participant-report.json","application/json")
++        first=dict(uploaded,group_id=room)
++        self._send_owner("channel-upload",first)
++        self._send_owner("channel-upload",first)
++        self._send_owner("channel-upload",dict(group_id=room,id=uploaded["id"],part=1,
++                                              data=b64encode(response[client_files.CHUNK:]).decode()))
++        posted=dict(group_id=room,revision=revision,request_id="participant-doc-thread",
++                    body=uploaded["filename"],reply_to=root,files=[uploaded["id"]])
++        participant_event=self._send_owner("channel-post",posted)["event_id"]
++        self.assertEqual(self._send_owner("channel-post",posted)["event_id"],participant_event)
++        page=self.http.get("/api/studio",params=dict(op="channel-read",member="group:"+str(room),root=root),
++                           headers=self.owner_headers)
++        self.assertEqual(page.status_code,200,page.text)
++        view=page.json()
++        self.assertEqual(view["root"]["id"],root)
++        for event,document,content in ((owner_event,staged,raw),(participant_event,uploaded,response)):
++            matches=[item for item in view["items"] if item["id"]==event]
++            self.assertEqual(len(matches),1)
++            descriptor,=matches[0]["files"]
++            self.assertEqual(descriptor,dict(slot=0,filename=document["filename"],mime=document["mime"],
++                                             size=document["size"],sha256=document["sha256"]))
++            self.assertNotIn("data",descriptor)
++            received=[]
++            for part in range(2):
++                item=self._send_owner("channel-file",dict(group_id=room,event=event,slot=descriptor["slot"],
++                                      part=part,sha256=descriptor["sha256"]))
++                self.assertEqual({k:item[k] for k in ("event","part","file")},
++                                 dict(event=event,part=part,file=descriptor))
++                received.append(b64decode(item["data"]))
++            self.assertEqual(b"".join(received),content)
++        self.owner_service.identity.validate.return_value=owner
++        received=[]
++        for part in range(2):
++            result=self._send_owner("media",dict(id=uploaded["id"],event_id=participant_event,part=part))
++            received.append(b64decode(result["data"]))
++        self.assertEqual(b"".join(received),response)
++        with self.team.path.pool.connection() as pg:
++            for key,event in ((staged["id"],owner_event),(uploaded["id"],participant_event)):
++                self.assertEqual(pg.execute("SELECT event_id FROM studio_media WHERE id=%s",(key,)).fetchone()[0],event)
++                self.assertEqual(pg.execute("SELECT count(*) FROM studio_media WHERE event_id=%s",(event,)).fetchone()[0],1)
+diff --git a/tests/test_agent_shared_file_worker.py b/tests/test_agent_shared_file_worker.py
+index 8188c96..161b05f 100644
+--- a/tests/test_agent_shared_file_worker.py
++++ b/tests/test_agent_shared_file_worker.py
+@@ -42,6 +42,13 @@ class SharedWorker(TestCase):
+             version=org_store.settings(db)["version"]
+         event=self._send_owner("message",dict(member_id=f.member,body="Check and send back this file.",version=version,
+                      request_id="import-and-return",media=[incoming["id"]]))["event_id"]
++        # The actual owner HTTP event must be within this worker placement's
++        # chronological history, not a fixture with two conflicting clocks.
++        with self.team.db() as db:
++            created=db.execute("SELECT created_at FROM org_events WHERE id=%s",(event,)).fetchone()[0]
++            placed=db.execute("SELECT placed FROM org_arrivals WHERE member=%s AND state='placed'",(f.member,)).fetchone()[0]
++        self.assertEqual(created,self.team.now)
++        self.assertGreaterEqual(created,placed)
+         calls=[]
+         def complete(route,prompt,**options):
+             data=json.loads(prompt)
+@@ -133,6 +140,12 @@ class SharedWorker(TestCase):
+         self.assertEqual({item["id"] for item in proof["items"]},{prior,event})
+         key=agent_shared_files.Client(f.a,send).upload("Output.txt","text/plain",b"Exact selected local bytes")
+         f.owner(body="Earlier corrected source.",supersedes=prior)
++        # The current source itself is still valid. Only the exact previously
++        # checked history projection changed beneath the original recall pin.
++        current=wire.call(f.a,"poll",dict(event=event,source=msg["source"]),send)["result"]
++        self.assertEqual(next(q for q in current["messages"] if q["id"]==event)["source"],msg["source"])
++        changed=wire.call(f.a,"poll",select,send)["result"]
++        self.assertNotEqual(changed["check"],proof["check"])
+         with self.assertRaises(ValueError):
+             wire.call(f.a,"deliver",dict(select,recall_check=proof["check"],body="See selected file.",files=[key]),send)
+         with f.p.db() as db:
