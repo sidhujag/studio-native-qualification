@@ -134,15 +134,7 @@ jobs:
             run_group release2 2 '^Knowledge · release evidence agrees with badges and typed owner detail at ' tests/cloud_portal.cjs;;
           nullable)
             run_group nullable10 10 '^Provider nullable boolean · ' tests/apps_panel.cjs
-            run_group optional1 1 '^Optional fields omit unset values and keep false, zero and numeric enums typed
-          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
-          test -z "$(git status --porcelain)"
-          SH
-          sudo chown -R studio_webkit:studio_webkit "$work"
-          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
-
- tests/apps_panel.cjs
+            run_group optional1 1 '^Optional fields omit unset values and keep false, zero and numeric enums typed$' tests/apps_panel.cjs
             run_group composition2 2 '^Modern composed standard form · optional composition at ' tests/apps_panel.cjs;;
           esac
           test "$failed" = 0
