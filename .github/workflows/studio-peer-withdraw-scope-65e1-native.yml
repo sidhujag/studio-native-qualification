@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/studio-peer-withdraw-scope-native.yml']
+    paths: ['.github/workflows/studio-peer-withdraw-scope-65e1-native.yml']
 permissions:
   contents: read
 jobs:
