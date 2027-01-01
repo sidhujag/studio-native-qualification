@@ -1,0 +1,230 @@
+name: Studio #1961 R2 paired screenshot diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1961-r2-screenshot-diagnostic.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 989502b4de0dc63d146b0a1fa45f8b9d490cdc61
+  STUDIO_QUAL_TREE: fa50c49cabb1bec3c41949f2a833e9546682f3a7
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [baseline, candidate]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-channel-resource-media.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact isolated exact published candidate only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object 'portal/app.js')" = 551d6dc9eba6f13e578d4cbc966e93472751c07c
+          test "$(git -C source hash-object 'portal/style.css')" = 77962eb441de7513a680e0f08f233cdacf428e39
+          test "$(git -C source hash-object 'portal/apps-shell.css')" = 1eb58146f6833791a450813da8f31e9dcab55170
+          test "$(git -C source hash-object 'portal/index.html')" = a3128d0a449474d72f1e97ba936490a4d21ed55c
+          test "$(git -C source hash-object 'portal/ui.js')" = 1e9d3a85c90ad9377ecaf25e341cf91d2017aeec
+          test "$(git -C source hash-object 'portal/chat.js')" = e4462a6e44929673d99ad6d91daddec4be7b447e
+          test "$(git -C source hash-object 'portal/chat-nav.js')" = 342b9bf41cb9c561b126c21d37714aeeee5a3d4c
+          test "$(git -C source hash-object 'portal/participants.js')" = 925664af836f6ee9613f0e32be1d21e8f93fa323
+          test "$(git -C source hash-object 'portal/groups.js')" = 6b4659a3f1be53c5b6cb535674783b3805996a40
+          test "$(git -C source hash-object 'portal/knowledge.js')" = 24fa9bd095632b9ec6d510c9b0b628fe87eb2900
+          test "$(git -C source hash-object 'portal/worklog.js')" = 6bb6ee29a2d4e1aa996f0d29860dfb015fe0843c
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = 32ee2c51db9f90240d96ea8f6c2b6bad325ec31a
+          test "$(git -C source hash-object 'studio/cloud_invitation_reader.py')" = 51dfca264e2a39973b3cf26994b9f4a35a83dd5e
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = c09cd8f4803cfc937df2dee38041bc63ac7f8a26
+          test "$(git -C source hash-object 'tests/support/draft_reader.cjs')" = 9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0
+          test "$(git -C source hash-object 'portal/participants.css')" = 4287fce40d5c09a24dd54c6e6307f8e4ca10ace8
+          test "$(git -C source hash-object 'tests/support/static_raster.cjs')" = 85fca9fc0c0b16ecac74cf586baf497d571a8216
+          test "$(git -C source hash-object 'portal/thread-files.js')" = 49e91e0cfeb64a1e0dd19d0fa86d1f3f1fb56a6a
+          test "$(git -C source hash-object 'tests/history_row_projection_static.cjs')" = afde9e9b834d248fb82469afb061ae547bbbd42d
+          test "$(git -C source hash-object 'tests/pair_header_marker_static.cjs')" = 6add7027a6f707c0a80d28d708bbee90e289480b
+          test "$(git -C source hash-object 'tests/history_thread_title_static.cjs')" = 7f7e9213341f57ed0e653fe1a082324671533a29
+          if [ "$LANE" = baseline ]; then
+            GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin 43db15bacea134a6b723de91d33aaf5ea1054255
+            git -C source checkout --detach FETCH_HEAD
+            test "$(git -C source rev-parse HEAD)" = 43db15bacea134a6b723de91d33aaf5ea1054255
+            test "$(git -C source rev-parse 'HEAD^{tree}')" = 427aeff71b4dbd2f2c05692d11c299dc407eff5a
+            test "$(git -C source hash-object portal/app.js)" = 2e3b7054f76396397fbbf34f23d3313a39c7f60c
+            test "$(git -C source hash-object portal/chat.js)" = 2f5187f24cf69a58a51d822b238f3748da706fcb
+            for file in tests/cloud_portal.cjs tests/history_row_projection_static.cjs tests/pair_header_marker_static.cjs tests/history_thread_title_static.cjs; do
+              git -C source show "$STUDIO_QUAL_HEAD:$file" > "source/$file"
+            done
+          fi
+          # Remove only two unasserted diagnostic screenshot calls in the exact
+          # temporary test fixture: animations-disabled screenshot injects CSP
+          # warnings in WebKit; PNG output dirties both actual test checkouts.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("source/tests/cloud_portal.cjs")
+          s=p.read_bytes()
+          for line in ["  await p.screenshot({path:\"pair-\"+width+\"-\"+scale+\"-\"+dir+\"-\"+i+\"-default.png\",animations:\"disabled\",scale:\"css\"});","  await p.screenshot({path:\"pair-\"+width+\"-\"+scale+\"-\"+dir+\"-\"+i+\"-reader.png\",animations:\"disabled\",scale:\"css\"});"]:
+              raw=(line+"\n").encode()
+              assert s.count(raw)==1
+              s=s.replace(raw,b"")
+          p.write_bytes(s)
+          PY
+          test "$(git -C source hash-object tests/cloud_portal.cjs)" = 22c591ca44ae10ecc84bcd76e216cf595642cc79
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          check_source() {
+            if [ "$LANE" = baseline ]; then
+              test "$(git rev-parse HEAD)" = 43db15bacea134a6b723de91d33aaf5ea1054255
+              test "$(git rev-parse 'HEAD^{tree}')" = 427aeff71b4dbd2f2c05692d11c299dc407eff5a
+              test "$(git hash-object portal/app.js)" = 2e3b7054f76396397fbbf34f23d3313a39c7f60c
+              test "$(git hash-object portal/chat.js)" = 2f5187f24cf69a58a51d822b238f3748da706fcb
+              git diff --exit-code HEAD -- portal studio
+              test "$(git diff --name-only HEAD)" = "$(printf '%s\n' tests/cloud_portal.cjs tests/history_row_projection_static.cjs tests/history_thread_title_static.cjs)"
+              test "$(git ls-files --others --exclude-standard)" = tests/pair_header_marker_static.cjs
+            else
+              test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+              test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+              test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+              git diff --exit-code HEAD -- portal studio
+              test "$(git diff --name-only HEAD)" = tests/cloud_portal.cjs
+              test -z "$(git ls-files --others --exclude-standard)"
+            fi
+            test "$(git hash-object tests/cloud_portal.cjs)" = 22c591ca44ae10ecc84bcd76e216cf595642cc79
+            test "$(git hash-object tests/history_thread_title_static.cjs)" = 7f7e9213341f57ed0e653fe1a082324671533a29
+            test "$(git hash-object tests/history_row_projection_static.cjs)" = afde9e9b834d248fb82469afb061ae547bbbd42d
+            test "$(git hash-object tests/pair_header_marker_static.cjs)" = 6add7027a6f707c0a80d28d708bbee90e289480b
+          }
+          check_source
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          node --check tests/cloud_portal.cjs
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          node --check tests/history_row_projection_static.cjs
+          node --check tests/pair_header_marker_static.cjs
+          node --check tests/history_thread_title_static.cjs
+          expected_red() {
+            local label="$1" count="$2" passed="$3" pattern="$4" file="$5" log="$WORK/$1.tap"
+            local rc=0
+            node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" > "$log" 2>&1 || rc=$?
+            cat "$log"
+            test "$rc" = 1
+            grep -Fx "# tests $count" "$log"
+            grep -Fx "# pass $passed" "$log"
+            grep -Fx "# fail $((count-passed))" "$log"
+            grep -Fx "# cancelled 0" "$log"
+            grep -Fx "# skipped 0" "$log"
+            grep -Fx "# todo 0" "$log"
+            test "$(grep -c "code: 'ERR_ASSERTION'" "$log")" = "$((count-passed))"
+            if [ "$label" = old_pair ]; then
+              test "$(grep -c 'PASS580_PAIR_IDENTITY' "$log")" = 3
+            fi
+            echo "BROWSER_EXPECTED_BASELINE $ENGINE $label $count $passed"
+          }
+          if [ "$LANE" = baseline ]; then
+            expected_red old_pair 3 0 '^Pass580 passive paired History current header identity ' tests/cloud_portal.cjs
+            if [ "$ENGINE" = chromium ]; then
+              expected_red old_rows 4 3 '^(Passive History sibling|Changed focused row|History displays the exact|History carries only the exact)' tests/history_row_projection_static.cjs
+              expected_red old_header 2 1 '^(Known exact paired marker|Unique pair and unrelated)' tests/pair_header_marker_static.cjs
+              expected_red old_title 3 2 '^(Legal visible direct and pair|Ordinary and group captions|Retired fallback and generated)' tests/history_thread_title_static.cjs
+            fi
+          else
+            run_group pair 3 '^Pass580 passive paired History current header identity ' tests/cloud_portal.cjs
+            run_group selected 8 '^History native selected preview ' tests/cloud_portal.cjs
+            run_group held 6 '^History native held preview row ' tests/cloud_portal.cjs
+            run_group range 4 '^History current selected range survives sibling update ' tests/cloud_portal.cjs
+            run_group release 12 '^History preview release · ' tests/cloud_portal.cjs
+            run_group channel 4 '^Channel labels · (history separates matching previews|Retry restores the exact history marker)' tests/cloud_portal.cjs
+            run_group responsive 10 '^Chats History responsive return · ' tests/cloud_portal.cjs
+            run_group back 5 '^History modal · Back (follows a conversation moved past Show more|across server pages)' tests/cloud_portal.cjs
+            if [ "$ENGINE" = chromium ]; then
+              run_group rows 4 '^(Passive History sibling|Changed focused row|History displays the exact|History carries only the exact)' tests/history_row_projection_static.cjs
+              run_group header 2 '^(Known exact paired marker|Unique pair and unrelated)' tests/pair_header_marker_static.cjs
+              run_group title 3 '^(Legal visible direct and pair|Ordinary and group captions|Retired fallback and generated)' tests/history_thread_title_static.cjs
+            fi
+          fi
+          test "$failed" = 0
+          check_source
+          echo "BROWSER_EXACT_DONE $ENGINE $LANE"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
