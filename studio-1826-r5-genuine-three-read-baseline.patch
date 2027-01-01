@@ -1,0 +1,99 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -18087,8 +18087,8 @@
+   assert.equal(posts.length,1);
+ });
+ 
+-async function taskChat(t,width=1180,long=false,duplicate=false,{wheel=false,rasterScreenshot=false}={}){
+-  const shell=await portal(t,{width,wheel,rasterScreenshot});
++async function taskChat(t,width=1180,long=false,duplicate=false,{wheel=false,rasterScreenshot=false,streamed=false}={}){
++  const shell=await (streamed?streamPortal(t,{width,wheel,rasterScreenshot}):portal(t,{width,wheel,rasterScreenshot}));
+   const {p,open,handlers}=shell;
+   const names={owner:"Owner",eng:"Sam","dev-1":"Alex Reed",coordinator:"Aster"};
+   const key="peer:31",title="Reproduce the wallet sync delay on Android";
+@@ -18134,7 +18134,8 @@
+     Object.assign(dev,{name:eng.name,role:eng.role,sector:eng.sector,independent:true,portrait:null});
+     names.eng=names["dev-1"]=link.title=eng.name;
+   }
+-  await open();await p.click("#branches button");await p.waitForSelector("#messages .linked-task");
++  await open();const linkSocket=streamed?await shell.ready():null;
++  await p.click("#branches button");await p.waitForSelector("#messages .linked-task");
+   await chooseMessageAction(p,83,"Quote in chat");
+   await p.fill("#draft","Keep this draft until the review.");
+   shell.kept=async()=>{
+@@ -18142,7 +18143,7 @@
+     assert.equal(await p.locator("#quote").evaluate(el=>!el.hidden),true);
+     assert.equal(await p.locator("#detail").evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+   };
+-  return {...shell,card};
++  return {...shell,card,...(linkSocket?{link:linkSocket}:{})};
+ }
+ for(const [width,height] of [[320,220],[568,240],[1180,220]])for(const mode of ["direct","retry","newer focus"])test("Pass27 task linkage compact heading "+mode+" at "+width+"x"+height,async t=>{
+  const {p,kept,posts,handlers,reads}=await taskChat(t,width===568?390:width);await p.setViewportSize({width,height});
+@@ -72683,3 +72684,65 @@
+  assert.ok(await exact.evaluate(e=>e.isConnected));assert.ok(await focus.evaluate(e=>e===document.activeElement));
+  assert.ok(posts.every(r=>r.op==="media"));await kept();
+ });
++
++
++for(const width of [320,1180])for(const newer of ["unrelated","same unknown","same known"])
++test("Shared exact retained byline survives intervening accepted page "+width+" "+newer,async t=>{
++ const {p,handlers,posts,kept,link,frames,until,requests}=await taskChat(t,width,false,false,{streamed:true});await pauseAfterSetup(p);
++ const original=handlers.messages,firstName="Current caption",laterName="Later caption",otherName="Unrelated page name",oldName="Old shelf name";
++ const source={id:81,member_id:"eng",created_at:now-468,byline:oldName,links:["https://guide.invalid/"]};
++ const fallback=await p.locator('#messages [data-message="81"] .message-byline strong').textContent();
++ const held=Promise.withResolvers(),started=Promise.withResolvers();
++ t.after(()=>held.resolve());
++ let phase=0,linksReads=0;
++ const pulse=async()=>{
++   const offered=requests("messages").length,pings=frames.filter(row=>row.type==="pong").length;
++   link.changed("chat");link.send({type:"ping"});
++   await until(()=>frames.filter(row=>row.type==="pong").length>pings);
++   await p.clock.fastForward(60);
++   await until(()=>requests("messages").length===offered+1);
++ };
++ handlers.messages=(...args)=>{
++   const data=original(...args);
++   if(phase===1)return {...data,names:{eng:firstName}};
++   if(phase===2){
++     if(newer==="unrelated")return {...data,names:{eng:otherName},items:data.items.filter(item=>item.id!==81)};
++     return {...data,names:newer==="same known"?{eng:laterName}:{},items:data.items.map(item=>item.id===81?{...item,body:"Accepted same exact event in a newer read."}:item)};
++   }
++   return data;
++ };
++ handlers.thread_files=async(thread,_before,_job,q)=>{
++   const category=q.get("category");
++   if(category==="links"){linksReads++;started.resolve();await held.promise;}
++   return {thread,category,before:0,items:category==="links"?[source]:[]};
++ };
++ await p.click("#open-shared");await p.getByRole("tab",{name:"Links",exact:true}).press("Enter");
++ await started.promise;
++ phase=1;await pulse();
++ await p.waitForFunction(name=>document.querySelector('#messages [data-message="81"] .message-byline strong')?.textContent===name,firstName);
++ // Accept another complete Chat read before the same older Shared page
++ // settles. A different event cannot erase #81's newer exact byline.
++ phase=2;await pulse();
++ const expected=newer==="unrelated"?firstName:newer==="same known"?laterName:fallback;
++ if(newer==="unrelated"){
++   await p.waitForFunction(name=>document.querySelector('#messages [data-message="83"] .message-byline strong')?.textContent===name,otherName);
++ }else{
++   await p.waitForFunction(name=>{
++     const row=document.querySelector('#messages [data-message="81"]');
++     return row?.querySelector(".message-byline strong")?.textContent===name&&row.textContent.includes("Accepted same exact event");
++   },expected);
++ }
++ assert.equal(linksReads,1,"Both accepted Chat reads must happen during the same original Shared request.");
++ assert.equal(await p.locator(".shelf-panel").getAttribute("aria-busy"),"true");
++ held.resolve();
++ const jump=p.locator("#side-shared .shelf-jump");await jump.waitFor();
++ assert.equal(linksReads,1,"The original Shared read, not a new retry, supplies the displayed page.");
++ const label=await jump.getAttribute("aria-label"),visible=await jump.textContent(),title=await jump.getAttribute("title");
++ console.log("SHARED_INTERVENING_BYLINE",JSON.stringify({width,newer,expected,label,visible,title}));
++ assert.ok(label.startsWith("Go to message #81 · "+expected+" ·"),label);
++ assert.ok(visible.startsWith(expected+" ·"),visible);assert.equal(title,label);
++ assert.equal(await p.locator("#side-shared .shelf-link").getAttribute("href"),"https://guide.invalid/");
++ const exact=await jump.elementHandle();await jump.focus();
++ assert.ok(await exact.evaluate(e=>e.isConnected&&e===document.activeElement));
++ assert.deepEqual(posts,[]);await kept();
++});
