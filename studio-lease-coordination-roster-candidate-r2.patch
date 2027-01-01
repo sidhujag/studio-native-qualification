@@ -1,0 +1,255 @@
+diff --git a/studio/org_coord_events.py b/studio/org_coord_events.py
+index b288f7b..86d66cb 100644
+--- a/studio/org_coord_events.py
++++ b/studio/org_coord_events.py
+@@ -61,7 +61,7 @@
+     return key
+ 
+ 
+-def visible(db, now, applicant, key, payload, pin, *, scope=None, committed=False, _channel_memo=None):
++def visible(db, now, applicant, key, payload, pin, *, scope=None, committed=False, _channel_memo=None, _lease_memo=None):
+     # New producers register their own visibility rule rather than allowing
+     # all readers to see a generic event. Unknown types fail closed.
+     if payload["expires"] and payload["expires"] <= now:
+@@ -75,7 +75,7 @@
+         return org_attendance.event_visible(db,now,applicant,payload,pin,scope=scope)
+     if payload["type"]=="work.lease":
+         from . import org_peer_tasks
+-        return org_peer_tasks.lease_visible(db,now,applicant,payload,pin,scope=scope)
++        return org_peer_tasks.lease_visible(db,now,applicant,payload,pin,scope=scope,_memo=_lease_memo)
+     if payload["type"]=="card.response":
+         from . import org_interactive
+         return org_interactive.event_visible(db,now,applicant,payload,pin,scope=scope,committed=committed)
+@@ -125,6 +125,8 @@
+     # recipient/stay facts share this read transaction and audience frontier.
+     # Normal replay can seek past unbounded rejected history; do not retain it.
+     channel_memo={} if ids is not None else None
++    # Only the last identical reporting pair, for this read snapshot.
++    lease_memo=[]
+     for row in _candidates(db,now,applicant,after,limit,ids):
+         payload = json.loads(row["payload"])
+         # Work leases and interactive result permissions are epoch-bound.
+@@ -135,7 +137,7 @@
+         # Ordinary channel facts need only the recipient's current seat.
+         # Cross-member grants and native card audiences still use the full
+         # current authority, lazily, once for this exact replay transaction.
+-        cross_member=scope.enabled and payload["type"] in ("channel.invited","work.lease","card.response")
++        cross_member=scope.enabled and payload["type"] in ("channel.invited","card.response")
+         if cross_member and expanded is None:
+             expanded=org_peer_access.Scope(db,now,scope.actor,read_only=True)
+         selected=expanded if cross_member else scope
+@@ -143,7 +145,7 @@
+         # invitation and cross-member work/card authority stay fully fresh.
+         memo=channel_memo if payload["type"] in ("channel.membership","channel.agreement") else None
+         if not visible(db,now,applicant,row["id"],payload,row["pin"],
+-                       scope=selected,committed=True,_channel_memo=memo):
++                       scope=selected,committed=True,_channel_memo=memo,_lease_memo=lease_memo):
+             continue
+         yield dict(id=row["id"],at=row["created_at"],kind="coordination",sender=row["member_id"],
+                    name=row["member_id"],thread=payload["object"],title="Channel update" if payload["type"].startswith("channel.") else "Coordination update",
+@@ -200,6 +202,13 @@
+         from . import org_roster
+         lineage = org_roster.active_lineages(db,{row["member"] for row in rows})
+         scope = org_peer_access.Scope(db,now,None,owner=True,_lineage=lineage.values())
++    elif payload["type"]=="work.lease":
++        from . import org_peer_tasks, org_roster
++        source=org_peer_tasks._lease_source(db,payload)
++        if not source:
++            return
++        lineage=org_roster.active_lineages(db,{source["author"],source["actor"]})
++        scope=org_peer_access.Scope(db,now,None,owner=True,_lineage=lineage.values())
+     else:
+         scope = org_peer_access.Scope(db,now,None,owner=True)
+     if not (scope.enabled or payload["type"].startswith(("channel.","meet."))):
+diff --git a/studio/org_peer_tasks.py b/studio/org_peer_tasks.py
+index fc4219f..b9224c2 100644
+--- a/studio/org_peer_tasks.py
++++ b/studio/org_peer_tasks.py
+@@ -28,20 +28,35 @@
+                               dict(until=until),audience)
+ 
+ 
+-def lease_visible(db,now,applicant,payload,pin,*,scope=None):
++def _lease_source(db,payload):
++    if access.installed(db,"org_peer_claims"):
++        entry=int(payload["object"].removeprefix("work:"))
++        return db.execute("""SELECT e.actor author,e.seat,e.goal,e.circle,e.state,c.actor,c."grant",c.lease,c.until
++            FROM org_peer_entries e JOIN org_peer_claims c ON c.entry=e.id
++            WHERE e.kind='opportunity' AND e.id=%s""",(entry,)).fetchone()
++
++
++def lease_visible(db,now,applicant,payload,pin,*,scope=None,_memo=None):
+     from . import org_coord_events
+-    if not access.installed(db,"org_peer_claims"):
+-        return False
+     actor=applicant["member"]
+-    scope=scope or access.Scope(db,now,actor)
+-    placed=org_coord_events.placement(db,actor,scope)
+-    if not placed or placed["id"]!=applicant["id"]:
++    row=_lease_source(db,payload)
++    if not row or row["state"]!="open":
+         return False
+-    entry=int(payload["object"].removeprefix("work:"))
+-    row=db.execute("""SELECT e.actor author,e.seat,e.goal,e.circle,e.state,c.actor,c."grant",c.lease,c.until
+-        FROM org_peer_entries e JOIN org_peer_claims c ON c.entry=e.id
+-        WHERE e.kind='opportunity' AND e.id=%s""",(entry,)).fetchone()
+-    if not row or row["state"]!="open" or row["goal"]!=scope.goal or not scope.current(row["author"],row["seat"]):
++    if scope is None or scope.narrow and not scope.owner:
++        actors=frozenset((row["author"],row["actor"]))
++        key=actor,actors
++        if _memo and _memo[0]==key:
++            scope=_memo[1]
++        else:
++            try:
++                scope=access.Scope.current_actors(db,now,actor,actors,read_only=True)
++            except store.Conflict:
++                return False
++            if _memo is not None:
++                _memo[:]=[key,scope]
++    placed=org_coord_events.placement(db,actor,scope)
++    if (not placed or placed["id"]!=applicant["id"] or row["goal"]!=scope.goal
++            or not scope.current(row["author"],row["seat"])):
+         return False
+     circle=json.loads(row["circle"])
+     seat=scope.seat(actor)
+diff --git a/studio/org_updates.py b/studio/org_updates.py
+index 6b141bd..ddecd5a 100644
+--- a/studio/org_updates.py
++++ b/studio/org_updates.py
+@@ -499,7 +499,7 @@
+                 members[person] = "chat"
+     sharing = org_shared_work.access(db)
+     chat = _chat_targets(db,now,changes["chat_log"],sharing) if chat_only else None
+-    audience = _coord_targets(db) if chat is not None and changes["coord_audience"] else ()
++    audience = _coord_targets(db) if changes["coord_audience"] else ()
+     # Callback candidates only bound the placement seek. The original
+     # receiver's current source/pin check below still decides each hint.
+     candidates = tuple(dict.fromkeys((*chat,*audience))) if chat is not None and audience is not None else None
+@@ -525,8 +525,11 @@
+                 add(actor,"chat")
+         if changes["coord_audience"]:
+             from . import org_coord_events
++            # The final audience journal narrows only coordination hints, not
++            # the other current recipients of a mixed Work transaction.
++            current = placed if audience is None else {actor:placed[actor] for actor in audience if actor in placed}
+             for event in changes["coord_audience"]:
+-                for actor in org_coord_events.recipients(db,now,event,placed):
++                for actor in org_coord_events.recipients(db,now,event,current):
+                     add(actor,"chat")
+     if chat_only:
+         return owner, members
+diff --git a/tests/test_peer_tasks.py b/tests/test_peer_tasks.py
+index a020083..5bec4c1 100644
+--- a/tests/test_peer_tasks.py
++++ b/tests/test_peer_tasks.py
+@@ -763,6 +763,110 @@
+         self.assertFalse(hints(self.bob))
+         self.assertFalse(hints(self.cam))
+ 
++    def test_exact_signed_lease_coordination_measures_unrelated_current_roster(self):
++        from studio import agent_messages, org_coord_events as coord, cloud_updates
++        from tests.native_signed_checks import measured, assert_read_only
++
++        self.key=self.post(self.bob,need(exclusive=True))
++        bob,dan=self.bob.sync()["actor"],self.dan.sync()["actor"]
++        grant=self.dan.sync()["grant"]
++        roster=org_peer_access._roster_projection
++        recipients,items=coord.recipients,coord.items
++        expected={bob,dan}
++        with self.p.db() as db:
++            lineage=set(org_roster.active_lineages(db,expected))
++        for client in (self.ada,self.cam,self.aster):
++            self.assertEqual(agent_arrival.call(client.agent,"status",{},self.p.exchange)["state"],"placed")
++
++        def measure(label,db,read):
++            projections,work,sql=[],[],[]
++            def observe(db,actors=None):
++                result=roster(db,actors)
++                projections.append((None if actors is None else sorted(actors),len(result[0])))
++                return result
++            with patch.object(org_peer_access,"_roster_projection",side_effect=observe), measured(db,work=work,sql=sql):
++                value=list(read())
++            assert_read_only(sql)
++            print("COORD_LEASE_EXACT_ROSTER",label,projections,sum(work),flush=True)
++            return value,projections,sum(work)
++
++        def claim(label):
++            callbacks=[]
++            def observe(db,now,event,current):
++                value,projections,work=measure(label+"-callback",db,lambda:recipients(db,now,event,current))
++                callbacks.append((event,value,projections,work,len(current)))
++                return value
++            with patch.object(coord,"recipients",side_effect=observe), patch.object(cloud_updates,"publish") as publish:
++                lease=self.dan.claim(self.key,grant=grant,operation=label,seconds=5)
++            self.assertTrue(publish.called)
++            self.assertEqual(len(callbacks),1)
++            event,actors,projections,work,count=callbacks[0]
++            self.assertEqual(count,2)
++            self.assertEqual(set(actors),expected)
++            self.assertEqual(len(actors),2)
++            self.assertTrue(expected.issubset(publish.call_args.args[3]))
++            return event,lease,projections,work
++
++        def stamp(label,client,event):
++            reads=[]
++            def observe(db,now,applicant,after,limit,*,scope,ids=None):
++                value,projections,work=measure(label,db,lambda:items(db,now,applicant,after,limit,scope=scope,ids=ids))
++                reads.append((projections,work,value))
++                return value
++            with patch.object(coord,"items",side_effect=observe):
++                result=agent_messages.event_stamps(client.agent,self.p.exchange,[event])
++            self.assertEqual(set(result),{event})
++            self.assertEqual(len(reads),1)
++            projections,work,value=reads[0]
++            self.assertEqual(len(value),1)
++            self.assertEqual(value[0]["id"],event)
++            return result,projections,work,value[0]
++
++        event,lease,small_callback,small_work=claim("small")
++        small=[stamp("small-"+name,client,event) for name,client in (("author",self.bob),("holder",self.dan))]
++        self.assertEqual(small[0][3],small[1][3])
++        self.assertEqual(small[0][3]["coordination"]["facts"],dict(until=lease["until"]))
++        self.assertNotIn(lease["lease"],encode(small[0][3]))
++        for client in (self.ada,self.cam,self.aster):
++            self.assertEqual(agent_messages.event_stamps(client.agent,self.p.exchange,[event]),{})
++        with self.p.db() as db:
++            db.execute("SELECT set_config('studio.watch','off',true)")
++            actors=[f"unrelated-lease-{i:05d}" for i in range(4096)]
++            db.executemany(org_roster._INSERT,((actor,"coordinator","studio","staff",
++                f"Unrelated lease worker {i}","Reviewer","Global","","",self.p.now) for i,actor in enumerate(actors)))
++            db.executemany("""INSERT INTO org_arrivals(batch,state,member,identity,public_key,reference,
++                invite_hash,expires,placed) VALUES(%s,'placed',%s,%s,%s,%s,'fixture',%s,%s)""",
++                ((self.p.batch,actor,f"{i+10000:064x}",f"{i+20000:064x}",f"{i+30000:032x}",
++                  self.p.now+3600,self.p.now) for i,actor in enumerate(actors)))
++            db.execute("ANALYZE org_members,org_arrivals")
++        dense=[stamp("dense-"+name,client,event) for name,client in (("author",self.bob),("holder",self.dan))]
++        for before,after in zip(small,dense):
++            self.assertEqual((before[0],before[3]),(after[0],after[3]))
++            self.assertTrue(before[1])
++            self.assertEqual(len(before[1]),len(after[1]))
++            self.assertEqual(before[1],after[1])
++            self.assertTrue(all(r[0] is not None and set(r[0])==lineage and r[1]==len(lineage) for r in after[1]))
++            self.assertLessEqual(after[2],2*before[2]+128)
++        self.p.now+=5
++        self.assertEqual(agent_messages.event_stamps(self.dan.agent,self.p.exchange,[event]),small[1][0])
++        replacement,new_lease,dense_callback,dense_work=claim("dense")
++        self.assertNotEqual(replacement,event)
++        self.assertNotEqual(new_lease["lease"],lease["lease"])
++        self.assertTrue(small_callback)
++        self.assertEqual(len(dense_callback),len(small_callback))
++        self.assertEqual(small_callback,dense_callback)
++        self.assertTrue(all(r[0] is not None and set(r[0])==lineage and r[1]==len(lineage) for r in dense_callback))
++        self.assertLessEqual(dense_work,2*small_work+128)
++        for client in (self.bob,self.dan):
++            stamps=agent_messages.event_stamps(client.agent,self.p.exchange,[event,replacement])
++            self.assertEqual(set(stamps),{replacement})
++        for client in (self.ada,self.cam,self.aster):
++            self.assertEqual(agent_messages.event_stamps(client.agent,self.p.exchange,[event,replacement]),{})
++        with self.p.db() as db:
++            db.execute("UPDATE org_members SET role='Changed lease holder' WHERE id=%s",(dan,))
++        for client in (self.bob,self.dan):
++            self.assertEqual(agent_messages.event_stamps(client.agent,self.p.exchange,[replacement]),{})
++
+     def test_reservation_limits_expire_and_cannot_be_reused(self):
+         self.key = self.post(self.bob,need(exclusive=True))
+         self.act(self.ada,"offer",self.dan)
