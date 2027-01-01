@@ -1,0 +1,224 @@
+name: Studio exact native disclosure marker paired
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1953-marker-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium,webkit]
+        lane: [baseline,candidate]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '1953'
+      LANE: ${{ matrix.lane }}
+      STUDIO_QUAL_HEAD: ${{ matrix.lane == 'baseline' && '5cd1dc3d93ddcc1b5a1b27b31d2878964c82b943' || '98ea1ebcdd5d2c2f28b8a7017a5021c68894b57e' }}
+      STUDIO_QUAL_TREE: ${{ matrix.lane == 'baseline' && '6b9817bb27c909ea26ce887ed0effa023684bbb3' || 'bc7995500a0c80baf81831ce60072b5df8b0d47a' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          if [ "$LANE" = baseline ]; then
+            test "$(git -C source hash-object portal/style.css)" = '77962eb441de7513a680e0f08f233cdacf428e39'
+            GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin '98ea1ebcdd5d2c2f28b8a7017a5021c68894b57e'
+            git -C source show FETCH_HEAD:tests/settings_summary_marker_static.cjs > "$work/settings_summary_marker_static.cjs"
+          else
+            test "$(git -C source hash-object portal/style.css)" = 'e1b796cd7c09d7576173f012368d83558007b605'
+            cp source/tests/settings_summary_marker_static.cjs "$work/settings_summary_marker_static.cjs"
+          fi
+          test "$(git hash-object "$work/settings_summary_marker_static.cjs")" = '58758538ed1f8f6bd912ea5a5e4e9be386c81b57'
+          test "$(git -C source hash-object 'portal/index.html')" = 'a3128d0a449474d72f1e97ba936490a4d21ed55c'
+          test "$(git -C source hash-object 'portal/portraits.js')" = 'dd0d5b92aaf221f121f5b903336f77e866a6b0e5'
+          test "$(git -C source hash-object 'portal/portraits.css')" = '66f660023eb869adb2e914c38f162a2f4ca92682'
+          test "$(git -C source hash-object 'portal/ui.js')" = '1e9d3a85c90ad9377ecaf25e341cf91d2017aeec'
+          test "$(git -C source hash-object 'portal/app.js')" = '2e3b7054f76396397fbbf34f23d3313a39c7f60c'
+          test "$(git -C source hash-object 'portal/hosting.js')" = 'f42ce66755a18f880d2514b278d29197c678dd1b'
+          test "$(git -C source hash-object 'portal/resources.js')" = '1912415c36fdcae66fd07ca6fa8648f59241f300'
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = 'f18c4b9f6a054221cebbb350fb4a4f9235522dfd'
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test "$(git -C source hash-object 'vercel.json')" = '973aae0c07c81889adc4e1235eed28a25384c69c'
+          cat > "$work/mounted-marker.cjs" <<'MARKER'
+          
+          for(const [width,scale,dir] of [[320,3,"rtl"],[390,3,"rtl"],[420,3,"rtl"],[471,3,"rtl"],[320,1,"rtl"],[320,3,"ltr"]])test("Mounted Settings Portraits · native disclosure marker and keyboard "+[width,scale,dir].join(" "),async t=>{
+           const {p,open,posts,handlers}=await portal(t,{width,rasterScreenshot:true,nativeClock:true});
+           const snapshot=handlers.snapshot;handlers.snapshot=(...args)=>({...snapshot(...args),owner_portrait:""});
+           await p.setViewportSize({width,height:760});
+           await open("/#settings");
+           const summary=p.locator("#settings>details.panel#portraits>summary");
+           await summary.waitFor({state:"visible"});
+           const identity=await summary.elementHandle();
+           await summary.evaluate((e,{scale,dir})=>{
+             document.documentElement.dir=dir;
+             e.style.fontSize=parseFloat(getComputedStyle(e).fontSize)*scale+"px";
+           },{scale,dir});
+           await p.keyboard.press("Tab");
+           await summary.focus();
+           async function verify(open){
+             await summary.scrollIntoViewIfNeeded();
+             const g=await summary.evaluate(e=>{
+                const r=e.getBoundingClientRect(),text=e.firstChild,glyphs=[];
+                for(const m of text.textContent.matchAll(/\S/gu)){
+                  const q=new Range();q.setStart(text,m.index);q.setEnd(text,m.index+m[0].length);
+                  const x=q.getBoundingClientRect();
+                  glyphs.push(x.left>=r.left-.5&&x.right<=r.right+.5&&x.top>=r.top-.5&&x.bottom<=r.bottom+.5&&
+                     x.left>=-.5&&x.right<=innerWidth+.5&&x.top>=-.5&&x.bottom<=innerHeight+.5&&
+                     e.contains(document.elementFromPoint(x.x+x.width/2,x.y+x.height/2)));
+                }
+                return {rect:r.toJSON(),glyphs,active:e===document.activeElement&&e.matches(":focus-visible"),
+                  opened:e.parentElement.open,marker:getComputedStyle(e,"::marker").fontSize,doc:document.documentElement.scrollWidth-innerWidth};
+             });
+             assert.equal(g.opened,open);assert.ok(g.active&&g.doc<=1&&g.glyphs.every(Boolean),JSON.stringify(g));
+             assert.ok(await identity.evaluate(e=>e.isConnected&&e===document.activeElement));
+             const a=await p.screenshot({scale:"css"});
+             await p.evaluate(()=>{
+               const sheet=[...document.styleSheets].find(s=>s.href?.endsWith("/style.css"));
+               window.markerTestRule=sheet.insertRule("#settings>details.panel#portraits>summary::marker{color:transparent!important}",sheet.cssRules.length);
+             });
+             let b;
+             try{b=await p.screenshot({scale:"css"});}finally{
+               await p.evaluate(()=>{
+                 const sheet=[...document.styleSheets].find(s=>s.href?.endsWith("/style.css"));
+                 sheet.deleteRule(window.markerTestRule);delete window.markerTestRule;
+               });
+             }
+             const mask=await p.evaluate(async({images,box})=>{
+               async function decode(data){
+                 const bytes=Uint8Array.from(atob(data),v=>v.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:"image/png"}));
+                 try{const im=new Image();im.src=url;await im.decode();const c=document.createElement("canvas");c.width=im.width;c.height=im.height;
+                 const ctx=c.getContext("2d");ctx.drawImage(im,0,0);return ctx.getImageData(0,0,c.width,c.height);}finally{URL.revokeObjectURL(url);}
+               }
+               const [a,b]=await Promise.all(images.map(decode));let n=0,out=0;
+               for(let y=0;y<a.height;y++)for(let x=0;x<a.width;x++){
+                 const i=4*(y*a.width+x);
+                 if(Math.max(...[0,1,2].map(k=>Math.abs(a.data[i+k]-b.data[i+k])))<=32)continue;
+                 n++;if(x<Math.floor(box.left)||x>=Math.ceil(box.right)||y<Math.floor(box.top)||y>=Math.ceil(box.bottom))out++;
+               }
+               return {n,out};
+             },{images:[a,b].map(x=>x.toString("base64")),box:g.rect});
+             console.log("MOUNTED_MARKER",JSON.stringify({width,scale,dir,open,g,mask}));
+             assert.ok(mask.n>0,"native marker visible");assert.equal(mask.out,0,"native marker inside actual summary");
+           }
+           assert.equal(await summary.innerText(),"Portraits");
+           assert.equal(await summary.evaluate(e=>e.parentElement.open),false);
+           await verify(false);
+           await p.keyboard.press("Space");
+           await p.waitForSelector("#portraits[open]");
+           await verify(true);
+           await p.keyboard.press("Enter");
+           await p.waitForSelector("#portraits:not([open])");
+           await verify(false);
+           assert.deepEqual(posts,[]);
+          });
+          MARKER
+          test "$(git hash-object "$work/mounted-marker.cjs")" = '2bf4415ec07f297749145b391b5e29caa29b6a6b'
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$ENGINE" = webkit ]; then
+            unset NODE_OPTIONS
+            export STUDIO_STATIC_WEBKIT=1
+          fi
+          if [ "$LANE" = baseline ]; then cp "$WORK/settings_summary_marker_static.cjs" tests/settings_summary_marker_static.cjs; fi
+          test "$(git hash-object tests/settings_summary_marker_static.cjs)" = '58758538ed1f8f6bd912ea5a5e4e9be386c81b57'
+          run_group static30 30 '.*' tests/settings_summary_marker_static.cjs
+          if [ "$ENGINE" = webkit ]; then export NODE_OPTIONS="--require=$WORK/engine.cjs"; unset STUDIO_STATIC_WEBKIT; fi
+          test "$(git hash-object tests/cloud_portal.cjs)" = 'f18c4b9f6a054221cebbb350fb4a4f9235522dfd'
+          cat "$WORK/mounted-marker.cjs" >> tests/cloud_portal.cjs
+          run_group mounted6 6 '^Mounted Settings Portraits · native disclosure marker and keyboard ' tests/cloud_portal.cjs
+          git restore --worktree tests/cloud_portal.cjs
+          if [ "$LANE" = baseline ]; then rm tests/settings_summary_marker_static.cjs; fi
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
