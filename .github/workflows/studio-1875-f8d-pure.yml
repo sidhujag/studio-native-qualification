@@ -1,0 +1,43 @@
+name: Studio Team owner actual source projection pure16
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1875-f8d-pure.yml']
+permissions:
+  contents: read
+jobs:
+  pure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Run exact inert source and all sixteen controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          git -C source fetch --no-tags --depth=1 origin f56f31a7eebf248769036d6b100ab7614a3b5a03
+          git -C source checkout --detach FETCH_HEAD
+          cd source
+          test "$(git rev-parse HEAD)" = f56f31a7eebf248769036d6b100ab7614a3b5a03
+          test "$(git write-tree)" = 46c3b1185c264c50694f1165c510ff070e7d6103
+          test "$(git hash-object 'portal/team-board.js')" = 69dd50b3f5a14a01eb191417d45c948bc90d8b67
+          test "$(git hash-object 'portal/ui.js')" = a06fb2a749b471f692083a69bb7135846b21ca64
+          test "$(git hash-object 'portal/app.js')" = 51974901e7ee4e1fed8011d870b4fbae0c3316b7
+          test "$(git hash-object 'tests/team_board_department_location_static.cjs')" = 916a921f787519648a5fe70881f519f0dbf603a4
+          sudo useradd --create-home --shell /bin/bash studio_pure
+          uid=$(id -u studio_pure)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo chown -R studio_pure:studio_pure "$work"
+          sudo -u studio_pure env -i HOME=/home/studio_pure LANG=C.UTF-8 LC_ALL=C.UTF-8 PATH="$PATH" node --test --test-reporter=tap tests/team_board_department_location_static.cjs | tee "$work/pure.tap"
+          for line in '# tests 16' '# pass 16' '# fail 0' '# cancelled 0' '# skipped 0' '# todo 0'; do grep -Fx "$line" "$work/pure.tap"; done
+          test -z "$(sudo -u studio_pure git status --porcelain)"
