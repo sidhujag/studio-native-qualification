@@ -1,0 +1,148 @@
+name: Studio Team painted ink native A-A diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1863-team-ink-native-aa-diagnostic.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: dffcdafcbb8b10e77c45a00d65ae8ad3cdbf0e63
+  STUDIO_QUAL_TREE: 5f3d28ae72271e1c1534a5d4b5f04d7de886d3a3
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [team-ink]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-apps-parcel.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact isolated exact published candidate only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 5f3d28ae72271e1c1534a5d4b5f04d7de886d3a3
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = c15a2583648f3f2d10c7dc6b27fa0eb597c7f9bc
+          test "$(git -C source hash-object 'tests/support/static_raster.cjs')" = 85fca9fc0c0b16ecac74cf586baf497d571a8216
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = c09cd8f4803cfc937df2dee38041bc63ac7f8a26
+          test "$(git -C source hash-object 'portal/app.js')" = 3d69b8b355aa1198c615f31cb67bf3fa63af7597
+          test "$(git -C source hash-object 'portal/ui.js')" = a06fb2a749b471f692083a69bb7135846b21ca64
+          test "$(git -C source hash-object 'portal/style.css')" = 4ce7e588a20c4b020092df59fbf73f59e1e3aaaa
+          test "$(git -C source hash-object 'portal/index.html')" = c8b31276ee47fe71132b7a27a435086a2ffc05e3
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 5f3d28ae72271e1c1534a5d4b5f04d7de886d3a3
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PUBLISHED_PRODUCT $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("tests/cloud_portal.cjs")
+          source=p.read_text()
+          old="  async function ink(target){\n    // Scroll the page only, exactly as the geometric checks do. Capture\n    // the actual painted glyphs, an unclipped same-layout reference, and\n    // the same region with only the text made transparent.\n    const measure=()=>target.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);return {box:el.getBoundingClientRect().toJSON(),pieces:[...range.getClientRects()].map(r=>r.toJSON()),scroll:scrollY};});\n    await target.evaluate(el=>{const r=el.getBoundingClientRect();scrollBy({top:r.top+(r.height-innerHeight)/2,behavior:\"instant\"});});\n    const before=await measure();assert.ok(before.pieces.length&&before.pieces.every(r=>r.width>0&&r.height>0));\n    const region={left:Math.max(0,Math.floor(Math.min(...before.pieces.map(r=>r.left)))-2),right:Math.min(width,Math.ceil(Math.max(...before.pieces.map(r=>r.right)))+2),\n      top:Math.max(0,Math.floor(Math.min(...before.pieces.map(r=>r.top)))-2),bottom:Math.min(height,Math.ceil(Math.max(...before.pieces.map(r=>r.bottom)))+2)};\n    const shot=()=>controlPixels(p,p,{animations:\"disabled\"}),shown=await shot();\n    const properties=[\"overflow\",\"-webkit-line-clamp\",\"-webkit-text-fill-color\"];\n    const saved=await target.evaluate((el,properties)=>[el,...el.querySelectorAll(\"bdi\")].map(e=>properties.map(name=>[name,e.style.getPropertyValue(name),e.style.getPropertyPriority(name)])),properties);\n    const style=async mode=>target.evaluate((el,{mode,saved})=>[el,...el.querySelectorAll(\"bdi\")].forEach((e,i)=>{\n      for(const [name,value,priority] of saved[i]){if(value)e.style.setProperty(name,value,priority);else e.style.removeProperty(name);}\n      if(mode===\"reference\"){e.style.setProperty(\"overflow\",\"visible\",\"important\");e.style.setProperty(\"-webkit-line-clamp\",\"none\",\"important\");}\n      if(mode===\"blank\")e.style.setProperty(\"-webkit-text-fill-color\",\"transparent\",\"important\");\n    }),{mode,saved});\n    let reference,blank,after;\n    try{await style(\"reference\");after=await measure();reference=await shot();await style(\"blank\");blank=await shot();}\n    finally{await style(\"restore\");}\n    const sameLayout=JSON.stringify(before)===JSON.stringify(after),unclipped=await rasterChange(p,shown,reference,region),positive=await rasterChange(p,shown,blank,region);\n    return {sameLayout,unclipped,positive};\n  }\n  const selectors=['[data-task-key=\"peer:32\"] .team-objective','[data-task-key=\"peer:32\"] .team-owner b','[data-task-key=\"peer:99\"] .team-owner b'];\n  for(const selector of selectors){\n    const paint=await ink(p.locator(selector));\n    assert.ok(paint.sameLayout&&paint.unclipped.sameSize&&!paint.unclipped.alphaChanged&&paint.unclipped.insideChanged===0&&\n      paint.positive.sameSize&&paint.positive.insideChanged>3&&paint.positive.insideMaxRGB>=24,JSON.stringify({selector,paint}));\n  }\n  // This comparator must reject an actual shortened title, not merely\n  // accept all vertical Range overhang. The compact title has two lines.\n  if(width===320){\n    const title=p.locator(selectors[0]),original=await title.evaluate(e=>[e.style.getPropertyValue(\"-webkit-line-clamp\"),e.style.getPropertyPriority(\"-webkit-line-clamp\")]);\n    try{await title.evaluate(e=>e.style.setProperty(\"-webkit-line-clamp\",\"1\",\"important\"));\n      const paint=await ink(title);assert.ok(!paint.sameLayout||paint.unclipped.insideChanged>0,JSON.stringify(paint));}\n    finally{await title.evaluate((e,[value,priority])=>{if(value)e.style.setProperty(\"-webkit-line-clamp\",value,priority);else e.style.removeProperty(\"-webkit-line-clamp\");},original);}\n  }\n"
+          new="  const rasterFailures=[];\n  async function ink(target,label){\n    // Scroll the page only, exactly as the geometric checks do. Capture\n    // the actual painted glyphs, an unclipped same-layout reference, and\n    // the same region with only the text made transparent.\n    const measure=()=>target.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);return {box:el.getBoundingClientRect().toJSON(),pieces:[...range.getClientRects()].map(r=>r.toJSON()),scroll:scrollY};});\n    await target.evaluate(el=>{const r=el.getBoundingClientRect();scrollBy({top:r.top+(r.height-innerHeight)/2,behavior:\"instant\"});});\n    const before=await measure();assert.ok(before.pieces.length&&before.pieces.every(r=>r.width>0&&r.height>0));\n    const region={left:Math.max(0,Math.floor(Math.min(...before.pieces.map(r=>r.left)))-2),right:Math.min(width,Math.ceil(Math.max(...before.pieces.map(r=>r.right)))+2),\n      top:Math.max(0,Math.floor(Math.min(...before.pieces.map(r=>r.top)))-2),bottom:Math.min(height,Math.ceil(Math.max(...before.pieces.map(r=>r.bottom)))+2)};\n    const engine=p.context().browser().browserType().name();\n    const legacy=engine===\"webkit\"?await (async()=>{const a=await controlPixels(p,p,{animations:\"disabled\"}),b=await controlPixels(p,p,{animations:\"disabled\"});return rasterChange(p,a,b,region);})():null;\n    // rasterScreenshot fixture grants only the known synchronization stylesheet\n    // hash; use the actual lossless native PNG, not a JPEG screencast frame.\n    const shot=()=>p.screenshot({animations:\"disabled\",caret:\"hide\",scale:\"css\"}),shown=await shot(),repeat=await shot();\n    const geometry=await target.evaluate(el=>[el,...el.querySelectorAll(\"bdi\")].map(e=>{\n      const r=e.getBoundingClientRect(),cs=getComputedStyle(e),walker=document.createTreeWalker(e,NodeFilter.SHOW_TEXT),glyphs=[];\n      for(let n=walker.nextNode();n;n=walker.nextNode())for(const m of n.data.matchAll(/\\\\S/gu)){\n        const range=document.createRange();range.setStart(n,m.index);range.setEnd(n,m.index+m[0].length);\n        glyphs.push([m[0],...Array.from(range.getClientRects(),r=>r.toJSON())]);\n      }\n      return {tag:e.tagName,text:e.innerText,box:r.toJSON(),clip:{left:r.left+e.clientLeft,top:r.top+e.clientTop,right:r.left+e.clientLeft+e.clientWidth,bottom:r.top+e.clientTop+e.clientHeight},overflow:[cs.overflowX,cs.overflowY],lineHeight:cs.lineHeight,font:cs.fontFamily,glyphs};\n    }));\n    const properties=[\"overflow\",\"-webkit-line-clamp\",\"-webkit-text-fill-color\"];\n    const saved=await target.evaluate((el,properties)=>[el,...el.querySelectorAll(\"bdi\")].map(e=>properties.map(name=>[name,e.style.getPropertyValue(name),e.style.getPropertyPriority(name)])),properties);\n    const style=async mode=>target.evaluate((el,{mode,saved})=>[el,...el.querySelectorAll(\"bdi\")].forEach((e,i)=>{\n      for(const [name,value,priority] of saved[i]){if(value)e.style.setProperty(name,value,priority);else e.style.removeProperty(name);}\n      if(mode===\"reference\"){e.style.setProperty(\"overflow\",\"visible\",\"important\");e.style.setProperty(\"-webkit-line-clamp\",\"none\",\"important\");}\n      if(mode===\"blank\")e.style.setProperty(\"-webkit-text-fill-color\",\"transparent\",\"important\");\n    }),{mode,saved});\n    let reference,blank,after;\n    try{await style(\"reference\");after=await measure();reference=await shot();await style(\"blank\");blank=await shot();}\n    finally{await style(\"restore\");}\n    const restored=await shot();\n    const sameLayout=JSON.stringify(before)===JSON.stringify(after),unclipped=await rasterChange(p,shown,reference,region),positive=await rasterChange(p,shown,blank,region),unchanged=await rasterChange(p,shown,repeat,region),restoredChange=await rasterChange(p,shown,restored,region);\n    const detail=await p.evaluate(async ({images,region})=>{\n      const decoded=[];\n      for(const bytes of images){\n        const im=new Image();im.src=\"data:image/png;base64,\"+btoa(bytes.map(v=>String.fromCharCode(v)).join(\"\"));await im.decode();\n        const c=document.createElement(\"canvas\");c.width=im.naturalWidth;c.height=im.naturalHeight;\n        const ctx=c.getContext(\"2d\");ctx.drawImage(im,0,0);decoded.push({w:c.width,h:c.height,pixels:ctx.getImageData(0,0,c.width,c.height).data});\n      }\n      const [a,b,blank,c]=decoded,pixels=[],bounds=[Infinity,Infinity,-1,-1],rgb=(im,i)=>Array.from(im.pixels.slice(i,i+3));\n      for(let y=region.top;y<region.bottom;y++)for(let x=region.left;x<region.right;x++){\n        const i=(y*a.w+x)*4,one=rgb(a,i),two=rgb(b,i),background=rgb(blank,i),again=rgb(c,i);\n        if(one.some((v,k)=>v!==two[k])){\n          bounds[0]=Math.min(bounds[0],x);bounds[1]=Math.min(bounds[1],y);bounds[2]=Math.max(bounds[2],x);bounds[3]=Math.max(bounds[3],y);\n          if(pixels.length<32)pixels.push({x,y,shown:one,reference:two,blank:background,repeat:again});\n        }\n      }\n      const crops=decoded.map(im=>{\n        const out=document.createElement(\"canvas\");out.width=region.right-region.left;out.height=region.bottom-region.top;\n        const ctx=out.getContext(\"2d\"),source=new ImageData(im.pixels,im.w,im.h);\n        ctx.putImageData(source,-region.left,-region.top);return out.toDataURL(\"image/png\");\n      });\n      return {imageSize:[a.w,a.h],bounds,pixels,crops};\n    },{images:[shown,reference,blank,repeat].map(b=>[...b]),region});\n    console.log(\"TEAM_INK_DIAGNOSTIC\",JSON.stringify({width,height,engine,label,region,geometry,legacy,unchanged,restoredChange,sameLayout,unclipped,positive,detail:{imageSize:detail.imageSize,bounds:detail.bounds,pixels:detail.pixels}}));\n    if(width===320&&(label.includes(\"team-owner\")||label===\"negative\"))\n      console.log(\"TEAM_INK_CROPS\",JSON.stringify({engine,label,region,crops:detail.crops}));\n    return {sameLayout,unclipped,positive,unchanged,restoredChange};\n  }\n  const selectors=['[data-task-key=\"peer:32\"] .team-objective','[data-task-key=\"peer:32\"] .team-owner b','[data-task-key=\"peer:99\"] .team-owner b'];\n  for(const selector of selectors){\n    const paint=await ink(p.locator(selector),selector);\n    if(!(paint.sameLayout&&paint.unclipped.sameSize&&!paint.unclipped.alphaChanged&&paint.unclipped.insideChanged===0&&\n      paint.positive.sameSize&&paint.positive.insideChanged>3&&paint.positive.insideMaxRGB>=24&&\n      paint.unchanged.sameSize&&!paint.unchanged.alphaChanged&&paint.unchanged.insideChanged===0))rasterFailures.push({selector,paint});\n  }\n  // This comparator must reject an actual shortened title, not merely\n  // accept all vertical Range overhang. The compact title has two lines.\n  if(width===320){\n    const title=p.locator(selectors[0]),original=await title.evaluate(e=>[e.style.getPropertyValue(\"-webkit-line-clamp\"),e.style.getPropertyPriority(\"-webkit-line-clamp\")]);\n    try{await title.evaluate(e=>e.style.setProperty(\"-webkit-line-clamp\",\"1\",\"important\"));\n      const paint=await ink(title,\"negative\");assert.ok(!paint.sameLayout||paint.unclipped.insideChanged>0,JSON.stringify(paint));}\n    finally{await title.evaluate((e,[value,priority])=>{if(value)e.style.setProperty(\"-webkit-line-clamp\",value,priority);else e.style.removeProperty(\"-webkit-line-clamp\");},original);}\n  }\n\n  assert.deepEqual(rasterFailures,[]);\n"
+          assert source.count(old)==1
+          p.write_text(source.replace(old,new))
+          PY
+          test "$(git hash-object tests/cloud_portal.cjs)" = bcc5d655431fb69722ce787c6caef4a970254b26
+          node --check tests/cloud_portal.cjs
+          run_group team4 4 '^Team visibility · enlarged account, task and both clocks are readable at ' tests/cloud_portal.cjs
+          test "$(git hash-object tests/cloud_portal.cjs)" = bcc5d655431fb69722ce787c6caef4a970254b26
+          git restore --source=HEAD --worktree -- tests/cloud_portal.cjs
+          test "$(git hash-object tests/cloud_portal.cjs)" = c15a2583648f3f2d10c7dc6b27fa0eb597c7f9bc
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 5f3d28ae72271e1c1534a5d4b5f04d7de886d3a3
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          test -z "$(git status --porcelain)"
+          echo "TEAM_NATIVE_DIAGNOSTIC_COMPLETED $ENGINE $failed"
+          test "$failed" = 0
+          echo "BROWSER_EXACT_TOTAL $ENGINE 4 0"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+

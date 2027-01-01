@@ -1,0 +1,39 @@
+name: Studio exact Agent1 peer receipt status pure eight
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1856-1858-eacac-pure.yml']
+permissions:
+  contents: read
+jobs:
+  pure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Run exact inert source and all eight controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          git -C source fetch --no-tags --depth=1 origin 17db25db70d3a89441b06efc21789f39892559e3
+          git -C source checkout --detach FETCH_HEAD
+          cd source
+          test "$(git rev-parse HEAD)" = 17db25db70d3a89441b06efc21789f39892559e3
+          test "$(git write-tree)" = f007be2fe182ddc2bda5219f1411d66ea5956580
+          test "$(git hash-object 'tests/peer_receipt_loading_status.cjs')" = 3fd09c15e3688584689ffe4c33261c2be4283142
+          test "$(git hash-object 'tests/learning_loading_status.cjs')" = 5222d5ab1476c2389e1f1e956fa73b41fa629a07
+          test "$(git hash-object 'tests/peer_work_loading_status.cjs')" = 73495fefe4baa73e98464da11b33ddaad8b4cec9
+          test "$(git hash-object 'portal/ui.js')" = a06fb2a749b471f692083a69bb7135846b21ca64
+          test "$(git hash-object 'portal/index.html')" = c8b31276ee47fe71132b7a27a435086a2ffc05e3
+          test "$(git hash-object 'portal/peers.js')" = d645c10770b29b6c520891e42ae35fa127d7d0a4
+          test "$(git hash-object 'portal/learning.js')" = efe5d574aa495aca21b706bf2def09b67c66147b
+          node --test --test-reporter=tap tests/peer_receipt_loading_status.cjs tests/learning_loading_status.cjs tests/peer_work_loading_status.cjs | tee "$work/pure.tap"
+          for line in '# tests 8' '# pass 8' '# fail 0' '# cancelled 0' '# skipped 0' '# todo 0'; do grep -Fx "$line" "$work/pure.tap"; done
+          test -z "$(git status --porcelain)"
