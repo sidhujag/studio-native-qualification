@@ -1,0 +1,244 @@
+name: "Studio declared study formats and personal backup boundary"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1824-declared-formats-1be5-direct.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: f4a9d48c3f43a4d4654847f6562abf0e4cb47049
+  STUDIO_QUAL_TREE: 497c8dd438b5953225eae10e8029ea5f771ebb56
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [native, offline]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-declared-study-formats.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          EXPECTED_TREE="$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'docs/agent-actions.md')" = 154df275a8cc8dd0c7971ca57c7aa1b54d2d9d74
+          test "$(git -C source hash-object 'docs/agent-startup.md')" = 228080f7ece11ef676519b986fce874f18aed0ae
+          test "$(git -C source hash-object 'docs/agent-storage.md')" = 2adafbe3858afb0a8549111a7e3de7ede4d4156c
+          test "$(git -C source hash-object 'studio/agent_anam_account.py')" = 6411cb400a66740574cddb861aa138c2080ecef0
+          test "$(git -C source hash-object 'studio/agent_image.py')" = 7144ac2d500c70015da765dbfb7c83c3b1755596
+          test "$(git -C source hash-object 'studio/agent_inference.py')" = 41dee3f7059c5d4b07f907250b80aa7e2ce54761
+          test "$(git -C source hash-object 'studio/agent_peer_work.py')" = 7454903801d6b3dbf5fc58f6c5946d954d0ac9ff
+          test "$(git -C source hash-object 'studio/agent_personas.py')" = 2e6bad1ce28534a3a72737f3f853c27b71618b36
+          test "$(git -C source hash-object 'studio/agent_social_cli.py')" = 7cacae7572d1c9e29dcdd90d3bda1ee5a905ebe9
+          test "$(git -C source hash-object 'studio/org_peer_resources.py')" = 0d5a669e09edc2925134086e2aca09c833dd3c91
+          test "$(git -C source hash-object 'tests/test_agent_skill.py')" = ca2acaf8b1036b27600ea786262d34bab4c1b6cf
+          test "$(git -C source hash-object 'tests/test_app_skills.py')" = 3b668bb505666fe50b34f96a30b5f0a6f5319616
+          test "$(git -C source hash-object 'tests/test_agent_peer_tools.py')" = 585ee0a183038597162c825108eb3cd07bbfe9df
+          test "$(git -C source hash-object 'tests/test_agent_peer_choice.py')" = 8cd854220c02b070ebc51cd20008a8f106697bda
+          test "$(git -C source hash-object 'tests/test_study_choice_applying.py')" = 13cdd262ad1d2a6d75a6dbbdaf68f2d7eb7a0b41
+          test "$(git -C source hash-object 'tests/test_peer_recovery.py')" = badf6c990ddd9a06a6cbd16e4f0d968b001ae071
+          test "$(git -C source hash-object 'tests/test_peer_records.py')" = 206621b23ad9bc8c2e66d7f02ac31ca9098bd69d
+          test "$(git -C source hash-object 'tests/test_agent_resource_turn.py')" = 6419e8751b9e7b7d476a3c822e2c56517a7e3c68
+          test "$(git -C source hash-object 'tests/test_agent_export.py')" = fe95cbb934c8e634f7162d932dd0c61200519b44
+          test "$(git -C source hash-object 'tests/test_agent_actions.py')" = 24d5fa7e0d91dc3d0b363218bee2823566ee4710
+          test "$(git -C source hash-object 'tests/test_agent_peer_work.py')" = 695d876a129ad84ddead5954d4833590556a91a6
+          test "$(git -C source hash-object 'studio/org_peers.py')" = 7731f77bb16783ab80b7d93a3b850b0c994cdf07
+          test "$(git -C source hash-object 'studio/org_peer_methods.py')" = 25bc8f3e1dd243f3005138d24d6970b0c9d9466a
+          test "$(git -C source hash-object 'studio/agent_store.py')" = 16340e2e966c2bff0ca631ff58bfadcb24782da2
+          test "$(git -C source hash-object 'studio/agent_arrival.py')" = 546ae22f20a0cf52b6376dcb6edb7c577189a4df
+          test "$(git -C source hash-object 'studio/agent_peer_tools.py')" = a9d483209101f3f8a90b318effbd96c9d16a19b0
+          test "$(git -C source hash-object 'studio/agent_skill.py')" = 2cd17875ff365b4e38861b1b5a6c398b9029ab25
+          test "$(git -C source hash-object 'studio/agent_release.py')" = cdcefd41cc70bc25ec18c577b4680c88b338006a
+          test "$(git -C source hash-object 'studio/agent_wasm.py')" = 63b25a0fa79a2bda748b879d47bf12793540d7a9
+          test "$(git -C source hash-object 'docs/agent-tools.md')" = 322fd8f8a2def6b0978e9f75b7254e5153af6f70
+          test "$(git -C source hash-object 'docs/independent-agent.md')" = 6a49bb5b18b72030179bcf56919c537644497c79
+          test "$(git -C source hash-object 'docs/app-knowledge.md')" = bc6e55199061d759894dffa03b7092831a660ac6
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          cat > "$work/backup-boundary.py" <<'FIXTURE'
+          """Disposable local SQLite backup versus portable export; no Studio/provider calls."""
+          import os,sqlite3,unittest
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from studio import agent_arrival,agent_store
+          from studio.agent import Agent
+          
+          
+          class BackupBoundary(unittest.TestCase):
+              def test_full_backup_keeps_signer_but_transfer_does_not(self):
+                  with TemporaryDirectory() as directory:
+                      root=Path(directory)
+                      for managed in (False,True):
+                          with self.subTest(managed=managed):
+                              if managed:
+                                  source=root/"managed";target=root/"managed-copy"
+                                  source.mkdir(mode=0o700);target.mkdir(mode=0o700)
+                                  key=b"\x31"*32
+                                  location=agent_store.Slot(source,"worker",key)
+                                  copied=agent_store.Slot(target,"worker",key)
+                                  destination=copied.file
+                              else:
+                                  location=root/"standalone.sqlite3"
+                                  copied=destination=root/"standalone-copy.sqlite3"
+                              agent=Agent.create(location,"Fictional reader",actor="sam")
+                              public=agent_arrival.public_key(agent)
+                              note=agent.remember("Keep the checked label in private memory.")
+                              with agent.store() as db:
+                                  self.assertEqual(db.execute("SELECT length(signer) FROM arrival_link").fetchone()[0],
+                                                   60 if managed else 32)
+                                  with sqlite3.connect(destination) as backup:
+                                      db.backup(backup)
+                              os.chmod(destination,0o600)
+                              reopened=Agent(copied)
+                              self.assertEqual(agent_arrival.public_key(reopened,create=False),public)
+                              with reopened.store() as db:
+                                  self.assertTrue(db.execute("SELECT 1 FROM memories WHERE id=?",(note,)).fetchone())
+                              if managed:
+                                  wrong=agent_store.Slot(target,"worker",b"\x32"*32)
+                                  with self.assertRaises(agent_store.StoreError):
+                                      with Agent(wrong).store():
+                                          pass
+                              archive=root/("managed.export" if managed else "standalone.export")
+                              restored_path=root/("managed-portable.sqlite3" if managed else "standalone-portable.sqlite3")
+                              agent.export(archive)
+                              restored=Agent.restore(restored_path,archive)
+                              self.assertEqual(agent_arrival.public_key(restored,create=False),"")
+                              with restored.store() as db:
+                                  self.assertFalse(db.execute("SELECT 1 FROM sqlite_master WHERE name='arrival_link'").fetchone())
+                                  self.assertTrue(db.execute("SELECT 1 FROM memories WHERE id=?",(note,)).fetchone())
+                  print("BACKUP_BOUNDARY standalone_and_managed_ok transfer_omits_signer",flush=True)
+          
+          
+          if __name__=="__main__":
+              result=unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite([BackupBoundary("test_full_backup_keeps_signer_but_transfer_does_not")]))
+              assert result.wasSuccessful() and result.testsRun==1 and not result.skipped
+          FIXTURE
+          test "$(git hash-object "$work/backup-boundary.py")" = b9dab415507fdba94f478e8f4fff5a968f05dc8b
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases={"native":[["tests.test_app_skills.SignedSkills",6],["tests.test_peer_records.SignedRecords",17],["tests.test_agent_peer_choice.Decisions.test_method_published_then_tried_with_unrelated_terms",1],["tests.test_agent_peer_choice.Decisions.test_choose_direct_answer_after_independent_method_use",1],["tests.test_agent_peer_choice.Decisions.test_ignore_method_and_answer_locally",1],["tests.test_agent_peer_choice.Decisions.test_wait_is_free_until_a_new_method_arrives",1],["tests.test_agent_peer_work.Collaboration.test_withdrawal_before_execution_fences_the_reader",1],["tests.test_agent_peer_work.Collaboration.test_failed_validation_does_not_authorize_fresh_use",1],["tests.test_agent_peer_work.Collaboration.test_repeat_work_is_local_and_a_new_reader_must_check_for_itself",1],["tests.test_agent_peer_work.Collaboration.test_returning_reader_needs_fresh_checks_under_new_authority",1],["tests.test_peer_recovery.Evidence.test_old_board_response_does_not_authorize_use",1],["tests.test_peer_recovery.Evidence.test_lost_committed_pass_is_available_to_a_later_choice",1],["tests.test_peer_recovery.Evidence.test_withdrawn_pass_needs_new_checks",1],["tests.test_peer_recovery.Evidence.test_overlapping_choices_need_one_validation_and_three_model_calls",1],["tests.test_peer_recovery.Evidence.test_newer_confirmed_check_replaces_stale_per_study_reference",1]],"offline":[["tests.test_agent_skill.Skills",4],["tests.test_agent_peer_tools.LocalMethods",16],["tests.test_app_skills.WorkerExport",1],["tests.test_agent_export.Export.test_documentation",1],["tests.test_agent_export.Export.test_managed_slot_survives_separate_worker_commands",1],["tests.test_agent_export.Export.test_private_skill_review_without_runtime_extras",1],["tests.test_agent_export.Export.test_local_agent_without_extras",1],["tests.test_agent_actions.Actions.test_crash_after_commit_and_restore_have_no_replay",1],["backup-boundary",1]]}[os.environ["LANE"]]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          def ids(tests):
+              for test in tests:
+                  if isinstance(test,unittest.TestSuite):
+                      yield from ids(test)
+                  else:
+                      yield test.id()
+          actual=list(ids(suite))
+          assert len(actual)==count==len(set(actual))==suite.countTestCases(),(name,actual,count)
+          assert all("_FailedTest" not in i for i in actual),actual
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_CONTROL_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  if name=="backup-boundary":
+                      subprocess.run([sys.executable,'-B','-c',"import runpy,os;runpy.run_path(os.path.join(os.environ['CI_WORK'],'backup-boundary.py'),run_name='__main__')"],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=1200)
+                  else:
+                      subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=1200)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print("QUAL_DIRECT_TOTAL",sum(x[1] for x in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh"
