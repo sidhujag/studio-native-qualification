@@ -1,0 +1,241 @@
+name: "Studio exact local observation order and replay"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1957-r3-targeted-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: f17ebfa523c7f79d005bcab88df6b9f0dcd09b60
+  STUDIO_QUAL_TREE: f40c95b6b462971e3172f0d1b89e738ff728d1ec
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [origin, unified, live, caption, history, pending, archive, dense, callmemory]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact public source and disposable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-local-reminder.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "f17ebfa523c7f79d005bcab88df6b9f0dcd09b60"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "f40c95b6b462971e3172f0d1b89e738ff728d1ec"
+          test -z "$(git -C source status --porcelain)"
+          EXPECTED_TREE="$STUDIO_QUAL_TREE"
+          while read -r sha path; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          0dce047f5500d299b5c84b62675e3a17651a238a studio/agent.py
+          0e7a0b5b24d38edb40768591c1a1e0853c7dcadb studio/agent_authoring.py
+          fc181da81072863ccbcfaeb2a42cbad146b8aa96 studio/agent_call_memory.py
+          f9c13b61e2a4da5ef0469d7181c89435efc7e704 studio/agent_context.py
+          96749b83a9b415058a8ecac9280c4af942fc0a58 studio/agent_decisions.py
+          4647cbdb1b22c1998fd8dff941e1977076fff8d8 studio/agent_inference.py
+          7a3df7bea28cf552822f289236187f32ec1c7199 studio/agent_introduction.py
+          4d5a75f8929ad3f4416981c1764cc257de10d923 studio/agent_iterative.py
+          ed68b8635c06ad76b99dbada0e5df699a9c55909 studio/agent_live.py
+          316e27c7bb67798cb84570885e439a63bba5d85b studio/agent_live_sdk.py
+          e06d6f6a3428fa0be4d5a51e3c62843eccc12de3 studio/agent_local.py
+          eaec87d39e73d186006085a708811fcc759afdd4 studio/agent_local_effects.py
+          0dcc6df22383580687e9499efac84b856e96a116 studio/agent_mail_archive.py
+          9de54a5e07b88677f6e4b7cd87d26c8a6ad4be65 studio/agent_mailbox.py
+          12ba73d4abb1e4ac08d9b05c0ad4bbb75e9f15ed studio/agent_memory.py
+          9232b2dbb76619d213076f4837add8d344b1fac8 studio/agent_messages.py
+          4cc0bcc71230cf44de1a8b94e80b2988b2d48a45 studio/agent_notepad.py
+          3bb1898a02ad2aa0cbafc4261dfafb3820815730 studio/agent_observation_turn.py
+          e5de728d009a76aa9e6d52d6194d608d16850c0a studio/agent_practice.py
+          ac66eee1e8cc082a49853cbf26e1ad7dc7886ec3 studio/agent_recall.py
+          f7e40d8fd05fc7b57c05332ed8ed807de2f9683c studio/agent_relay.py
+          5b99f48a302f9c7d6769163a7066b3f321a28ee2 studio/agent_store.py
+          d7e8325a0b145b35e97ee47d9f3148034faa7c6d tests/test_agent_activity.py
+          aa18786ff23d6ca158a87a03e85e91e57531c47d tests/test_agent_activity_scale.py
+          859fdb1a0505a45153673bfe5f5d0d5a7aa5249e tests/test_agent_context_retirement_memo.py
+          7ef685e2e6f2e7543a6b97c796b3b47a881d62fa tests/test_agent_empty_reflection_rank.py
+          ddba67d2ea9a7893877311bf6531711b827cb5df tests/test_agent_history_note_sentences.py
+          7cd380211d1a9a924566168dbb8be233e07b3c89 tests/test_agent_inference.py
+          b9defeead9bb11d843efe1dbcdfb9ba42172e563 tests/test_agent_literal_recall.py
+          47543a337d2b5ac11af596a1599b6d181eb36de4 tests/test_agent_mail_memory_accounting.py
+          23e0011fe43ce3540cd33e53ad12fdf13d410cde tests/test_agent_memory_paging.py
+          37457e8f5fb4c121eaf5d0dbc73de2643756f3c9 tests/test_agent_memory_scale.py
+          db250b62991f88864bdbd9e8bd2a82da4cd72bbd tests/test_agent_native_mail_own_archive.py
+          2bfd6f2661f244af8bd7e4e896b3a31e64e44984 tests/test_agent_notepad.py
+          06dd877c5c4c2eb6c56fce14026e4135acb29222 tests/test_agent_pending_mailbox_index.py
+          1ac39579e9907e14900c007d8dc4c83e3e7f9c92 tests/test_agent_pending_source_order.py
+          42d72a594916d781b78e254191bcb9fb51194229 tests/test_agent_pending_studio_stream.py
+          9664e0e52b7d513304cafb884f02a4a48dff87f6 tests/test_agent_recall.py
+          ed0ca9eb2679a80e9abdd14953bbe4c78c2327f2 tests/test_agent_recent_private_snapshot.py
+          12d3d3d21e84444d150aff344cf7185eb5d5fd1c tests/test_agent_reminders.py
+          574972307fce906cb61c7ae4c87a110f8884abf8 tests/test_agent_selected_memory.py
+          a6fb414450ea535e91f6aed5cc5ae07b2daaf553 tests/test_agent_selection_sync_point.py
+          c2ac9e7773071e436885858efcd78f4961f7cf40 tests/test_agent_slots.py
+          bbb1263bfa11147a33f9589700562a7450b8b3ef tests/test_agent_unified_experience.py
+          7caeeca417ec6b6293dc196a3fa99659419d78ca tests/test_agent_work_context.py
+          07bec6e3329ea845883d9cb02702320ab273ea24 tests/test_live_observer.py
+          635b6e4e293ab3a6ccb4490fe905a15f20817672 tests/test_agent_native_conversation.py
+          f92f4858c5df988abdb49885ddc297207db99653 tests/test_agent_live_recall.py
+          da3585e6d66145a887dd7b67f0531d1f6f5c616e tests/test_meet_local_recall.py
+          71120f45d4f4a3c36873edd585f5e146df179eed tests/test_agent_recall_identity.py
+          c3eec73115b8929a5b958e4a57c0e9443c2cf892 tests/test_agent_recall_order.py
+          bc78c929d0b4bc6ff4e91b668efcca73b46e4cc0 tests/test_agent_recall_preferences.py
+          131345d5992763ca72d3bb282e9194b2d64fecfe tests/test_agent_signed_tool_recall.py
+          66834bc33a8af12e0cc8d9a3f7556f308f34ac3c tests/test_agent_transfer_recall.py
+          fe95cbb934c8e634f7162d932dd0c61200519b44 tests/test_agent_export.py
+          5a09cd21771d4ed9c137661d011d86aec5090d3f tests/test_agent_signed_source_dispatch.py
+          2b8fd4e18eb799b9de00a8325d92508e201d4807 tests/test_agent_worker_mail.py
+          ab7de9d56630aeb2b49a29bad8566e9cb56ae2d3 studio/agent_arrival_mail.py
+          5880081b2581cf22731c3e3aebdd5afcb8428494 studio/agent_mail_context.py
+          ca007917a2bd85cf3225cfa0bbdc21f2ef4c96ff studio/agent_memory_mail.py
+          a25b092a86767148bd2232601918a5c8e55cc847 studio/agent_reminders.py
+          6c66f6b6609a1527f683c94510ed4ea4f745d680 studio/agent_history.py
+          245ad8151b4d0d5e21120be1fd20e64cd963ee46 studio/agent_cloud.py
+          cef7d36b0c6be5a104cb04fe7420c6cb85b4421b studio/agent_models.py
+          fc693e8c760c9a039910169516db4874c5902ef2 tests/native_pg_fixture.py
+          5714671228dc68e5a4a02aa558f6073eec164893 tests/native_mail_fixture.py
+          3f47f29cda7fece7b14acfb11d9e8ff3b3c1beef tests/native_work_fixture.py
+          53b94b710e4234cd0bbebbfc6b191533617e6279 tests/agent_fixture.py
+          1150cfa0b2436f22a2fd49854be2ad0ca1750d9f tests/borrowed_fixture.py
+          9c5da1bc46e15d26cfabeb2dad95047ea657837f tests/test_signed_origin_boundary.py
+          546ae22f20a0cf52b6376dcb6edb7c577189a4df studio/agent_arrival.py
+          24be8b9a796e8cc6b2e96d311702414ff74d529d studio/sdk.py
+          573e1fddf0901eb28c08ee8f1bb34d777cdbbede studio/client_stream.py
+          3bdfe7f8c4f55096f0d1071255b54438d8695f40 tests/test_agent_context_dense.py
+          a07453be3f2c28d622b113eecc33ec6bfde37bc0 tests/test_agent_call_memory.py
+          6411cb400a66740574cddb861aa138c2080ecef0 studio/agent_anam_account.py
+          5127ed11091d0367a27618aca8f7008299b9df24 tests/test_agent_live.py
+          54fd3b236251ea4b139c80b592863e8ff0277748 tests/test_agent_anam_account.py
+          PINS
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          import json
+          cases={"origin":[["tests.test_signed_origin_boundary.OriginBoundary",13]],"unified":[["tests.test_agent_unified_experience.UnifiedExperience",50]],"live":[["tests.test_agent_live_recall.Recall",8],["tests.test_agent_live_recall.SourceTiming",5],["tests.test_meet_local_recall.Recall",18]],"caption":[["tests.test_live_observer.EndedObserver",26]],"history":[["tests.test_agent_recall.Recall",29],["tests.test_agent_recent_private_snapshot.RecentPrivateSnapshot",3]],"pending":[["tests.test_agent_pending_mailbox_index.PendingMailboxIndex",5],["tests.test_agent_pending_source_order.PendingSourceOrder",1],["tests.test_agent_pending_studio_stream.PendingStudio",1]],"archive":[["tests.test_agent_native_mail_own_archive.OwnArchive",26]],"dense":[["tests.test_agent_context_dense.DenseContext",5]],"callmemory":[["tests.test_agent_call_memory.CallMemory",21]]}[os.environ["LANE"]]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          def flat(suite):
+              for test in suite:
+                  if isinstance(test,unittest.TestSuite): yield from flat(test)
+                  else: yield test.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids))==suite.countTestCases(),(name,ids,count)
+          assert all("_FailedTest" not in i for i in ids),ids
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_MODULE_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+          echo "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD"
+          SH
+          bash -n "$work/run-local.sh"
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh" | tee "$RUNNER_TEMP/studio-qual-$LANE.log"
+          grep -Fx "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD" "$RUNNER_TEMP/studio-qual-$LANE.log"
+          case "$LANE" in origin) total=13; groups=1;; unified) total=50; groups=1;; live) total=31; groups=3;; caption) total=26; groups=1;; history) total=32; groups=2;; pending) total=7; groups=3;; archive) total=26; groups=1;; dense) total=5; groups=1;; callmemory) total=21; groups=1;; *) exit 1;; esac
+          grep -Fx "QUAL_LANE_TOTAL $LANE $total 0" "$RUNNER_TEMP/studio-qual-$LANE.log"
+          test "$(grep -c '^QUAL_MODULE_PASS ' "$RUNNER_TEMP/studio-qual-$LANE.log")" = "$groups"
