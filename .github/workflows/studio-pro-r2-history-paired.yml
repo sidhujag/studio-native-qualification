@@ -1,0 +1,271 @@
+name: Studio Pro R2 private History native paired
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-pro-r2-history-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium,webkit]
+        lane: [focal,adjacent]
+        revision: [candidate,baseline]
+        exclude:
+          - lane: adjacent
+            revision: baseline
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: 'ProHistory'
+      LANE: ${{ matrix.lane }}
+      REVISION: ${{ matrix.revision }}
+      STUDIO_QUAL_HEAD: 0b494d8ae765142cdf5f1bc34217c383535e5a79
+      STUDIO_QUAL_TREE: a1000abd4e92862304de85a1a21ca5f2445a02ca
+      APP_PIN: e8beca714b66102d9f2e05b23de5390211cb67be
+      CLOUD_PIN: fd7127462c0c8225cd63b57182ea06e1a4e7dc95
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          echo "PIN_ACTUAL $(git -C source rev-parse HEAD) $(git -C source rev-parse 'HEAD^{tree}')"
+          echo "PIN_ACTUAL app $(git -C source hash-object portal/app.js) cloud $(git -C source hash-object tests/cloud_portal.cjs)"
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/style.css')" = '37eff7cd769d4e30fb7c731c16ce4b6cb5c42cf3'
+          test "$(git -C source hash-object 'portal/app.js')" = "$APP_PIN"
+          test "$(git -C source hash-object 'portal/chat.js')" = '792ab60d4a2c66ca11b0c238fd2a4fb48ba095c4'
+          test "$(git -C source hash-object 'portal/ui.js')" = '1e9d3a85c90ad9377ecaf25e341cf91d2017aeec'
+          test "$(git -C source hash-object 'portal/worklog.js')" = 'd14903e65b69e3da78373d818ceac1056789c0cc'
+          test "$(git -C source hash-object 'portal/index.html')" = '11c5afc5236ab11af2fd4068ced1448d83e7831f'
+          test "$(git -C source hash-object 'portal/knowledge.js')" = '70d08242f46ca3971481d9a0afb3d66f5b4c00e1'
+          test "$(git -C source hash-object 'portal/thread-files.js')" = 'cd2a1738129c71bb38bb1a14ffc730a315d5136b'
+          test "$(git -C source hash-object 'portal/media.js')" = '0d8ceaa83042cab9e95c8d7a5c301e1ef869202f'
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = "$CLOUD_PIN"
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test "$(git -C source hash-object 'vercel.json')" = '973aae0c07c81889adc4e1235eed28a25384c69c'
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object 'portal/knowledge.css')" = 'da1d54bbfda36b8008b8a6b2e3700e78a750a074'
+          test "$(git -C source hash-object 'portal/participants.js')" = '3168d0cd721d1d275d7eca54e4d993e47c5c05a6'
+          test "$(git -C source hash-object tests/pair_header_marker_static.cjs)" = 8c781541a8382227347833929e4223f604fc3bd9
+          test "$(git -C source hash-object tests/history_row_projection_static.cjs)" = 27e8989ccf1eafb58bfdb8110ea45b783119e6cc
+          cat > "$work/history-recipe.json" <<'JSON'
+          {"pairs":{"portal/app.js":[["function showConversation(row,fresh=false,cursor=null,pairIdentity=\"\"){","function showConversation(row,fresh=false,cursor=null,privateIdentity=\"\"){",1],["sub:kind===\"group\"?\"Channel\":\"Private exchange · Read only\",","sub:kind===\"group\"?\"Channel\":kind===\"pair\"?\"Between agents · Read only\":\"Direct conversation · Read only\",",1],["pairMarker:kind===\"pair\"?{thread:row.thread,identity:pairIdentity}:null","privateMarker:kind===\"group\"?null:{thread:row.thread,identity:privateIdentity||row.identity||\"\"}",1],["identity=channel?labels.get(channel.id):row.thread.startsWith(\"pair:\")?privateMarks.get(row.thread):undefined;","identity=channel?labels.get(channel.id):privateMarks.get(row.thread);",1],["const pairTitle=row.thread.startsWith(\"pair:\")?privateRows.get(row.thread).title:null;","const privateTitle=privateRows.get(row.thread)?.title;",1],["if(pairTitle!==null)chat.markPair(row.thread,identity,pairTitle);","if(privateTitle!==undefined)chat.markPrivate(row.thread,identity,privateTitle);",1]],"portal/chat.js":[["pairMarker","privateMarker",8],["markPair","markPrivate",2],["the exact current paired reader.","the exact current read-only private reader.",1]],"tests/pair_header_marker_static.cjs":[["pairMarker","privateMarker",4],["markPair","markPrivate",16]],"tests/history_row_projection_static.cjs":[["markPair","markPrivate",1]]},"appends":{"portal/app.js":"","portal/chat.js":"","tests/pair_header_marker_static.cjs":"\ntest(\"Exact former direct private marker shares the same read-only projection\",()=>{\n const thread=\"dm:former-one\",identity=\"Conversation \"+thread,marker={thread,identity};\n assert.deepEqual(project(thread,marker,\"\",null,null,new Map()),{initial:identity,redrawn:identity});\n assert.equal(project(\"dm:former-two\",marker,\"\",null,null,new Map()).redrawn,\"\");\n assert.deepEqual(project(thread,null,\"\",null,null,new Map()),{initial:\"\",redrawn:\"\"});\n});\n","tests/history_row_projection_static.cjs":"\ntest(\"History carries the visible retired direct marker and retires it on same-reader reselect\",async()=>{\n const f=await fixture(),first={thread:\"dm:former-one\",title:\"Ada\",created_at:3},second={thread:\"dm:former-two\",title:\"Ada\",created_at:2};\n f.draw([first,second]);\n assert.equal(f.list.children[0].firstChild.firstChild.textContent,\"Ada · Conversation \"+first.thread);\n f.list.children[0].onclick({detail:0});assert.deepEqual(f.visits,[{...first,identity:\"Conversation \"+first.thread}]);\n f.state.thread=first.thread;f.list.children[0].onclick({detail:0});\n assert.deepEqual(f.reselected,[[first.thread,\"Conversation \"+first.thread]]);\n f.draw([first],true);f.list.children[0].onclick({detail:0});\n assert.deepEqual(f.reselected,[[first.thread,\"Conversation \"+first.thread],[first.thread,undefined]]);\n});\n"}}
+          JSON
+          cat > "$work/history-mounted.cjs" <<'JS'
+          
+          function historyPrivateFixtureKey(n){return "member-"+n.toString(16).padStart(32,"0");}
+          for(const width of [390,1180])for(const mode of ["former direct","former direct and pair","pair control","distinct direct control"])
+          test("Pro R2 History private read-only identity "+width+" "+mode,async t=>{
+           const {p,open,handlers,posts,reads}=await chatDesk(t,width);
+           const ids=Array.from({length:9},(_,i)=>historyPrivateFixtureKey(i+1));
+           const names=["Ada Lin","Ada\u2800Lin","Ada & Bert","Cleo","Ada","Bert & Cleo","Rae","Kai","Bert"];
+           const dm=n=>"dm:"+ids[n-1],pair=(a,b)=>"pair:"+ids[a-1]+":"+ids[b-1];
+           const threads={"former direct":[dm(1),dm(2)],"former direct and pair":[dm(3),pair(5,9)],"pair control":[pair(3,4),pair(5,6)],"distinct direct control":[dm(7),dm(8)]}[mode];
+           const retired=ids.map((id,i)=>({id,name:names[i]})).filter(m=>threads.some(thread=>thread.split(":").slice(1).includes(m.id)));
+           const history=threads.map((thread,i)=>({thread,preview:"Fictional historical note "+i,created_at:now-80-i,unread:0}));
+           handlers.briefing=()=>({threads:history,items:[],retired});
+           const localReads=[];handlers.conversation=thread=>{
+             assert.ok(threads.includes(thread),"Only the exact fictional historical threads may be read");
+             localReads.push(thread);
+             return {thread,group:{},items:[{id:11+threads.indexOf(thread),member_id:thread.split(":")[1],body:"Fictional historical note "+threads.indexOf(thread),created_at:now-80}]};
+           };
+           handlers.media=()=>{throw Error("No media bytes permitted");};
+           await p.setViewportSize({width,height:760});await open("/#activity");await enterHistory(p);
+           await p.locator('#conversations [data-thread="'+threads[0]+'"]').waitFor();
+           const all=p.locator("#conversations [data-thread]"),initial=await all.evaluateAll(rows=>rows.map(e=>({thread:e.dataset.thread,title:e.querySelector("strong").textContent})));
+           assert.deepEqual(initial.map(x=>x.thread),threads);
+           const states=[];
+           for(const [i,thread] of threads.entries()){
+             const row=p.locator('#conversations [data-thread="'+thread+'"]');await row.press("Enter");
+             const message=p.locator('#messages article[data-message="'+(11+i)+'"]');await message.waitFor();
+             if(thread.startsWith("pair:")&&await p.isVisible("#person-more"))await p.locator("#profile-toggle").press("Enter");
+             const header=()=>p.evaluate(async()=>{
+               const {visibleName}=await import("/ui.js");
+               const key=document.querySelector("#chat-member-key"),person=document.querySelector("#person"),sector=document.querySelector("#sector"),dialog=document.querySelector("#detail");
+               const visible=el=>!el.hidden&&el.checkVisibility()&&el.getClientRects().length>0;
+               return {title:person.textContent,key:key.textContent,keyVisible:visible(key),sector:sector.textContent,
+                 combined:visibleName([person.textContent,visible(key)&&key.textContent,sector.textContent].filter(Boolean).join(" · ")),
+                 readOnly:!document.querySelector("#send").checkVisibility(),
+                 horizontal:[document.documentElement.scrollWidth-innerWidth,dialog.scrollWidth-dialog.clientWidth]};
+             });
+             const before=await header();
+             await p.clock.fastForward(5200);
+             await message.waitFor();const after=await header();
+             assert.equal(await message.textContent().then(s=>s.includes("Fictional historical note "+i)),true);
+             assert.equal(after.combined,before.combined);assert.ok(before.readOnly&&after.readOnly);
+             assert.ok(after.horizontal.every(n=>n<=1),JSON.stringify(after));
+             states.push({thread,before,after,ax:await p.locator(".chat-head").ariaSnapshot()});
+             await p.locator("#close").press("Enter");await p.waitForSelector("#chat-history[open]");
+             await p.waitForFunction(thread=>document.activeElement?.dataset.thread===thread,thread);
+           }
+           const listLabels=await all.evaluateAll(rows=>rows.map(e=>e.querySelector("strong").textContent));assert.deepEqual(listLabels,initial.map(x=>x.title));
+           assert.ok(threads.every(thread=>localReads.includes(thread)));assert.deepEqual(posts,[]);assert.ok(!reads.includes("media"));
+           console.log("PRO_HISTORY_PRIVATE_IDENTITY",JSON.stringify({width,mode,initial,states,localReads}));
+           assert.notEqual(states[0].after.combined,states[1].after.combined,"Separate historical conversations must remain distinguishable in the reader");
+           for(const [i,state] of states.entries()){
+             const expected=initial[i].title.includes("Conversation "+state.thread)?"Conversation "+state.thread:"";
+             assert.equal(state.after.keyVisible,!!expected);assert.equal(state.after.key,expected);
+             if(expected)assert.ok(state.ax.includes(expected),JSON.stringify(state));
+           }
+          });
+          
+          for(const width of [390,1180])test("Pro R2 History retired direct marker arrival and retirement "+width,async t=>{
+           const {p,open,handlers,posts,reads}=await chatDesk(t,width);
+           const first=historyPrivateFixtureKey(1),second=historyPrivateFixtureKey(2),thread="dm:"+first,other="dm:"+second;
+           const history=[{thread,preview:"Historical reading note",created_at:now-70}],retired=[{id:first,name:"Ada Lin"}];
+           handlers.briefing=()=>({threads:history,items:[],retired});
+           const localReads=[];handlers.conversation=key=>{assert.equal(key,thread);localReads.push(key);return {thread,group:{},items:[{id:11,member_id:first,body:"Historical reading note",created_at:now-80}]};};
+           handlers.media=()=>{throw Error("No media bytes permitted");};
+           await p.setViewportSize({width,height:760});await open("/#activity");await enterHistory(p);
+           const row=p.locator('#conversations [data-thread="'+thread+'"]'),key=p.locator("#chat-member-key");
+           await row.waitFor();await row.press("Enter");const message=p.locator('#messages article[data-message="11"]');await message.waitFor();
+           assert.ok(await key.isHidden());
+           const original=await message.elementHandle(),readCount=localReads.length,draft=await p.inputValue("#draft");
+           const sample=()=>p.evaluate(()=>({marker:document.getElementById("chat-member-key").textContent,visible:!document.getElementById("chat-member-key").hidden,
+             reader:document.querySelector('#messages article[data-message="11"]')?.textContent,focusConnected:!!document.activeElement?.isConnected,history:document.getElementById("chat-history").open}));
+           history.push({thread:other,preview:"Another historical note",created_at:now-80});retired.push({id:second,name:"Ada Lin"});
+           await enterHistory(p);await p.locator('#conversations [data-thread="'+other+'"]').waitFor();
+           assert.ok((await row.locator("strong").textContent()).includes("Conversation "+thread));
+           await row.press("Enter");await p.waitForSelector("#chat-history",{state:"hidden"});const arrival=await sample();
+           assert.ok(await original.evaluate(el=>el.isConnected&&el===document.querySelector('#messages article[data-message="11"]')));
+           assert.equal(localReads.length,readCount);assert.equal(await p.inputValue("#draft"),draft);
+           history.pop();retired.pop();
+           await enterHistory(p);await row.waitFor();await p.waitForFunction(thread=>{const rows=[...document.querySelectorAll("#conversations [data-thread]")];return rows.length===1&&rows[0].dataset.thread===thread&&!rows[0].querySelector("strong").textContent.includes("Conversation ");},thread);
+           await row.press("Enter");await p.waitForSelector("#chat-history",{state:"hidden"});const gone=await sample();
+           assert.ok(await original.evaluate(el=>el.isConnected&&el===document.querySelector('#messages article[data-message="11"]')));
+           assert.equal(localReads.length,readCount);assert.equal(await p.inputValue("#draft"),draft);
+           assert.deepEqual(posts,[]);assert.ok(!reads.includes("media"));
+           console.log("PRO_CURRENT_DIRECT_MARKER",JSON.stringify({width,arrival,gone,localReads,readCount}));
+           assert.ok(arrival.visible&&arrival.marker==="Conversation "+thread,JSON.stringify(arrival));
+           assert.ok(!gone.visible&&gone.marker==="",JSON.stringify(gone));
+           assert.ok(arrival.focusConnected&&gone.focusConnected&&!arrival.history&&!gone.history);
+          });
+          JS
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$REVISION" = candidate ]; then
+            python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=json.loads(Path(os.environ["WORK"],"history-recipe.json").read_text())
+          for path,rows in p["pairs"].items():
+              f=Path(path);s=f.read_text()
+              for old,new,count in rows:
+                  assert s.count(old)==count,(path,old)
+                  s=s.replace(old,new)
+              f.write_text(s+p["appends"][path])
+          PY
+            git diff --check
+          fi
+          if [ "$LANE" = focal ]; then
+            cat "$WORK/history-mounted.cjs" >> tests/cloud_portal.cjs
+            if [ "$REVISION" = candidate ]; then
+              run_group focal10 10 '^Pro R2 History (private read-only identity|retired direct marker arrival and retirement) ' tests/cloud_portal.cjs
+            else
+              set +e
+              node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern='^Pro R2 History (private read-only identity|retired direct marker arrival and retirement) ' tests/cloud_portal.cjs | tee "$WORK/baseline.tap"
+              rc=${PIPESTATUS[0]}
+              set -e
+              echo "BASELINE_ACTUAL_RC $rc"
+              test "$rc" = 0 || test "$rc" = 1
+              grep -Fx '# tests 10' "$WORK/baseline.tap"
+              grep -Fx '# cancelled 0' "$WORK/baseline.tap"
+              grep -Fx '# skipped 0' "$WORK/baseline.tap"
+              grep -Fx '# todo 0' "$WORK/baseline.tap"
+            fi
+            git restore tests/cloud_portal.cjs
+          else
+            run_group pair7 7 '^Pass580 (passive paired History current header identity|current pair History marker arrival and retirement|current pair History title and initials reconcile on same reader) ' tests/cloud_portal.cjs
+          fi
+          if [ "$REVISION" = candidate ]; then git restore portal/app.js portal/chat.js tests/pair_header_marker_static.cjs tests/history_row_projection_static.cjs; fi
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" REVISION="$REVISION" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
