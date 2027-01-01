@@ -1,0 +1,59 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -72683,3 +72683,55 @@
+  assert.ok(await exact.evaluate(e=>e.isConnected));assert.ok(await focus.evaluate(e=>e===document.activeElement));
+  assert.ok(posts.every(r=>r.op==="media"));await kept();
+ });
++
++
++for(const width of [320,1180])for(const newer of ["unrelated","same unknown","same known"])
++test("Shared exact retained byline survives intervening accepted page "+width+" "+newer,async t=>{
++ const {p,handlers,posts,kept}=await taskChat(t,width);await pauseAfterSetup(p);
++ const original=handlers.messages,firstName="Current caption",laterName="Later caption",otherName="Unrelated page name",oldName="Old shelf name";
++ const source={id:81,member_id:"eng",created_at:now-468,byline:oldName,links:["https://guide.invalid/"]};
++ const fallback=await p.locator('#messages [data-message="81"] .message-byline strong').textContent();
++ const held=Promise.withResolvers(),started=Promise.withResolvers();
++ t.after(()=>held.resolve());
++ let phase=0;
++ handlers.messages=(...args)=>{
++   const data=original(...args);
++   if(phase===1)return {...data,names:{eng:firstName}};
++   if(phase===2){
++     if(newer==="unrelated")return {...data,names:{eng:otherName},items:data.items.filter(item=>item.id!==81)};
++     return {...data,names:newer==="same known"?{eng:laterName}:{},items:data.items.map(item=>item.id===81?{...item,body:"Accepted same exact event in a newer read."}:item)};
++   }
++   return data;
++ };
++ handlers.thread_files=async(thread,_before,_job,q)=>{
++   const category=q.get("category");
++   if(category==="links"){started.resolve();await held.promise;}
++   return {thread,category,before:0,items:category==="links"?[source]:[]};
++ };
++ await p.click("#open-shared");await p.getByRole("tab",{name:"Links",exact:true}).press("Enter");
++ await started.promise;
++ phase=1;await p.clock.fastForward(16000);
++ await p.waitForFunction(name=>document.querySelector('#messages [data-message="81"] .message-byline strong')?.textContent===name,firstName);
++ // Accept another complete Chat read before the same older Shared page
++ // settles. A different event cannot erase #81's newer exact byline.
++ phase=2;await p.clock.fastForward(16000);
++ const expected=newer==="unrelated"?firstName:newer==="same known"?laterName:fallback;
++ if(newer==="unrelated"){
++   await p.waitForFunction(name=>document.querySelector('#messages [data-message="83"] .message-byline strong')?.textContent===name,otherName);
++ }else{
++   await p.waitForFunction(name=>{
++     const row=document.querySelector('#messages [data-message="81"]');
++     return row?.querySelector(".message-byline strong")?.textContent===name&&row.textContent.includes("Accepted same exact event");
++   },expected);
++ }
++ held.resolve();
++ const jump=p.locator("#side-shared .shelf-jump");await jump.waitFor();
++ const label=await jump.getAttribute("aria-label"),visible=await jump.textContent(),title=await jump.getAttribute("title");
++ console.log("SHARED_INTERVENING_BYLINE",JSON.stringify({width,newer,expected,label,visible,title}));
++ assert.ok(label.startsWith("Go to message #81 · "+expected+" ·"),label);
++ assert.ok(visible.startsWith(expected+" ·"),visible);assert.equal(title,label);
++ assert.equal(await p.locator("#side-shared .shelf-link").getAttribute("href"),"https://guide.invalid/");
++ const exact=await jump.elementHandle();await jump.focus();
++ assert.ok(await exact.evaluate(e=>e.isConnected&&e===document.activeElement));
++ assert.deepEqual(posts,[]);await kept();
++});
