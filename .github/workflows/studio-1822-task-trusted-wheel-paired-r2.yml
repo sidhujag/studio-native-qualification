@@ -1,0 +1,224 @@
+name: Studio exact task passive-edit trusted wheel paired
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1822-task-trusted-wheel-paired-r2.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 2155b3f445fe308038e717b3b7c5723adcd7e3aa
+  STUDIO_QUAL_TREE: 862fc9c11bc8711c982b389a72dee9bf24b376d1
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [baseline, candidate]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          if [ "$LANE" = baseline ]; then
+            STUDIO_QUAL_HEAD=40929c6d1eeb1b5b94a72715d9de2d4503a33375
+            STUDIO_QUAL_TREE=9cc2096e83d4328de8ca6955279fe3e906093b8e
+          fi
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-channel-resource-media.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact isolated exact published candidate only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          EXPECTED_TREE="$STUDIO_QUAL_TREE"
+          if [ "$LANE" = baseline ]; then
+            test "$(git -C source hash-object portal/ui.js)" = 4c2475c32b925e230949a34be9ad324fb167c653
+            test "$(git -C source hash-object tests/cloud_portal.cjs)" = 5d70940ad45ef328cb164a702eefbfd74a983e49
+          else
+            test "$(git -C source hash-object portal/ui.js)" = ccb8e63985d4e5f63b68e87880318665c08f7954
+            test "$(git -C source hash-object tests/cloud_portal.cjs)" = 7f6468bf7cc025f37b6a0b18b942e9f5a5be8c7a
+          fi
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/direct.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          node --check portal/app.js
+          node --check portal/voice.js
+          node --check tests/cloud_portal.cjs
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          cat >> tests/cloud_portal.cjs <<'PROBE'
+          
+          for(const width of [320,1180])for(const remaining of [6,-4])test("Owner task trusted wheel · passive edit at trailing padding "+width+" "+remaining,async t=>{
+            const {p,start,handlers,posts}=await chatDesk(t,width,{wheel:true});
+            const firstTask={key:"peer:31",title:"Check the wallet upgrade"},nextTask={key:"peer:32",title:"Check independent results"};
+            const first={id:44,kind:"message",member_id:"owner",created_at:now-60,body:"North Star",tasks:[firstTask]};
+            const next={id:45,kind:"message",member_id:"owner",created_at:now-59,body:"Separate current task",tasks:[nextTask]};
+            const edit={original:44,previous:44,current:77,body:"North Star update. ".repeat(12).trim(),created_at:now-10};
+            const earlier=Array.from({length:12},(_,i)=>({id:i+1,member_id:"eng",created_at:now-90+i,body:"Earlier update "+i}));
+            const later=Array.from({length:12},(_,i)=>({id:60+i,member_id:"eng",created_at:now-50+i,body:"Later update "+i}));
+            let updated=false;
+            handlers.messages=member=>({member,items:[...earlier,updated?{...first,superseded_by:77,edit}:first,next,...later,
+              ...(updated?[{id:77,kind:"message",member_id:"owner",body:edit.body,created_at:edit.created_at,supersedes:44,edit,reply:{id:44,member_id:"owner",body:first.body}}]:[])]});
+            await pauseBeforeOpen(p,1);await start();await p.locator("#rail-dms [data-thread='dm:eng']").press("Enter");
+            const firstRow=p.locator('#messages article[data-message="44"]'),firstLink=firstRow.locator(".linked-task"),
+              nextLink=p.locator('#messages article[data-message="45"] .linked-task'),draft=p.locator("#draft");
+            await draft.fill("Keep this reply");await draft.press("Shift+ArrowLeft");
+            await firstLink.focus();
+            const log=p.locator("#messages");
+            await log.evaluate(el=>{
+              window.taskWheelEvents=[];
+              el.addEventListener("wheel",e=>{window.taskWheelEvents.push({trusted:e.isTrusted,delta:e.deltaY})},{passive:true});
+            });
+            const geometry=()=>p.evaluate(()=>{
+              const log=document.getElementById("messages"),first=log.querySelector('article[data-message="44"]'),next=log.querySelector('article[data-message="45"] .linked-task');
+              const b=log.getBoundingClientRect(),a=first.getBoundingClientRect(),n=next.getBoundingClientRect(),edge=b.top+log.clientTop;
+              const style=getComputedStyle(first),padding=parseFloat(style.paddingBottom)+parseFloat(style.borderBottomWidth);
+              return {remaining:a.bottom-edge,padding,scroll:log.scrollTop,point:{x:n.left+n.width/2,y:n.top+n.height/2},nextTop:n.top-edge,
+                mouse:{x:Math.max(3,Math.min(innerWidth-3,b.left+b.width/2)),y:Math.max(3,Math.min(innerHeight-3,b.top+b.height/2))},
+                focus:document.activeElement.dataset.workLink||document.activeElement.dataset.workTrigger,
+                currentHit:next.contains(document.elementFromPoint(n.left+n.width/2,n.top+n.height/2)),wheel:window.taskWheelEvents.slice()};
+            });
+            // Desktop WebKit can continue native wheel travel after the command returns.
+            // Wait for actual scroll position to settle before each bounded correction.
+            for(let i=0;i<24;i++){
+              const g=await geometry(),delta=g.remaining-remaining;
+              if(Math.abs(delta)<=.75&&g.wheel.length)break;
+              const step=Math.max(-120,Math.min(120,Math.round(delta)));
+              await p.mouse.move(g.mouse.x,g.mouse.y);await p.mouse.wheel(0,step);
+              let last=await geometry(),stable=0;
+              for(let sample=0;sample<16&&stable<4;sample++){
+                await p.clock.runFor(100);await p.waitForTimeout(120);
+                const next=await geometry();
+                stable=next.scroll===last.scroll?stable+1:0;last=next;
+              }
+              assert.ok(stable>=4,"Native wheel motion did not settle before edit calibration");
+            }
+            const before=await geometry();
+            assert.ok(Math.abs(before.remaining-remaining)<=.75,JSON.stringify(before));
+            assert.ok(before.wheel.some(e=>e.trusted&&e.delta!==0),JSON.stringify(before));
+            assert.ok(before.currentHit&&before.padding>6,JSON.stringify(before));
+            assert.equal(before.focus,"44:peer:31");
+            updated=true;await p.clock.fastForward(8000);
+            await p.waitForSelector('#messages article[data-current="77"]');
+            const after=await geometry();
+            const hit=await nextLink.evaluate((el,point)=>el.contains(document.elementFromPoint(point.x,point.y)),before.point);
+            console.log("EXACT_TASK_WHEEL_READING",JSON.stringify({width,remaining,before,after,hit,drift:after.nextTop-before.nextTop}));
+            assert.ok(hit&&Math.abs(after.nextTop-before.nextTop)<=1,JSON.stringify({before,after,hit}));
+            assert.equal(after.focus,"44:peer:31");
+            assert.deepEqual(await draft.evaluate(e=>[e.value,e.selectionStart,e.selectionEnd]),["Keep this reply",14,15]);
+            assert.deepEqual(posts,[]);
+          });
+          PROBE
+          if [ "$LANE" = baseline ]; then
+            test "$(git hash-object tests/cloud_portal.cjs)" = b3865726a4e7f36ef82ea3272ec126ae7b87ee29
+          else
+            test "$(git hash-object tests/cloud_portal.cjs)" = 8c0623a1be7ec51710e34700fce9f90e9c221f30
+          fi
+          run_group offscreen2 2 '^Owner task trusted wheel · passive edit at trailing padding (320|1180) -4$' tests/cloud_portal.cjs
+          if [ "$LANE" = baseline ]; then
+            log="$WORK/wheel-baseline.tap"
+            if node --test --test-reporter=tap --test-name-pattern='^Owner task trusted wheel · passive edit at trailing padding (320|1180) 6$' tests/cloud_portal.cjs | tee "$log"; then
+              echo "Expected original trusted-wheel shift was not reproduced"; failed=1
+            else
+              grep -Fx "# tests 2" "$log"
+              grep -Fx "# fail 2" "$log"
+              grep -Fx "# skipped 0" "$log"
+              test "$(grep -c 'EXACT_TASK_WHEEL_READING' "$log")" -ge 2
+            fi
+          else
+            run_group padding2 2 '^Owner task trusted wheel · passive edit at trailing padding (320|1180) 6$' tests/cloud_portal.cjs
+          fi
+          git checkout -- tests/cloud_portal.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-browser.sh"
+
