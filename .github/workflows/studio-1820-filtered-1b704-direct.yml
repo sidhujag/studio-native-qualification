@@ -293,4 +293,37 @@ jobs:
           assert all("_FailedTest" not in i for i in actual),actual
           result=unittest.TextTestRunner(verbosity=2).run(suite)
           assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
-          assert result.wasSucc
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_CONTROL_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  if name.startswith("qualification-"):
+                      script="import os,runpy,sys,unittest; x=runpy.run_path(os.path.join(os.environ['CI_WORK'],'replay-pressure.py')); r=unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite([x['ReplayRoutePressure'](sys.argv[1])])); assert r.wasSuccessful() and r.testsRun==1 and not r.skipped and not r.expectedFailures and not r.unexpectedSuccesses"
+                      subprocess.run([sys.executable,'-B','-c',script,name.removeprefix('qualification-')],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=1800)
+                  else:
+                      subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=1800)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print("QUAL_REPLAY_TOTAL",os.environ["LANE"],sum(x[1] for x in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh"
