@@ -1,0 +1,177 @@
+name: Studio exact current paired Save-only reader anchor
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1913-save-only-2b4f-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [parent, candidate]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+      STUDIO_QUAL_HEAD: ${{ matrix.lane == 'parent' && '2b4fc67c91bff25180a539514b2e955d9aa646a2' || '9a2129a79bd63823c17dc8be41b8223a2a11ae63' }}
+      STUDIO_QUAL_TREE: ${{ matrix.lane == 'parent' && 'a6b0e505fc8b184cc17f6d5d6e40b93f6d407525' || '227114fdc87e4b997e70a1751c3e94024fa89195' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-inbox-reordered.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact direct candidate; existing test-only engine adapter.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          pin(){ test "$(git -C source hash-object "$1")" = "$2"; }
+          if [ "$LANE" = parent ]; then
+            pin 'portal/chat-size.js' f1ed8a578a50289068a8f3a49e4aebdeda82a99b
+            pin 'portal/message-edits.js' dc799bf145b126fac1af0488ab8bb27b29403fc1
+            pin 'portal/ui.js' 87deb13245ac56f826b4b61c722a36d3b865f9b9
+            pin 'portal/chat.js' 2f5187f24cf69a58a51d822b238f3748da706fcb
+            pin 'portal/app.js' bb50beaeff362c1ae52852e871c8ec7d598dda1f
+            pin 'portal/index.html' a3128d0a449474d72f1e97ba936490a4d21ed55c
+            pin 'portal/style.css' a7ddcaf4c666659ce5d58523df59c9efa41ad044
+            pin 'tests/cloud_portal.cjs' 07e34c115ca1047741e04cd4e5a35f7942e9a6f6
+            pin 'tests/save_reader_static.cjs' d2f7be29768337b99231bde906567ec6c066e2f9
+            pin 'tests/support/draft_reader.cjs' 9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0
+            pin 'tests/support/portal_headers.cjs' c09cd8f4803cfc937df2dee38041bc63ac7f8a26
+          else
+            pin 'portal/chat-size.js' f1ed8a578a50289068a8f3a49e4aebdeda82a99b
+            pin 'portal/message-edits.js' 5d375de5ddfc75986accafb61463746f2833a21f
+            pin 'portal/ui.js' 1e9d3a85c90ad9377ecaf25e341cf91d2017aeec
+            pin 'portal/chat.js' 2f5187f24cf69a58a51d822b238f3748da706fcb
+            pin 'portal/app.js' bb50beaeff362c1ae52852e871c8ec7d598dda1f
+            pin 'portal/index.html' a3128d0a449474d72f1e97ba936490a4d21ed55c
+            pin 'portal/style.css' a7ddcaf4c666659ce5d58523df59c9efa41ad044
+            pin 'tests/cloud_portal.cjs' 12884cf8b02765ae1e33ccddac763a6b96387e1a
+            pin 'tests/save_reader_static.cjs' d2f7be29768337b99231bde906567ec6c066e2f9
+            pin 'tests/support/draft_reader.cjs' 9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0
+            pin 'tests/support/portal_headers.cjs' c09cd8f4803cfc937df2dee38041bc63ac7f8a26
+          fi
+          test "$(git hash-object "$ci/studio-1913-save-only-2b4f-parent-fixture.json")" = 5d3d5749226c4b3c88d2a67ed42a0db8e4efe1f1
+          cp "$ci/studio-1913-save-only-2b4f-parent-fixture.json" "$work/fixture.json"
+          EXPECTED_TREE="$STUDIO_QUAL_TREE"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/direct-engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$LANE" = parent ]; then
+          python3 - <<'PY'
+          import json,os,subprocess
+          from pathlib import Path
+          p=json.loads(Path(os.environ["WORK"],"fixture.json").read_text())
+          f=Path(p["path"])
+          assert subprocess.check_output(["git","hash-object",str(f)],text=True).strip()==p["pre"]
+          s=f.read_text()
+          for old,new in p["changes"]:
+              assert s.count(old)==1
+              s=s.replace(old,new,1)
+          f.write_text(s)
+          assert subprocess.check_output(["git","hash-object",str(f)],text=True).strip()==p["post"]
+          PY
+          test "$(git diff --name-only)" = tests/cloud_portal.cjs
+          node --check tests/cloud_portal.cjs
+          fi
+          run_group save_growth12 12 '^Edit message · pending Save growth ' tests/cloud_portal.cjs
+          run_group save_stationary1 1 '^Edit message · keyboard Save with no reader movement$' tests/cloud_portal.cjs
+          run_group full_page2 2 '^Edit message · original rolls off a full page before Save ' tests/cloud_portal.cjs
+          run_group exact_retry6 6 '^Edit message · (acknowledgement lost|check interrupted|write interrupted|refused|newer version|withdrawn)$' tests/cloud_portal.cjs
+          run_group current_read4 4 '^Edit message · wait for the verified version after ' tests/cloud_portal.cjs
+          run_group history10 10 '^Edit history · pending earlier version respects ' tests/cloud_portal.cjs
+          run_group pending_resize10 10 '^Pending Chat resize status native · ' tests/cloud_portal.cjs
+          run_group attach_anchor2 2 '^Owner chats · attachment previews keep the latest post or the reader.s place at ' tests/cloud_portal.cjs
+          run_group live_tail2 2 '^Live chat · first history bar keeps the latest reply visible on mobile ' tests/cloud_portal.cjs
+          run_group landscape_tail1 1 '^Owner chats · returning from landscape keeps the newest approval in view$' tests/cloud_portal.cjs
+          # Existing thumb coordinate replay only: no native input or paint credit.
+          run_group save_thumb_replay1 1 '^A delayed handoff respects a focused scrollport after thumb travel$' tests/save_reader_static.cjs
+          if [ "$LANE" = parent ]; then git checkout -- tests/cloud_portal.cjs; fi
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-browser.sh"
+
