@@ -1,0 +1,21 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -73473,7 +73473,7 @@
+  assert.ok(await unrelated.evaluate(e=>!e.paused),"Another actual recording must stay independent.");
+  const native=async player=>{
+    const bounds=await player.boundingBox();assert.ok(bounds&&bounds.width>80&&bounds.height>20);
+-   await player.click({position:{x:process.env.ENGINE==="webkit"?57:28,y:bounds.height/2}});
++   await player.click({position:{x:process.env.ENGINE==="webkit"?(width===320?24:57):28,y:bounds.height/2}});
+  };
+  await native(current);await p.waitForFunction(e=>e.paused,await current.elementHandle());
+  assert.ok(await unrelated.evaluate(e=>!e.paused));
+@@ -73512,7 +73512,7 @@
+  await p.waitForFunction(e=>!e.paused&&e.readyState>=2,original);
+  const native=async()=>{
+    const box=await first.boundingBox();assert.ok(box&&box.width>80&&box.height>20);
+-   await first.click({position:{x:process.env.ENGINE==="webkit"?57:28,y:box.height/2}});
++   await first.click({position:{x:process.env.ENGINE==="webkit"?(width===320?24:57):28,y:box.height/2}});
+  };
+  await native();await p.waitForFunction(e=>e.paused,original);
+  await original.evaluate(e=>{
