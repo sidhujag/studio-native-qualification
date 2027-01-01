@@ -1,0 +1,18 @@
+{
+  "base": "d91077cc9894f1da5d210909159a03a296e78efc",
+  "tree": "ce107eb019c6f791dca704e8458871a265e12611",
+  "patch": {
+    "path": "studio/org_peer_compute.py",
+    "pre": "73085c57ca3e21497fd032c26352dc3c1beb2d62",
+    "post": "29ab3f3885aac70f2032677c8b41d4cc09d39b98",
+    "changes": [
+      [
+        "    view = _View(db,now,deployment)\n    host = view.hosts.get(slot)\n    if (not host or not host[\"available\"] or host[\"revision\"]!=revision or host[\"image\"]!=image\n            or busy(db,now,slot)):\n        return None\n    grant = _grant(db,job[\"grant_id\"])",
+        "    grant = _grant(db,job[\"grant_id\"])\n    view = _View(db,now,deployment,actors=[grant[\"actor\"]])\n    host = view.hosts.get(slot)\n    if (not host or not host[\"available\"] or host[\"revision\"]!=revision or host[\"image\"]!=image\n            or busy(db,now,slot)):\n        return None"
+      ]
+    ]
+  },
+  "fixture": "/agent_notes/studio-cpu-claim-scope-test.py",
+  "fixtureSha": "96e64a85ea5fdb33f1d0b419b98c89b0f4717b81",
+  "workflow": "/agent_notes/studio-cpu-claim-scope-native.yml"
+}
