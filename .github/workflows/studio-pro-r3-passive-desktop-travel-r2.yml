@@ -233,17 +233,7 @@ jobs:
           fi
           cat "$WORK/pro-r3-overlap.cjs" >> tests/cloud_portal.cjs
           run_group actual_travel4 4 '^Native input during log expansion ' tests/cloud_portal.cjs
-          run_group near_tail1 1 '^Native actual near-tail position survives incoming resize
-          git restore --worktree portal/chat-size.js tests/cloud_portal.cjs
-          test "$failed" = 0
-          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
-          test -z "$(git status --porcelain)"
-          SH
-          sudo chown -R studio_webkit:studio_webkit "$work"
-          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" REVISION="$REVISION" CSS_PIN="$CSS_PIN" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
-
- tests/cloud_portal.cjs
+          run_group near_tail1 1 '^Native actual near-tail position survives incoming resize$' tests/cloud_portal.cjs
           git restore --worktree portal/chat-size.js tests/cloud_portal.cjs
           test "$failed" = 0
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
