@@ -1,0 +1,22 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -67722,7 +67722,8 @@
+ });
+ for(const width of [320,1180])for(const kind of ["audio","video"])
+ test("Shared Media · native player retains exact file identity "+kind+" "+width,async t=>{
+- const {p,handlers,posts,kept}=await taskChat(t,width);await pauseAfterSetup(p);console.log("FORMER_PLAYBACK_STAGE",width,kind,"setup");
++ console.log("FORMER_PLAYBACK_STAGE",width,kind,"taskChat-before");const {p,handlers,posts,kept}=await taskChat(t,width);console.log("FORMER_PLAYBACK_STAGE",width,kind,"taskChat-after");await pauseAfterSetup(p);console.log("FORMER_PLAYBACK_STAGE",width,kind,"setup");
++ p.on("console",msg=>{if(msg.text().startsWith("FORMER_NATIVE_EVENT "))console.log(msg.text());});
+  const video=kind==="video",wav=silence().buffer,clip=video?await recordedChatFixture(p,160,90):{size:wav.length,data:wav.toString("base64")};
+  console.log("FORMER_PLAYBACK_STAGE",width,kind,"fixture");
+  const ids=["fixture-recording-one","fixture-recording-two","fixture-recording-three"],type=video?"video/webm":"audio/wav",ext=video?"webm":"wav";
+@@ -67768,7 +67769,8 @@
+  const playback=await retained.evaluate(async e=>{
+    e.loop=true;e.muted=true;window.retainedPlayerEvents=[];
+    for(const type of ["pause","emptied","abort"])e.addEventListener(type,()=>retainedPlayerEvents.push(type));
++   for(const type of ["play","playing","waiting","stalled","error","ended","pause","loadeddata","canplay"])e.addEventListener(type,()=>console.log("FORMER_NATIVE_EVENT "+JSON.stringify({type,ready:e.readyState,network:e.networkState,paused:e.paused,current:e.currentTime,error:e.error?.code})));
+    await e.play();return {src:e.currentSrc||e.src,playing:!e.paused&&e.readyState>=2};
+  });
+  console.log("FORMER_PLAYBACK_STAGE",width,kind,"resume-after",JSON.stringify(playback));assert.ok(playback.playing);
+  const beforeReads=posts.filter(r=>r.op==="media"&&r.body.part===0).length;
