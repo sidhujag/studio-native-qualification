@@ -1,0 +1,368 @@
+diff --git a/studio/agent_semantic.py b/studio/agent_semantic.py
+index dfcb9606b8fcd0f14d532871536a336462581601..9028c5a32bfbbb853ea299e2a7bdc02b2a72d41f 100644
+--- a/studio/agent_semantic.py
++++ b/studio/agent_semantic.py
+@@ -4,6 +4,8 @@
+ from http.client import HTTPSConnection
+ import json
+ import math
++import struct
++import sqlite3
+ 
+ from . import agent_store, model
+ from .agent_store import encode
+@@ -111,7 +113,73 @@
+     return result
+ 
+ 
+-def openai(route, prompt, key, *, accounts=False, on_throttle=None, before_post=None):
++# Derived actor-local cache only. A bounded FIFO limits retained vectors to
++# at most 48 MiB of float64 data for the currently supported largest model.
++_CACHE_CHUNKS = 2048
++
++
++class _Cache:
++    """One admitted selected page, never a second search or durable request."""
++    def __init__(self, db, actor, route, value):
++        self.actor,self.route,self.value=actor,route,value
++        self.generation=generation(db,actor,route)
++        self.cached={}
++        self.fetched={}
++        self.keys=[(item["offset"],agent_store.digest(item["text"])) for item in value["chunks"]]
++        if self.generation is None or not agent_store.has_table(db,"actor_file_embeddings"):
++            return
++        for i,key in enumerate(self.keys):
++            row=db.execute("""SELECT vector FROM actor_file_embeddings WHERE actor=? AND id=? AND sha256=?
++                AND route=? AND generation=? AND offset=? AND chunk=?""",
++                (actor,value["id"],value["sha256"],route,self.generation,*key)).fetchone()
++            if row:
++                try:
++                    vector=struct.unpack(f"<{ROUTES[route]}d",row[0])
++                    if all(math.isfinite(n) for n in vector) and math.isfinite(norm:=math.hypot(*vector)) and norm:
++                        self.cached[i]=vector
++                except (struct.error,TypeError):
++                    pass
++
++    def input(self, route, value):
++        if route!=self.route or value!=self.value:
++            raise ValueError("Check the original selected file page.")
++        missing=[i for i in range(len(self.keys)) if i not in self.cached]
++        return missing,[value["query"],*[value["chunks"][i]["text"] for i in missing]]
++
++    def bound(self):
++        _,inputs=self.input(self.route,self.value)
++        return len(encode(dict(model=self.route.partition(":")[2],input=inputs,encoding_format="float")).encode())
++
++    def vectors(self, missing, received):
++        query,*chunks=received
++        self.fetched=dict(zip(missing,chunks))
++        full=dict(self.cached)
++        full.update(self.fetched)
++        return [query,*[full[i] for i in range(len(self.keys))]]
++
++    def retain(self, db):
++        if not self.fetched:
++            return
++        db.execute("""CREATE TABLE IF NOT EXISTS actor_file_embeddings(
++            actor TEXT NOT NULL,id TEXT NOT NULL,sha256 TEXT NOT NULL,route TEXT NOT NULL,
++            generation TEXT NOT NULL,offset INTEGER NOT NULL,chunk TEXT NOT NULL,vector BLOB NOT NULL,
++            PRIMARY KEY(actor,id,sha256,route,generation,offset,chunk))""")
++        # Drop only derived records whose original local revision or approved
++        # embedding model/grant no longer exists. Never affect file/history.
++        db.execute("""DELETE FROM actor_file_embeddings AS c WHERE c.actor=? AND (
++            NOT EXISTS (SELECT 1 FROM actor_files f WHERE f.id=c.id AND f.sha256=c.sha256)
++            OR NOT EXISTS (SELECT 1 FROM agent_model_grants g WHERE g.actor=c.actor
++                AND g.route=c.route AND g.generation=c.generation AND g.private=1))""",(self.actor,))
++        for i,vector in self.fetched.items():
++            db.execute("""INSERT OR REPLACE INTO actor_file_embeddings VALUES(?,?,?,?,?,?,?,?)""",
++                (self.actor,self.value["id"],self.value["sha256"],self.route,self.generation,*self.keys[i],
++                 struct.pack(f"<{ROUTES[self.route]}d",*vector)))
++        db.execute("""DELETE FROM actor_file_embeddings WHERE rowid IN
++            (SELECT rowid FROM actor_file_embeddings WHERE actor=? ORDER BY rowid DESC LIMIT -1 OFFSET ?)""",
++            (self.actor,_CACHE_CHUNKS))
++
++
++def openai(route, prompt, key, *, accounts=False, on_throttle=None, before_post=None, cache=None):
+     """Stateless embeddings; the existing inference caller owns authorization and receipts."""
+     from . import agent_model_pool as pools
+     from .client_provider import _unique
+@@ -120,8 +188,9 @@
+         if route not in ROUTES or not value["chunks"] or not key or not callable(before_post):
+             raise ValueError
+         name=route.partition(":")[2]
+-        body=encode(dict(model=name,input=[value["query"],*[item["text"] for item in value["chunks"]]],
+-                         encoding_format="float")).encode()
++        missing,inputs=cache.input(route,value) if cache is not None else (
++            list(range(len(value["chunks"]))),[value["query"],*[item["text"] for item in value["chunks"]]])
++        body=encode(dict(model=name,input=inputs,encoding_format="float")).encode()
+         if key.encode() in body or len(body)>model.MAX_REQUEST_BYTES:
+             raise ValueError
+     except (ValueError,KeyError,TypeError,RecursionError):
+@@ -158,7 +227,7 @@
+             counts=model._usage(dict(input_tokens=usage["prompt_tokens"],output_tokens=0))
+         if (not counts or status!=200 or reply.get("error") is not None or reply.get("object")!="list"
+                 or reply.get("model")!=name or type(reply.get("data")) is not list
+-                or len(reply["data"])!=len(value["chunks"])+1):
++                or len(reply["data"])!=len(inputs)):
+             raise ValueError
+         vectors={}
+         for item in reply["data"]:
+@@ -167,9 +236,11 @@
+                     or type(item.get("embedding")) is not list or len(item["embedding"])!=ROUTES[route]):
+                 raise ValueError
+             vectors[item["index"]]=item["embedding"]
+-        if set(vectors)!=set(range(len(value["chunks"])+1)):
++        if set(vectors)!=set(range(len(inputs))):
+             raise ValueError
+-        result=rank(value,[vectors[i] for i in range(len(vectors))])
++        received=[vectors[i] for i in range(len(vectors))]
++        full=cache.vectors(missing,received) if cache is not None else received
++        result=rank(value,full)
+         return encode(result),counts
+     except (ValueError,KeyError,TypeError,RecursionError,OverflowError):
+         raise model.StepError("No usable embedding response. Check the receipt.",usage=counts,
+@@ -373,11 +444,13 @@
+             if paused:
+                 return ai._hold(route,"Check the current actor.")
+             value=page(db,agent.actor,ident,sha256,offset,query)
++            cache=_Cache(db,agent.actor,route,value)
+         def current(tx):
+             try:
+                 identity,actor,now,paused=tx.execute("SELECT identity,actor,epoch,paused FROM person").fetchone()
+                 return (identity==agent.identity and actor==agent.actor and now==epoch and not paused
+                         and (not before_send or before_send(tx))
++                        and generation(tx,agent.actor,route)==cache.generation
+                         and page(tx,agent.actor,ident,sha256,offset,query)==value
+                         and not contains_key(value,ai._disclosure_keys(tx,None,(),actor=agent.actor))
+                         and (not validate or validate(value)))
+@@ -390,12 +463,20 @@
+             receipt=ai.infer(db,agent.actor,encode(value),objective=objective,request_id=operation,
+                 now=agent_local.now(),route=route,effort="low",kind="helper",context="private",
+                 modality="embedding",output_limit=16,before_send=current,verify_source=verify_source,
+-                peer_reply=_peer_reply,_embedding_goal=_goal,_embedding_parent=_parent)
++                peer_reply=_peer_reply,_embedding_goal=_goal,_embedding_parent=_parent,_embedding_cache=cache)
+         if receipt["state"]=="completed":
+-            with agent.store() as db:
+-                if not current(db):
+-                    return dict(receipt,state="held",reason="The selected file changed. Search its current revision.",text="")
+-            if not receipt["text"]:
+-                return dict(receipt,state="held",reason="The original local search result is unavailable.")
++            try:
++                with agent.store(write=bool(cache.fetched)) as db:
++                    if not current(db):
++                        return dict(receipt,state="held",reason="The selected file changed. Search its current revision.",text="")
++                    if not receipt["text"]:
++                        return dict(receipt,state="held",reason="The original local search result is unavailable.")
++                    cache.retain(db)
++            except sqlite3.Error:
++                # Cache retention is optional. A failed derived write cannot
++                # invalidate a usable paid receipt or authorize stale bytes.
++                with agent.store() as db:
++                    if not current(db):
++                        return dict(receipt,state="held",reason="The selected file changed. Search its current revision.",text="")
+             return dict(receipt,result=json.loads(receipt["text"]))
+         return receipt
+diff --git a/studio/agent_inference.py b/studio/agent_inference.py
+index b6aa4f8aa0ca0418950f6095d4fc1ad14b4858e1..5c8f5c18d8f1d171b9344148879b274406b43b64 100644
+--- a/studio/agent_inference.py
++++ b/studio/agent_inference.py
+@@ -1376,7 +1376,7 @@
+           goal="", replan=False, memory=None, previews=(), public_visuals=(), owner_control=False, dialogue=False, bind_context=False,
+           verify_source=None, mail_turn=None, peer_reply=False, input_origins=None, previous_requests=(),
+           local_effect_source="work", minimum_output=None,_file_selection=None,_file_quote=None,
+-          _embedding_goal="",_embedding_parent=""):
++          _embedding_goal="",_embedding_parent="",_embedding_cache=None):
+     """Reserve once. Repeating a request, including after a crash, only returns its receipt.
+ 
+     A signed personal source verifier must confirm current evidence after
+@@ -1391,7 +1391,7 @@
+                 or not allow_external or not callable(before_send)
+                 or _embedding_goal and not _embedding_parent or peer_reply and not _embedding_parent):
+             raise ValueError("Use the explicitly authorized private embedding helper.")
+-    elif _embedding_goal or _embedding_parent:
++    elif _embedding_goal or _embedding_parent or _embedding_cache is not None:
+         raise ValueError("Choose the original embedding helper.")
+     if (not isinstance(prompt, str) or not prompt.strip() or len(prompt.encode()) > PROMPT_BYTES or _unsafe(prompt)
+             or kind not in ("ordinary", "helper") or type(now) is not int or now < 0
+@@ -1612,6 +1612,10 @@
+         def admit(bound, minimum_output=None):
+             if file_input is not None:
+                 bound=1 if _file_quote is None else _file_quote[0].tokens
++            elif _embedding_cache is not None:
++                if type(_embedding_cache) is not agent_semantic._Cache:
++                    raise ValueError("Choose the original selected file cache.")
++                bound=_embedding_cache.bound()
+             return choose(db, actor, **selection, allow_external=allow_external, now=now, task=task,
+                           peer_reply=peer_reply, input_bound=bound, output_limit=requested_output,
+                           minimum_output=minimum_output, steering=owner_control, _payer_windows=payer_windows)
+@@ -1905,6 +1909,7 @@
+                                        **({"previews": previews} if previews else {}),
+                                        **({"public_visuals": public_visuals} if public_visuals else {}),
+                                        **({"_file_input":file_input,"_file_count":_file_quote[0]} if file_input is not None else {}),
++                                       **({"_embedding_cache":_embedding_cache} if _embedding_cache is not None else {}),
+                                        **({"accounts": True, "on_throttle": throttle} if accounts else {}),
+                                        **({"before_post": before_post} if target not in models.LOCAL else {}))
+ 
+diff --git a/studio/agent_models.py b/studio/agent_models.py
+index fdc9c721c76aded67cf4b0084edd7ae9991a834a..eb61ba45b7b678ee140bd575fdf632a2129c7124 100644
+--- a/studio/agent_models.py
++++ b/studio/agent_models.py
+@@ -529,7 +529,7 @@
+ 
+ def complete(route, prompt, *, effort, key="", port=0, limit=1024, instructions="", schema=None, grammar=None,
+              accounts=False, on_throttle=None, previews=(), public_visuals=(), defer_next=False, before_post=None,
+-             functions=(), _file_input=None, _file_count=None):
++             functions=(), _file_input=None, _file_count=None, _embedding_cache=None):
+     if _file_input is not None and (not route.startswith("openai:") or previews or public_visuals
+                                     or not callable(before_post) or type(_file_count) is not _FileCount):
+         raise model.StepError("Use a currently admitted OpenAI file request.", unspent=True)
+@@ -538,7 +538,9 @@
+         if (functions or schema or previews or public_visuals or instructions or effort!="low" or _file_input is not None):
+             raise model.StepError("Choose the explicit embedding helper.",unspent=True)
+         return agent_semantic.openai(route,prompt,key,accounts=accounts,on_throttle=on_throttle,
+-                                     before_post=before_post)
++                                     before_post=before_post,cache=_embedding_cache)
++    if _embedding_cache is not None:
++        raise model.StepError("Choose the explicit embedding helper.",unspent=True)
+     if functions and (schema is not None or route in LOCAL):
+         raise model.StepError("Choose an approved native-tool model.",unspent=True)
+     if previews:
+diff --git a/tests/test_agent_semantic.py b/tests/test_agent_semantic.py
+index 666e4941dcf20308e74269fae6cae56b8902da83..f451909d98fb0f58151016d4d4e9a0f014e55cd7 100644
+--- a/tests/test_agent_semantic.py
++++ b/tests/test_agent_semantic.py
+@@ -23,6 +23,7 @@
+         self.on_connect=lambda:None
+         self.on_read=lambda:None
+         self.bad=""
++        self.dynamic_usage=False
+         self.enterContext(patch.object(semantic,"HTTPSConnection",self.connection))
+ 
+     def connection(self, host, timeout):
+@@ -42,14 +43,16 @@
+                 # not lexical overlap. The query has no matching source terms.
+                 data=[]
+                 for i,text in enumerate(req["input"]):
+-                    vector=[1.0,0.0] if i==0 or "ocean vessel" in text else [0.0,1.0]
++                    vector=([0.0,1.0] if text=="TRANSPORT_QUERY_7812" else [1.0,0.0]) if i==0 else (
++                        [1.0,0.0] if "ocean vessel" in text else [0.0,1.0])
+                     data.append(dict(object="embedding",index=i,embedding=vector+[0.0]*(dim-2)))
+                 if case.bad=="duplicate":
+                     data[-1]["index"]=0
+                 if case.bad=="wrong-model":
+                     req=dict(req,model="different")
++                usage=73*len(req["input"]) if getattr(case,"dynamic_usage",False) else 73
+                 reply=dict(object="list",model=req["model"],data=list(reversed(data)),
+-                           usage=dict(prompt_tokens=73,total_tokens=73))
++                           usage=dict(prompt_tokens=usage,total_tokens=usage))
+                 if case.bad=="unknown":
+                     reply.pop("usage")
+                 result=json.dumps(reply,separators=(",",":")).encode()
+@@ -590,6 +593,107 @@
+                 self.assertIsNotNone(helper["ended"])
+ 
+ 
++    def test_semantic_cache_reuses_exact_chunks_and_charges_only_actual_query_and_misses(self):
++        self.dynamic_usage=True
++        self.grant(calls=20,budget_micros=30000)
++        item=self.file(("forest tree "*1100)+("ocean vessel "*2000)+"final")
++        with self.a.store() as db:
++            page=semantic.page(db,self.a.actor,item["id"],item["sha256"],0,"transportation")
++        self.assertEqual(len(page["chunks"]),8)
++        first=self.search(item,operation="cold")
++        self.assertEqual(first["state"],"completed",first)
++        self.assertEqual(len(self.posts[0]["input"]),9)
++        self.assertEqual(first["tokens"],dict(input_tokens=657,output_tokens=0))
++        self.assertEqual(first["estimate_micros"],657)
++        self.assertEqual(self.search(item,operation="cold"),first)
++        self.assertEqual(len(self.posts),1)
++        # Same exact content, different query and operation: query only.
++        again=self.search(item,operation="warm",query="TRANSPORT_QUERY_7812")
++        self.assertEqual(again["state"],"completed",again)
++        self.assertEqual(self.posts[1]["input"],["TRANSPORT_QUERY_7812"])
++        self.assertEqual(again["tokens"],dict(input_tokens=73,output_tokens=0))
++        self.assertEqual(again["estimate_micros"],73)
++        self.assertIn("ocean vessel",first["result"]["matches"][0]["text"])
++        self.assertIn("forest tree",again["result"]["matches"][0]["text"])
++        self.assertNotIn("ocean vessel",again["result"]["matches"][0]["text"])
++        self.assertEqual(again["result"]["next_offset"],first["result"]["next_offset"])
++        # Overlapping page on an exact chunk boundary reuses seven vectors
++        # while searching its next missing chunk and the new query.
++        start=page["chunks"][1]["offset"]
++        extended=self.search(item,operation="extended",offset=start,query="travel")
++        self.assertEqual(extended["state"],"completed",extended)
++        self.assertEqual(len(self.posts[2]["input"]),2)
++        self.assertEqual(extended["tokens"],dict(input_tokens=146,output_tokens=0))
++        self.assertEqual(extended["result"]["offset"],start)
++        self.assertGreater(extended["result"]["next_offset"],first["result"]["next_offset"])
++        self.assertFalse(extended["result"]["complete"])
++        with self.a.store() as db:
++            rows=db.execute("SELECT count(*),count(DISTINCT chunk),sum(length(vector)) FROM actor_file_embeddings").fetchone()
++            self.assertEqual((rows[0],rows[2]),(9,9*1536*8))
++            reserve=db.execute("SELECT reserve FROM agent_model_runs WHERE request_id='warm'").fetchone()[0]
++            self.assertLess(reserve,first["estimate_micros"])
++        archive=self.root/"cached-portable"
++        self.a.export(archive)
++        exported=archive.read_text()
++        self.assertNotIn("actor_file_embeddings",exported)
++        self.assertNotIn("ocean vessel",exported)
++        self.assertNotIn("TRANSPORT_QUERY_7812",exported)
++
++    def test_semantic_cache_append_regrant_and_stale_paid_response(self):
++        self.grant(calls=20)
++        item=self.file()
++        self.assertEqual(self.search(item,operation="original")["state"],"completed")
++        self.assertGreater(len(self.posts[-1]["input"]),1)
++        current=self.a.file("append",id=item["id"],sha256=item["sha256"],offset=item["bytes"],text=" additional material")
++        self.assertEqual(self.search(current,operation="revised")["state"],"completed")
++        self.assertGreater(len(self.posts[-1]["input"]),1)
++        with self.a.store() as db:
++            self.assertEqual({r[0] for r in db.execute("SELECT sha256 FROM actor_file_embeddings")},{current["sha256"]})
++        self.grant(calls=20,input_rate=2000)
++        self.assertEqual(self.search(current,operation="new-grant")["state"],"completed")
++        self.assertGreater(len(self.posts[-1]["input"]),1)
++        with self.a.store() as db:
++            self.assertEqual({r[0] for r in db.execute("SELECT generation FROM actor_file_embeddings")},
++                             {semantic.generation(db,self.a.actor,ROUTE)})
++        stale=self.a.file("append",id=current["id"],sha256=current["sha256"],offset=current["bytes"],text=" before stale")
++        changed=[]
++        def change():
++            if not changed:
++                changed.append(self.a.file("append",id=stale["id"],sha256=stale["sha256"],offset=stale["bytes"],text=" after stale"))
++        self.on_read=change
++        self.assertEqual(self.search(stale,operation="stale")["state"],"held")
++        self.on_read=lambda:None
++        with self.a.store() as db:
++            self.assertNotIn(stale["sha256"],{r[0] for r in db.execute("SELECT sha256 FROM actor_file_embeddings")})
++        self.assertEqual(self.search(changed[0],operation="current")["state"],"completed")
++        self.assertGreater(len(self.posts[-1]["input"]),1)
++        with self.a.store() as db:
++            self.assertEqual({r[0] for r in db.execute("SELECT sha256 FROM actor_file_embeddings")},{changed[0]["sha256"]})
++
++    def test_semantic_cache_failed_unknown_and_bounded_retention(self):
++        self.grant(calls=20)
++        item=self.file(("forest and ocean vessel "*1800)+"end")
++        self.bad="unknown"
++        self.assertEqual(self.search(item,operation="unknown-cache")["state"],"unknown")
++        with self.a.store() as db:
++            self.assertFalse(agent_store.has_table(db,"actor_file_embeddings"))
++        self.assertEqual(self.search(item,operation="unknown-cache")["state"],"unknown")
++        self.assertEqual(len(self.posts),1)
++        # Use a separate valid grant/payer after the original unknown.
++        # The original uncertain request remains an immutable receipt.
++        self.grant(calls=20,payer="new-cache-payer")
++        self.bad=""
++        with patch.object(semantic,"_CACHE_CHUNKS",3):
++            self.assertEqual(self.search(item,operation="limited-cache")["state"],"completed")
++        with self.a.store() as db:
++            self.assertEqual(db.execute("SELECT count(*) FROM actor_file_embeddings").fetchone()[0],3)
++        first=self.search(item,operation="evicted-cache")
++        self.assertEqual(first["state"],"completed",first)
++        self.assertEqual(len(self.posts[-1]["input"]),6)
++        with self.a.store() as db:
++            self.assertEqual(db.execute("SELECT count(*) FROM actor_file_embeddings").fetchone()[0],8)
++        self.assertEqual(len(self.posts),3)
++
+ class SemanticAssigned(TestCase):
+     connection=SemanticFiles.connection
+     call=SemanticFiles.call
