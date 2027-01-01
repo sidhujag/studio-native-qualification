@@ -1,0 +1,211 @@
+name: Studio paired mounted pending Chat resize
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1821-pending-resize-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [baseline, candidate]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+      STUDIO_QUAL_HEAD: ${{ matrix.lane == 'baseline' && '1b70453354f0e9a634ce8f698b10d67e442081d1' || 'f0dbb5d33382b4f12e9f71046f89d3f769cd5166' }}
+      STUDIO_QUAL_TREE: ${{ matrix.lane == 'baseline' && '27c809ca31effd0a78774de1b4a868e62db52645' || '7ef3a165fb1f6e5f79618ae4d35b5032fe3e81b3' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-channel-resource-media.XXXXXX)
+          cd "$work"
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          pin(){ local expected="$3"; if [ "$LANE" = baseline ]; then expected="$2"; fi; test "$(git -C source hash-object "$1")" = "$expected"; }
+          pin 'portal/app.js' 5ea8542b5c912b9ce9eac81442ee34e2e9740628 9c138cf48f6c9655dd655a3455c1911eb6b99640
+          pin 'portal/style.css' 686e2eb3d893ee337d9b4575a7ae7a9d4354d6db 253b0aa75557d1586351ae80ac46f3cf136f78ba
+          pin 'portal/ui.js' d569b2397c1309279138f4bdf4473077711b7f5a ccb8e63985d4e5f63b68e87880318665c08f7954
+          pin 'portal/chat.js' 756ef0b81e731e55a19b3dbb25accc3a19ecca6f 09eeaad413bfc49a387dbcf4e8f99b6216c36957
+          pin 'portal/chat-size.js' bccb43f62ed2856233376c78dbb42eed9bd3ec0f f1ed8a578a50289068a8f3a49e4aebdeda82a99b
+          pin 'portal/worklog.js' f99f2d52f1d9b1f7d7fb2dbb7fa0e0b6fc5ede3d eca6a8729deaf1bae65f299d5aab355667ee6d3f
+          pin 'portal/knowledge.js' 788f0d9627454d882a7c49d63d6715536153b8be 7a4bcc90542403fa5b6f347420e56c6062a3530a
+          pin 'portal/message-edits.js' 632a2908b88df38024a2111d68cb9ae005f2e126 dc799bf145b126fac1af0488ab8bb27b29403fc1
+          pin 'tests/cloud_portal.cjs' 5c385bfad17dfa0285d498afcf9c6ea8fdd07691 0c85ef7aed52e6b38a9cd2413aa13b38bfa9a5da
+          pin 'tests/support/portal_headers.cjs' c09cd8f4803cfc937df2dee38041bc63ac7f8a26 c09cd8f4803cfc937df2dee38041bc63ac7f8a26
+          pin 'tests/support/draft_reader.cjs' 9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0 9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct-engine.cjs"
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          cat >> tests/cloud_portal.cjs <<'FIXTURE'
+          
+          for(const width of [320,1180])for(const mode of ["loading","slow","retry","moved"])test("Pending Chat resize status native · "+width+" "+mode,async t=>{
+            const {p,open,handlers,posts}=await portal(t,{width,wheel:true});
+            const initialHeight=mode==="moved"?320:width===320?420:680,changedHeight=mode==="moved"?400:width===320?500:600;
+            await p.setViewportSize({width,height:initialHeight});
+            handlers.snapshot().members.find(m=>m.id==="eng").independent=true;
+            const requests=[],started=Promise.withResolvers(),pending=Promise.withResolvers(),again=Promise.withResolvers();let count=0;
+            const page=(member,before)=>({member,media_previews:true,before:before?null:42,
+              items:[{id:before?12:42,member_id:member,body:"Signed private resize witness",created_at:now-15}]});
+            handlers.messages=(member,before)=>{
+              requests.push([member,before||null]);
+              if(!before)return page(member,before);
+              if(++count===1){started.resolve();return pending.promise;}
+              if(count===2)return again.promise;
+              throw Error("Unexpected extra read");
+            };
+            t.after(()=>{pending.resolve(page("eng",true));again.resolve(page("eng",true));});
+            await open();await p.locator('[data-member="eng"]').first().click();await p.waitForSelector('#messages [data-message="42"]');
+            const chat=p.locator("#chat"),log=p.locator("#messages"),draft=p.locator("#draft"),older=p.locator("#older"),pages=p.locator("#pages");
+            const status=log.locator(".chat-loading > span"),retry=log.getByRole("button",{name:"Retry",exact:true});
+            await chooseMessageAction(p,42,"Quote in chat");await pasteMedia(p);await p.waitForSelector(".thumb img[src]");
+            await chat.evaluate(el=>{for(const [n,size] of [el,...el.querySelectorAll("*")].map(n=>[n,parseFloat(getComputedStyle(n).fontSize)]))n.style.setProperty("font-size",size*2+"px","important");});
+            const body="Private resize draft.\n"+"Distinct continued text.\n".repeat(12);
+            await draft.fill(body);await draft.focus();
+            for(let i=0;i<24&&!await older.evaluate(el=>el===document.activeElement);i++)await p.keyboard.press("Shift+Tab");
+            assert.ok(await older.evaluate(async el=>el===document.activeElement&&(await import("/ui.js")).elementPlacement(el).full));
+            await p.keyboard.press("Enter");await started.promise;await status.waitFor();
+            const native=target=>target.evaluate(async el=>{
+              let frames=0,last="",stable=0;
+              while(frames++<120&&stable<5){await new Promise(requestAnimationFrame);const l=document.querySelector("#messages"),c=document.querySelector("#chat"),r=el.getBoundingClientRect(),key=[l.scrollTop,c.scrollTop,r.top,r.bottom,l.clientHeight,c.clientHeight].join();stable=key===last?stable+1:0;last=key;}
+              const {elementPlacement}=await import("/ui.js"),v=elementPlacement(el),l=document.querySelector("#messages"),c=document.querySelector("#chat");
+              return {stable:stable===5,focus:el===document.activeElement,full:!!v?.full,
+                hit:!!v&&el.contains(document.elementFromPoint(v.rect.x+v.rect.width/2,v.rect.y+v.rect.height/2)),
+                log:l.scrollTop,logMax:l.scrollHeight-l.clientHeight,chat:c.scrollTop,chatMax:c.scrollHeight-c.clientHeight,
+                rect:v?.rect.toJSON(),clip:v?.clip,role:el.getAttribute("role"),text:el.textContent};
+            });
+            if(mode==="slow"){await p.clock.fastForward(2100);await status.waitFor();assert.match(await status.innerText(),/Still loading/);}
+            let target=status;
+            if(mode==="retry"){pending.resolve({status:503,error:"Offline fixture read"});await retry.waitFor();target=retry;}
+            const prior=await native(target);
+            assert.ok(prior.stable&&prior.focus&&prior.full&&prior.hit,JSON.stringify(prior));
+            let chosen=prior;
+            if(mode==="moved"){
+              const b=await chat.boundingBox();
+              assert.ok(prior.chatMax>40,JSON.stringify(prior));
+              const dir=prior.chat<prior.chatMax/2?1:-1;
+              await p.mouse.move(b.x+5,b.y+b.height/2);await p.mouse.wheel(0,dir*900);
+              await p.waitForFunction(({before,dir})=>Math.sign(document.querySelector("#chat").scrollTop-before)===dir,{before:prior.chat,dir});
+              chosen=await native(target);assert.ok(chosen.stable&&chosen.focus&&chosen.chat!==prior.chat,JSON.stringify(chosen));
+            }
+            await resizeViewport(p,width,changedHeight);
+            const after=await native(target);
+            console.log("PENDING_CHAT_NATIVE",width,mode,JSON.stringify({prior,chosen,after}));
+            assert.ok(after.stable&&after.focus,JSON.stringify(after));
+            if(mode==="moved")assert.equal(after.chat,Math.min(chosen.chat,after.chatMax),JSON.stringify({chosen,after}));
+            else {
+              assert.ok(after.full&&after.hit,JSON.stringify(after));
+              assert.equal(after.log,Math.min(prior.log,after.logMax),JSON.stringify({prior,after}));
+            }
+            if(mode==="retry"){
+              await p.keyboard.press("Enter");await status.waitFor();
+              const retryPending=await native(status);
+              assert.ok(retryPending.focus&&retryPending.full&&retryPending.hit,JSON.stringify(retryPending));
+              again.resolve(page("eng",true));
+            }else pending.resolve(page("eng",true));
+            await p.waitForSelector('#messages [data-message="12"]');
+            assert.ok(await pages.evaluate(el=>el===document.activeElement));
+            assert.equal(await draft.inputValue(),body);assert.ok(await p.isVisible(".thumb img[src]"));assert.deepEqual(posts,[]);
+            assert.equal(count,mode==="retry"?2:1);
+          });
+          
+          FIXTURE
+          test "$(git diff --name-only)" = tests/cloud_portal.cjs
+          node --check tests/cloud_portal.cjs
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          run_group pending_resize8 8 '^Pending Chat resize status native · ' tests/cloud_portal.cjs
+          if [ "$LANE" = candidate ]; then
+            run_group owner_pager24 24 '^Owner history pager · (320|1180) ' tests/cloud_portal.cjs
+            run_group compact_pager6 6 '^Owner history pager · compact reader ' tests/cloud_portal.cjs
+            run_group single_log2 2 '^Chat passive message loading has exactly one live root at ' tests/cloud_portal.cjs
+            run_group visual_delay2 2 '^Chat loading delay applies only to passive hints at ' tests/cloud_portal.cjs
+          fi
+          git checkout -- tests/cloud_portal.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
