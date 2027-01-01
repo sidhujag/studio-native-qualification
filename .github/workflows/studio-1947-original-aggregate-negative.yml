@@ -60,7 +60,7 @@ jobs:
           test -z "$(git -C source status --porcelain)"
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin f646443d7e09ab7b8f00217ad8a995c9c7a4bbba
           test "$(git -C source rev-parse FETCH_HEAD)" = f646443d7e09ab7b8f00217ad8a995c9c7a4bbba
-          test "$(git -C source rev-parse 'FETCH_HEAD^{tree}')" = afeffc0d7960246dbe69835fe41458ddcb0c74e1
+          test "$(git -C source rev-parse 'FETCH_HEAD^{tree}')" = 4847e3e352f4ae63470b2158794b1301241c5e41
           git -C source show FETCH_HEAD:tests/test_peer_participation.py > source/tests/test_peer_participation.py
           test "$(git -C source hash-object tests/test_peer_participation.py)" = cb5f9f5ef38b5b55c7119c0caacaf8843cd16492
           test "$(git -C source status --porcelain)" = " M tests/test_peer_participation.py"
