@@ -1,0 +1,43 @@
+diff --git a/portal/worklog.js b/portal/worklog.js
+--- a/portal/worklog.js
++++ b/portal/worklog.js
+@@ -2252,6 +2252,9 @@
+     }
+   }
+   function updateSide(list,readAt){
++    (window.__sharedBylineTrace??=[]).push({stage:"acceptedChat",readAt,panel,inside:inside(),
++      thread:list.thread??list.member,items:(list.items||[]).map(i=>[i.id,i.member_id,i.created_at,!!i.held,!!i.simulated,!!i.inferred]),
++      names:list.names||{}});
+     discussion.update(list);
+     if(panel==="work")work.refresh();
+     if(panel==="shared"&&inside()){
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -72691,8 +72691,9 @@
+  const original=handlers.messages,firstName="Current caption",laterName="Later caption",otherName="Unrelated page name",oldName="Old shelf name";
+  const source={id:81,member_id:"eng",created_at:now-468,byline:oldName,links:["https://guide.invalid/"]};
+  const fallback=await p.locator('#messages [data-message="81"] .message-byline strong').textContent();
+- const held=Promise.withResolvers(),started=Promise.withResolvers();
++ const held=Promise.withResolvers(),started=Promise.withResolvers(),shelfReads=[];
+  t.after(()=>held.resolve());
++ await p.evaluate(()=>window.__sharedBylineTrace=[]);
+  let phase=0;
+  handlers.messages=(...args)=>{
+    const data=original(...args);
+@@ -72705,6 +72706,7 @@
+  };
+  handlers.thread_files=async(thread,_before,_job,q)=>{
+    const category=q.get("category");
++   shelfReads.push({category,phase});
+    if(category==="links"){started.resolve();await held.promise;}
+    return {thread,category,before:0,items:category==="links"?[source]:[]};
+  };
+@@ -72727,6 +72729,7 @@
+  held.resolve();
+  const jump=p.locator("#side-shared .shelf-jump");await jump.waitFor();
+  const label=await jump.getAttribute("aria-label"),visible=await jump.textContent(),title=await jump.getAttribute("title");
++ console.log("SHARED_INTERVENING_TRACE",JSON.stringify({width,newer,shelfReads,trace:await p.evaluate(()=>window.__sharedBylineTrace||[])}));
+  console.log("SHARED_INTERVENING_BYLINE",JSON.stringify({width,newer,expected,label,visible,title}));
+  assert.ok(label.startsWith("Go to message #81 · "+expected+" ·"),label);
+  assert.ok(visible.startsWith(expected+" ·"),visible);assert.equal(title,label);

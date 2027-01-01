@@ -1,0 +1,75 @@
+diff --git a/portal/thread-files.js b/portal/thread-files.js
+--- a/portal/thread-files.js
++++ b/portal/thread-files.js
+@@ -86,6 +86,9 @@
+   const sourceKey=item=>JSON.stringify([item.id,item.member_id,item.created_at]);
+   const displayAuthor=(item,readAt)=>item.member_id==="owner"?"You":
+     memberDisplayName((observedAt>readAt&&observed.has(sourceKey(item))?observed.get(sourceKey(item)):item.byline)||name(item.member_id));
++  const trace=(stage,extra={})=>(window.__sharedBylineTrace??=[]).push({
++    stage,thread,category,busy,again,observedAt,observed:[...observed],
++    rows:[...entries.values()].map(row=>row.source),...extra});
+   const request=(op,body,query="")=>api(op,body,query,false,scope.signal);
+   const viewer=mediaViewer(request,null,{root:null,readOnly:true,retirePhoto(control){
+     // Only an exact modal source being retired calls this. Reuse the
+@@ -335,6 +338,7 @@
+       entryVisit={control:target,scroll:root.scrollTop,release:entryTab};
+   }
+   function dispose(){
++    trace("dispose");
+     scope?.abort();scope=null;busy=again=false;
+     for(const row of entries.values())row.release?.();
+     entries.clear();viewer.reset();list.replaceChildren();
+@@ -365,6 +369,7 @@
+     }
+   }
+   function render(items,readAt=conversationReadOrder()){
++    trace("render",{readAt,items:items.map(i=>[i.id,i.member_id,i.created_at,i.byline??null])});
+     rememberReaderScroll();
+     const rows=new Map(),knownNames=new Map([...entries.values()].map(row=>row.mediaName).filter(Boolean).map(row=>[row.identity,row]));
+     const usedNames=new Set([...knownNames.values()].map(row=>row.filename));
+@@ -521,6 +526,7 @@
+       showProgress(status,"Checking "+category+"…","Still checking "+category+"…",{announce:false});
+     }
+     const current=scope,before=path.at(-1)||0,readAt=conversationReadOrder();
++    trace("dispatch",{readAt,keep,before});
+     busy=true;retry.hidden=true;older.disabled=newer.disabled=true;
+     panel.setAttribute("aria-busy","true");
+     // Synchronous page teardown may clamp the pane before the read starts.
+@@ -529,17 +535,20 @@
+     try{
+       const data=await request("thread_files",null,"&member="+encodeURIComponent(thread)+
+         "&category="+category+(before?"&before="+before:""));
++      trace("resolved",{readAt,current:scope===current,items:(data.items||[]).map(i=>[i.id,i.member_id,i.created_at,i.byline??null])});
+       if(scope!==current||again)return;
+       validate(data,thread,category,before);
+       render(data.items,readAt);
+       next=data.before;
+       status.textContent=entries.size?"":"No "+category+(before||next?" on this page.":" yet.");
+-    }catch{
++    }catch(error){
++      trace("catch",{readAt,current:scope===current,error:error?.name,aborted:current?.signal.aborted});
+       if(scope!==current||again)return;
+       render([]);next=0;
+       status.textContent="Couldn’t load "+category+".";
+       retry.hidden=false;
+     }finally{
++      trace("finally",{readAt,current:scope===current});
+       if(scope===current){
+         busy=false;
+         if(again){again=false;return load(path,true);}
+@@ -577,6 +586,7 @@
+   return {
+     reset,
+     observe(list,readAt){
++      trace("observeBefore",{readAt,items:(list.items||[]).map(i=>[i.id,i.member_id,i.created_at,!!i.held,!!i.simulated,!!i.inferred]),names:list.names||{}});
+       if(!thread||readAt<observedAt)return;
+       // Only exact events displayed by the accepted current conversation
+       // can supply a newer caption for Shared. No name from another page
+@@ -587,6 +597,7 @@
+         observed.set(sourceKey(item),Object.hasOwn(list.names||{},item.member_id)?list.names[item.member_id]:null);
+       }
+       observedAt=readAt;
++      trace("observeAfter",{readAt});
+       const relabels=[],metadataRelabels=[];
+       for(const row of entries.values()){
+         const item=row.source;
