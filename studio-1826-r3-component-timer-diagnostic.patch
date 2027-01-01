@@ -1,0 +1,27 @@
+diff --git a/tests/thread_files.cjs b/tests/thread_files.cjs
+--- a/tests/thread_files.cjs
++++ b/tests/thread_files.cjs
+@@ -444,13 +444,14 @@
+   const fs=require("node:fs"),path=require("node:path");
+   const source=fs.readFileSync(path.join(__dirname,"../portal/worklog.js"),"utf8");
+-  const start=source.indexOf("  function updateSide(list){"),end=source.indexOf("  function hide(",start);
+-  assert.ok(start>=0&&end>start);
+-  const build=Function("gallery","Date","discussion","work",`
+-    let panel="shared",mediaRefresh=0;
+-    ${source.slice(start,end)}
+-    return {updateSide,setPanel:value=>{panel=value;},last:()=>mediaRefresh};
+-  `);
+-  let now=13001,available=false,attempts=0,dispatched=0;const modes=[];
+-  const timer=build({refresh(passive){
++  const start=source.indexOf("  function updateSide(list,readAt){"),end=source.indexOf("  function hide(",start);
++  assert.ok(start>=0&&end>start);
++  const build=Function("gallery","Date","discussion","work",`
++    let panel="shared",mediaRefresh=0;
++    const inside=()=>true;
++    ${source.slice(start,end)}
++    return {updateSide,setPanel:value=>{panel=value;},last:()=>mediaRefresh};
++  `);
++  let now=13001,available=false,attempts=0,dispatched=0;const modes=[];
++  const timer=build({observe(){},refresh(passive){
+     modes.push(passive);attempts++;
+     if(available){dispatched++;return Promise.resolve();}

@@ -1,0 +1,29 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -71849,11 +71849,20 @@
+    await p.waitForFunction(()=>recordingPlays.length===1);
+    await newer.locator("audio").evaluate(e=>e.pause());
+    await older.locator(".preview").press("Enter");await started.promise;
+-   // Real native controls: Play from the existing focused player, not a
+-   // scripted play() call. The observed second play is mandatory.
+-   const player=newer.locator("audio");
+-   await player.focus();await p.keyboard.press("Space");
+-   await p.waitForFunction(()=>recordingPlays.length===2);
++   // Click the native audio Play control (leading edge, center vertically).
++   // WebKit does not activate this control by Space on the audio host.
++   // A trusted pointer reaching the exact player and a second actual play
++   // event are both mandatory; neither a scripted click nor play() suffices.
++   const player=newer.locator("audio");
++   await p.waitForFunction(()=>document.querySelector("#side-shared audio")?.paused===true);
++   const aperture=await player.boundingBox();assert.ok(aperture&&aperture.width>80&&aperture.height>20);
++   await player.evaluate(e=>{window.recordingNativePress=false;e.addEventListener("pointerdown",event=>{
++     if(event.isTrusted)window.recordingNativePress=true;
++   },{once:true,capture:true});});
++   await player.click({position:{x:20,y:aperture.height/2}});
++   assert.ok(await p.evaluate(()=>recordingNativePress),"Play must be a trusted pointer action on the exact native player.");
++   await p.waitForFunction(()=>recordingPlays.length===2);
++   assert.ok(await player.evaluate(e=>!e.paused),"Native Play must actually resume the newer recording.");
+  }else{
+    await older.locator(".preview").press("Enter");await started.promise;
+    await newer.locator(".preview").press("Enter");await newer.locator("audio").waitFor();
