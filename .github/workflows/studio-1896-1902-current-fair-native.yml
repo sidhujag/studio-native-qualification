@@ -116,7 +116,7 @@ jobs:
               assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
               print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
           lanes={"queue":[["tests.test_agent_goal_queue.SQLiteQueue",8],["tests.test_agent_goal_queue.HostedQueue",8]],"parallel":[["tests.test_agent_parallel.PersonalParallel",12],["tests.test_agent_parallel_reserved.ReservedParallel",2],["tests.test_agent_parallel_saturated.Native",4],["tests.test_agent_parallel_saturated.Hosted",4]],"worker":[["tests.test_agent_worker.OfflineWorker",10],["tests.test_agent_worker.OperatorWorker",1]],"routing":[["tests.test_agent_goal_routing.Routing",9],["tests.test_agent_continuation.Standing",7]],"reminder":[["tests.test_agent_reminders.BuiltInWork",1],["tests.test_agent_reminders.Reminders",20]]}
-          assert sum(n for v in lanes.values() for _,n in v)==85
+          assert sum(n for v in lanes.values() for _,n in v)==86
           cases=lanes[os.environ["LANE"]]
           runner=r"""
           import os,sys,unittest
