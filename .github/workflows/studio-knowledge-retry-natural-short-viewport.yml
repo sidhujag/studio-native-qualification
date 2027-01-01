@@ -1,0 +1,161 @@
+name: Studio Knowledge Retry natural short viewport diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-knowledge-retry-natural-short-viewport.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: a3e898c831e43b518a6e6a00f457461e73777bad
+  STUDIO_QUAL_TREE: ce0dca790ded352606b9cf227c98d2cffb365172
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [webkit]
+        lane: [inherited]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-shared-settings.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact isolated exact published candidate only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = ce0dca790ded352606b9cf227c98d2cffb365172
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = 1317309524bc2a13d353697f8fb3ad105a447245
+          test "$(git -C source hash-object 'portal/app.js')" = 3d69b8b355aa1198c615f31cb67bf3fa63af7597
+          test "$(git -C source hash-object 'portal/index.html')" = c8b31276ee47fe71132b7a27a435086a2ffc05e3
+          test "$(git -C source hash-object 'portal/style.css')" = 253b0aa75557d1586351ae80ac46f3cf136f78ba
+          test "$(git -C source hash-object 'portal/ui.js')" = a06fb2a749b471f692083a69bb7135846b21ca64
+          test "$(git -C source hash-object 'portal/chat.js')" = 09eeaad413bfc49a387dbcf4e8f99b6216c36957
+          test "$(git -C source hash-object 'portal/chat-nav.js')" = 60b3c51b5b0f1e351bc32c1d28db5c498d1180e0
+          test "$(git -C source hash-object 'portal/portraits.js')" = dd0d5b92aaf221f121f5b903336f77e866a6b0e5
+          test "$(git -C source hash-object 'portal/work.js')" = e14b084833948d233a0dfed3313e464d7fef4ab1
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = c09cd8f4803cfc937df2dee38041bc63ac7f8a26
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = ce0dca790ded352606b9cf227c98d2cffb365172
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PUBLISHED_PRODUCT $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          test "$(git hash-object portal/knowledge.js)" = ea4a8b63a914caaa07505df8ba5795eb99283f30
+          test "$(git hash-object portal/knowledge.css)" = fb41e46c4678047534c521bb84c249d08862bbb9
+          node --check portal/knowledge.js
+          node --check tests/cloud_portal.cjs
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("portal/knowledge.js");source=p.read_text()
+          for old,new in json.loads("[[\"    const wasVisible=paging&&elementPlacement(paging)?.full;\",\"    const wasVisible=paging&&elementPlacement(paging)?.full;\\n    if(Array.isArray(window.kbPagingDecision)&&paging){\\n      const p=elementPlacement(paging);\\n      window.kbPagingDecision.push({phase:\\\"launch\\\",retry:!!retryFrom,visible:wasVisible,rect:p?.rect.toJSON(),clip:p?.clip,\\n        focus:document.activeElement===paging,keyboard:paging.matches(\\\":focus-visible\\\"),scroll:scroll.scrollTop});\\n    }\"],[\"      return paging?ownsFocus()&&(!wasVisible||motion||moved):motion||firstRetry&&moved&&ownsFocus();\",\"      const keep=paging?ownsFocus()&&(!wasVisible||motion||moved):motion||firstRetry&&moved&&ownsFocus();\\n      if(Array.isArray(window.kbPagingDecision)&&paging)\\n        window.kbPagingDecision.push({phase:\\\"keep\\\",retry:!!retryFrom,wasVisible,owned:ownsFocus(),motion,moved,keep,offsets:offsets(),layout:viewport()});\\n      return keep;\"]]"):
+              assert source.count(old)==1,old
+              source=source.replace(old,new)
+          p.write_text(source)
+          p=Path("tests/cloud_portal.cjs")
+          p.write_text(p.read_text()+json.loads("\"\\nfor(const height of [164,166,168,170,172,174,176,178,179,180,182,190])\\ntest(\\\"Inherited Knowledge Retry natural short viewport \\\"+height,async t=>{\\n  const paging=true;\\n  const {p,handlers,item,posts}=await libraryDesk(t,320),pages=[];\\n  const first={...item,key:\\\"method:17\\\",title:\\\"Notes 17\\\"},next={...item,title:\\\"Notes 39\\\"};\\n  let fail=true;\\n  handlers.knowledge=(_member,before,_job,q)=>{\\n    const key=q.get(\\\"item\\\"),term=q.get(\\\"search\\\");\\n    pages.push(key||before||term||\\\"first\\\");\\n    if(key)return {item:next};\\n    if(!before&&!term)return {items:[first],before:paging?\\\"older\\\":\\\"\\\",total:paging?2:1,disputed:0};\\n    if(fail){fail=false;return {status:503,error:\\\"Search unavailable\\\"};}\\n    return {items:[next],before:\\\"\\\",total:paging?2:1,disputed:0};\\n  };\\n  await p.fill(\\\"#draft\\\",\\\"Keep writing\\\");await p.click(\\\"#top-knowledge\\\");\\n  await p.locator('[data-item=\\\"method:17\\\"]').waitFor();\\n  await p.setViewportSize({width:320,height});await pauseAfterSetup(p);\\n  await p.evaluate(()=>window.kbPagingDecision=[]);\\n  if(paging)await p.locator(\\\"#knowledge-more\\\").press(\\\"Enter\\\");\\n  else{\\n    await p.fill(\\\"#knowledge-search\\\",\\\"Notes\\\");\\n    await p.keyboard.press(\\\"ArrowDown\\\");await p.clock.fastForward(160);\\n  }\\n  const retry=p.locator(\\\"#knowledge-status button\\\");\\n  await retry.waitFor();\\n  await p.evaluate(()=>{\\n    const port=document.querySelector(\\\"#knowledge-results\\\"),trace=window.kbRetryTrace=[];\\n    const sample=()=>({time:performance.now(),width:innerWidth,height:innerHeight,scroll:port.scrollTop,\\n      pane:[port.clientWidth,port.clientHeight,port.scrollHeight],focus:document.activeElement?.outerHTML.slice(0,180),\\n      keyboard:document.activeElement?.matches(\\\":focus-visible\\\")});\\n    window.kbRetrySample=sample;\\n    for(const type of [\\\"focusin\\\",\\\"focusout\\\"])document.addEventListener(type,e=>trace.push({type,target:e.target?.outerHTML.slice(0,180),...sample()}),true);\\n    for(const type of [\\\"scroll\\\",\\\"scrollend\\\"])port.addEventListener(type,e=>trace.push({type,trusted:e.isTrusted,...sample()}),{passive:true});\\n    window.addEventListener(\\\"resize\\\",e=>trace.push({type:\\\"resize\\\",trusted:e.isTrusted,...sample()}));\\n    visualViewport?.addEventListener(\\\"resize\\\",e=>trace.push({type:\\\"visual-resize\\\",trusted:e.isTrusted,...sample()}));\\n    const original=Element.prototype.scrollIntoView;\\n    Element.prototype.scrollIntoView=function(...args){if(this.closest(\\\"#knowledge\\\"))trace.push({type:\\\"reveal\\\",target:this.outerHTML.slice(0,180),args,...sample()});return original.apply(this,args);};\\n    trace.push({type:\\\"ready\\\",...sample()});\\n  });\\n  await retry.press(\\\"Enter\\\");\\n  const card=p.locator('#knowledge [data-item=\\\"method:2\\\"]');\\n  await card.waitFor();\\n  const sample=()=>card.evaluate(async el=>{\\n    const {elementPlacement}=await import(\\\"/ui.js\\\"),title=el.querySelector(\\\"strong\\\");\\n    const r=title.getBoundingClientRect(),position=elementPlacement(title);\\n    const focus=document.activeElement===el,full=position?.full,\\n      hit=title.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));\\n    return {focus,full,hit,visible:focus&&full&&hit,rect:r.toJSON(),clip:position?.clip,...kbRetrySample()};\\n  });\\n  const initial=await sample(),later=[];\\n  for(let i=0;i<4;i++){await p.clock.runFor(40);await p.waitForTimeout(50);later.push(await sample());}\\n  console.log(\\\"KNOWLEDGE_RETRY_NATIVE_TRACE\\\",JSON.stringify({paging,initial,later,trace:await p.evaluate(()=>kbRetryTrace),decisions:await p.evaluate(()=>kbPagingDecision)}));\\n  assert.ok(initial.visible);\\n  await p.keyboard.press(\\\"Enter\\\");await p.locator(\\\"#knowledge-detail h3\\\").filter({hasText:next.title}).waitFor();\\n  const query=paging?\\\"older\\\":\\\"Notes\\\";\\n  assert.deepEqual(pages,[\\\"first\\\",query,query,next.key]);\\n  assert.equal(await p.inputValue(\\\"#draft\\\"),\\\"Keep writing\\\");assert.deepEqual(posts,[]);\\n});\\n\""))
+          PY
+          test "$(git hash-object tests/cloud_portal.cjs)" = b3f5557a02b467f2e8d92b339230a6fe52dbefb6
+          test "$(git hash-object portal/knowledge.js)" = e84e7d63251a67cd12d495c033a1373a4d883890
+          log="$WORK/short-viewport.tap"
+          node --test --test-reporter=tap --test-name-pattern='^Inherited Knowledge Retry natural short viewport ' tests/cloud_portal.cjs | tee "$log" || true
+          grep -Fx '# tests 12' "$log"
+          grep -Fx '# cancelled 0' "$log"
+          grep -Fx '# skipped 0' "$log"
+          grep -Fx '# todo 0' "$log"
+          test "$(grep -c '^# KNOWLEDGE_RETRY_NATIVE_TRACE' "$log")" = 12
+          echo "NATURAL_SHORT_VIEWPORT_ACTUAL $(grep -E '^# (pass|fail) ' "$log" | paste -sd, -)"
+          git restore --source=HEAD --worktree -- tests/cloud_portal.cjs portal/knowledge.js
+          test "$(git hash-object tests/cloud_portal.cjs)" = 1317309524bc2a13d353697f8fb3ad105a447245
+          test "$(git hash-object portal/knowledge.js)" = ea4a8b63a914caaa07505df8ba5795eb99283f30
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = ce0dca790ded352606b9cf227c98d2cffb365172
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
