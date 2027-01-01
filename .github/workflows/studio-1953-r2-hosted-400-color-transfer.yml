@@ -1,0 +1,192 @@
+name: Studio exact R2 hosted 400 disclosure marker color transfer diagnostic
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1953-r2-hosted-400-color-transfer.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium]
+        lane: [static,mounted]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '1953'
+      LANE: ${{ matrix.lane }}
+      CSS_PIN: 148994b28dc09356d37ca1a4f35e5fd727af30b8
+      CLOUD_PIN: f18c4b9f6a054221cebbb350fb4a4f9235522dfd
+      STUDIO_QUAL_HEAD: b1cca47a0ca47dce29a3138b5393f6764739aac9
+      STUDIO_QUAL_TREE: 2323132d03e379106573e6fed572d3ecb4d918cf
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object portal/style.css)" = "$CSS_PIN"
+          test "$(git -C source hash-object tests/settings_summary_marker_static.cjs)" = 9ec73dd78c8fa8b535ffded3257fa05a11defef6
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object tests/cloud_portal.cjs)" = "$CLOUD_PIN"
+          test "$(git -C source hash-object tests/support/portal_headers.cjs)" = c09cd8f4803cfc937df2dee38041bc63ac7f8a26
+          cat > "$work/marker-capture.cjs" <<'JS'
+          module.exports=async function capture(p,setColor,box){
+           const shot=()=>p.screenshot({scale:"css"}),settle=()=>p.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok))));
+           async function pair(color){await setColor(color);const a=await shot();await settle();return [a,await shot()];}
+           const [a1,a2]=await pair(""),[t1,t2]=await pair("transparent"),[r1,r2]=await pair("red"),[l1,l2]=await pair("lime"),[z1,z2]=await pair("");
+           const frames=[a1,a2,t1,t2,r1,r2,l1,l2,z1,z2].map(x=>x.toString("base64"));
+           return p.evaluate(async({frames,box})=>{
+            async function decode(data){const bytes=Uint8Array.from(atob(data),v=>v.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:"image/png"}));try{const im=new Image();im.src=url;await im.decode();const c=document.createElement("canvas");c.width=im.width;c.height=im.height;const ctx=c.getContext("2d");ctx.drawImage(im,0,0);return ctx.getImageData(0,0,c.width,c.height);}finally{URL.revokeObjectURL(url);}}
+            const xs=await Promise.all(frames.map(decode));const comps={ordinaryRepeat:[0,1],transparentRepeat:[2,3],ordinaryTransparentImmediate:[0,2],ordinaryTransparentSettled:[1,3],redRepeat:[4,5],limeRepeat:[6,7],redLimeImmediate:[4,6],redLimeSettled:[5,7],restoredOrdinary:[1,9],restoredRepeat:[8,9]};
+            return Object.fromEntries(Object.entries(comps).map(([name,[i,j]])=>{const a=xs[i],b=xs[j];if(a.width!==b.width||a.height!==b.height)throw Error("capture dimensions changed");let n=0,out=0,any=0,max=0,x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;for(let y=0;y<a.height;y++)for(let x=0;x<a.width;x++){const k=4*(y*a.width+x),d=Math.max(...[0,1,2].map(c=>Math.abs(a.data[k+c]-b.data[k+c])));max=Math.max(max,d);if(d>0)any++;if(d<=32)continue;n++;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);if(x<Math.floor(box.left)||x>=Math.ceil(box.right)||y<Math.floor(box.top)||y>=Math.ceil(box.bottom))out++;}return [name,{n,out,any,max,bounds:n?{x0,x1,y0,y1}:null,canvas:[a.width,a.height]}]}));
+           },{frames,box});
+          };
+          JS
+          cat > "$work/static-marker.cjs" <<'JS'
+          for(const state of [false,true])test("Qual1953 exact detached 400 RTL marker color transfer "+state,async t=>{
+           const p=await browser.newPage({offline:true,serviceWorkers:"block",reducedMotion:"reduce"});t.after(()=>p.close());const requests=[];await p.route("**/*",r=>{requests.push(r.request().url());return r.abort()});
+           const evidence={};
+           for(const [version,theme] of [["r2",css],["old",old]]){
+            const small=await sample(p,theme,400,3,"rtl",state),wide=await sample(p,theme,400,3,"rtl",state,small.g);
+            assert.equal(small.g.open,state);assert.equal(wide.g.open,state);assert.equal(small.g.markerFont,wide.g.markerFont);assert.equal(small.g.markerPosition,wide.g.markerPosition);
+            assert.ok(small.g.focus&&small.g.glyphs.every(x=>x.full&&x.hit)&&small.g.doc<=1);
+            evidence[version]={small,wide};
+           }
+           assert.deepEqual(requests,[]);
+           console.log("QUAL1953_STATIC_TRANSFER",JSON.stringify({width:400,scale:3,dir:"rtl",state,evidence}));
+          });
+          JS
+          cat > "$work/mounted-marker.cjs" <<'JS'
+          test("Qual1953 exact mounted 400 RTL marker color transfer",async t=>{
+           const {p,open,posts,handlers}=await portal(t,{width:400,rasterScreenshot:true,nativeClock:true});
+           const snapshot=handlers.snapshot;handlers.snapshot=(...args)=>({...snapshot(...args),owner_portrait:""});
+           await p.setViewportSize({width:400,height:760});await open("/#settings");
+           const summary=p.locator("#settings>details.panel#portraits>summary");await summary.waitFor({state:"visible"});const identity=await summary.elementHandle();
+           await summary.evaluate(e=>{document.documentElement.dir="rtl";e.style.fontSize=parseFloat(getComputedStyle(e).fontSize)*3+"px";});
+           await p.keyboard.press("Tab");await summary.focus();assert.equal(await summary.innerText(),"Portraits");
+           const capture=require(process.env.WORK+"/marker-capture.cjs");
+           async function verify(state){
+            await summary.scrollIntoViewIfNeeded();
+            const g=await summary.evaluate(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e),main=document.querySelector("main"),glyphs=[];for(const m of e.firstChild.textContent.matchAll(/\S/gu)){const q=new Range();q.setStart(e.firstChild,m.index);q.setEnd(e.firstChild,m.index+m[0].length);const x=q.getBoundingClientRect();glyphs.push({x:x.toJSON(),full:x.left>=r.left-.5&&x.right<=r.right+.5&&x.top>=r.top-.5&&x.bottom<=r.bottom+.5,hit:e.contains(document.elementFromPoint(x.x+x.width/2,x.y+x.height/2))});}return {box:r.toJSON(),main:main.getBoundingClientRect().toJSON(),padding:[s.paddingLeft,s.paddingRight],inset:s.getPropertyValue("--inset"),font:s.fontSize,markerFont:getComputedStyle(e,"::marker").fontSize,markerPosition:s.listStylePosition,focus:e===document.activeElement&&e.matches(":focus-visible"),open:e.parentElement.open,doc:document.documentElement.scrollWidth-innerWidth,glyphs};});
+            assert.equal(g.open,state);assert.ok(g.focus&&g.doc<=1&&g.glyphs.every(x=>x.full&&x.hit));assert.ok(await identity.evaluate(e=>e.isConnected&&e===document.activeElement));
+            const set=color=>p.evaluate(color=>{const sheet=[...document.styleSheets].find(s=>s.href?.endsWith("/style.css"));if(window.markerTestRule!==undefined){sheet.deleteRule(window.markerTestRule);delete window.markerTestRule;}if(color)window.markerTestRule=sheet.insertRule("#settings>details.panel#portraits>summary::marker{color:"+color+"!important}",sheet.cssRules.length);},color);
+            let diag;try{diag=await capture(p,set,g.box);}finally{await set("");}
+            console.log("QUAL1953_MOUNTED_TRANSFER",JSON.stringify({width:400,scale:3,dir:"rtl",state,g,diag}));
+           }
+           await verify(false);await p.keyboard.press("Space");await p.waitForSelector("#portraits[open]");await verify(true);await p.keyboard.press("Enter");await p.waitForSelector("#portraits:not([open])");await verify(false);assert.deepEqual(posts,[]);
+          });
+          JS
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$LANE" = static ]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          p=Path("tests/settings_summary_marker_static.cjs")
+          s=p.read_text()
+          old=" const a=await p.screenshot({scale:'css'});"
+          assert s.count(old)==1
+          inject=' const capture=require(process.env.WORK+"/marker-capture.cjs");return {g,diag:await capture(p,color=>p.locator("#mask").evaluate((e,color)=>e.textContent=color?"summary::marker{color:"+color+"!important}":"",color),g.box)};\n'
+          p.write_text(s.replace(old,inject+old,1))
+          PY
+            cat "$WORK/static-marker.cjs" >> tests/settings_summary_marker_static.cjs
+            run_group static2 2 '^Qual1953 exact detached 400 RTL marker color transfer ' tests/settings_summary_marker_static.cjs
+            git restore tests/settings_summary_marker_static.cjs
+          else
+            cat "$WORK/mounted-marker.cjs" >> tests/cloud_portal.cjs
+            run_group mounted1 1 '^Qual1953 exact mounted 400 RTL marker color transfer$' tests/cloud_portal.cjs
+            git restore tests/cloud_portal.cjs
+          fi
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          echo "BROWSER_EXACT_DONE $ENGINE $LANE $STUDIO_QUAL_HEAD"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
