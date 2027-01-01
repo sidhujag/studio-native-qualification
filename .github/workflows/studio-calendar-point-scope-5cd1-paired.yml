@@ -1,0 +1,316 @@
+name: "Studio signed Calendar point contact scope paired"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-calendar-point-scope-5cd1-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [baseline,candidate]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          STUDIO_QUAL_HEAD=5cd1dc3d93ddcc1b5a1b27b31d2878964c82b943
+          STUDIO_QUAL_TREE=6b9817bb27c909ea26ce887ed0effa023684bbb3
+          expected="$STUDIO_QUAL_TREE"
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          while read -r path sha; do test "$(git -C source hash-object "$path")" = "$sha"; done <<'PINS'
+          studio/cloud_calendar.py 5ec84d3943e5c35831e87b5b55fdf58faa0df5e0
+          studio/cloud_calendar_tags.py d40ad2105e7ac0387c9b457f1bf2cdf91ddc0127
+          studio/cloud_calendar_guests.py e6af71a634a2ab34f8b38413d476f11f0ae579b1
+          studio/org_voice_access.py 4b44f029ff65daf1e43a2bd051176ada69a1f4da
+          studio/cloud_voice.py 5afbfb96d411d0df842300e4b99c1703b90c629e
+          studio/cloud_operator_live.py e58cda12fa6ca9eb6c9432c357a9d10f319a2702
+          studio/cloud_meet_stage.py 7c9c5f30f7b322762ce53cc023c6b18cbf49565d
+          studio/cloud_meet.py 1126aa603171467b8c7de56e351e21c97062ccc8
+          studio/cloud_invitation_reader.py 51dfca264e2a39973b3cf26994b9f4a35a83dd5e
+          studio/org_email_invites.py 7e59b4d32ebaab52872329e38d310dd0869bf42b
+          studio/org_meet_chat.py d4cf7b3c45c9f93d050b70612ff173d82f935cf1
+          tests/test_calendar_tags.py f961ade2ed72f9d7e31660381de62340b5405a27
+          tests/test_calendar_guests.py 643a1c347e598d455392d1737fc04ca432dbba67
+          tests/test_invitation_reader.py 255c8bd4c07cbd44d4c8d23df40a4cd988708a1b
+          tests/test_independent_founder.py bfb5bb216821ae74184219dd90042ca0bc71eaed
+          tests/meet_fixtures.py e69d8f56d5ae957b8923055f987cda9d3733e894
+          tests/native_pg_metrics.py adc0b575bd8906efa9782f8023256431e308cbdc
+          tests/independent_fixtures.py b54fe955698483a3d6b1b59e46a2b9cfbaab9c81
+          tests/native_signed_checks.py eb9fc4b662eb22055dccfe2c7992be62737e2804
+          tests/borrowed_fixture.py 1150cfa0b2436f22a2fd49854be2ad0ca1750d9f
+          PINS
+          test "$(git -C source write-tree)" = "$expected"
+          test -z "$(git -C source status --porcelain)"
+          if [ "$LANE" = candidate ]; then
+            python3 - "$work/source" <<'PYOVER'
+          import sys,json,subprocess
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          row=json.loads("{\"path\":\"studio/cloud_calendar.py\",\"pre\":\"5ec84d3943e5c35831e87b5b55fdf58faa0df5e0\",\"post\":\"93e6fbc2355ee73b8d6f8ae7d02ba7d00cdb3752\",\"hunks\":[[\"def contacts(db, *, config=None):\",\"def contacts(db, *, config=None, actor=None):\"],[\"return tags.include(db,config,accounts) if config is not None else accounts\",\"return tags.include(db,config,accounts,actor=actor) if config is not None else accounts\"],[\"if not address or contacts(db,config=config).get(actor)!=address:\",\"if not address or contacts(db,config=config,actor=actor).get(actor)!=address:\"]]}")
+          path=root/row["path"]
+          git=lambda:subprocess.check_output(["git","-C",str(root),"hash-object",row["path"]],text=True).strip()
+          assert git()==row["pre"]
+          data=path.read_text()
+          for old,new in row["hunks"]:
+              assert data.count(old)==1
+              data=data.replace(old,new,1)
+          path.write_text(data)
+          assert git()==row["post"]
+          PYOVER
+          fi
+          cat > "$work/source/tests/test_calendar_point_scope_scratch.py" <<'PYFIX'
+          """Exact signed Calendar contact checks under placed, consenting rosters. Offline."""
+          import json
+          import os
+          from unittest.mock import patch
+          
+          from studio import agent_arrival, cloud_calendar, cloud_operator_live, org_voice_access
+          from studio.agent import Agent
+          from studio import org_store as store
+          from tests.native_pg_metrics import measure_reads
+          from tests.test_calendar_tags import CalendarTags, ACTOR, event
+          from tests.test_calendar_guests import CalendarGuests, GUEST
+          from tests.meet_fixtures import verified_guest
+          from tests.test_agent_arrival import PROFILE
+          from tests.independent_fixtures import place
+          
+          
+          class PointCalendar(CalendarTags):
+              def add_tag(self, index):
+                  t=self.team
+                  code=t.api(dict(action="invite",batch=t.api()["batch"]))["invitation"]
+                  member=Agent.create(t.root/("calendar-scope-"+str(index)), "Tala Staff "+str(index))
+                  joined=agent_arrival.join(member,code,dict(PROFILE,name=member.name),t.send)
+                  self.assertEqual(joined["state"],"submitted")
+                  preview=agent_arrival.call(t.agent,"placement",dict(action="preview"),t.send)["result"]
+                  row,=preview["packet"]["applications"]
+                  agent_arrival.call(t.agent,"placement",dict(action="apply",operation="place",grant=preview["grant"],
+                      stamp=preview["stamp"],plan=dict(placements=[place(row["application"])])),t.send)
+                  actor=agent_arrival.call(member,"status",{},t.send)["member"]
+                  self.assertTrue(self.consent(agent=member)["enabled"])
+                  return member,actor
+          
+              def sample(self, actor, token, size):
+                  with self.team.db() as db:
+                      broad=cloud_calendar.contacts(db,config=self.config)
+                      self.assertEqual(len(broad),size)
+                      self.assertEqual(broad[actor],token)
+                      self.assertEqual(len(set(broad.values())),size)
+                      with patch.object(org_voice_access,"_grant",wraps=org_voice_access._grant) as grant, measure_reads() as work:
+                          cloud_calendar.verify(db,actor,token,config=self.config)
+                      calls=[c.args[1] for c in grant.call_args_list]
+                      self.assertEqual(set(calls),{actor} if os.environ["LANE"]=="candidate" else set(broad))
+                      self.assertEqual(len(calls),1 if os.environ["LANE"]=="candidate" else size)
+                      self.assertEqual(cloud_calendar.contacts(db,config=self.config),broad)
+                      result=dict(seats=size,grant_checks=len(calls),queries=len(work.statements),blocks=work.blocks)
+                      self.assertGreater(len(work.plans),0)
+                      print("CALENDAR_POINT_SCOPE",json.dumps(result),flush=True)
+                      return broad
+          
+              def test_signed_point_contact_scope_pressure(self):
+                  tag=self.ready()
+                  target=self.poll(event(tag))[ACTOR]
+                  t=self.team
+                  t.api(dict(action="access",goal="Review a draft",enabled=True,preview=t.api()["access"]["preview"]))
+                  self.sample(ACTOR,target.address,1)
+                  workers={}
+                  for i in range(1,32):
+                      member,actor=self.add_tag(i)
+                      workers[actor]=member
+                      if i in (9,31):
+                          with t.db(True) as db:
+                              db.execute("ANALYZE org_members,org_arrivals,org_voice_grants")
+                          broad=self.sample(ACTOR,target.address,i+1)
+                  other=next(iter(workers))
+                  other_tag=self.messages(other)["calendar_tag"]
+                  self.assertTrue(other_tag.startswith("[Studio:Tala-"))
+                  self.assertNotEqual(tag,other_tag)
+                  with t.db() as db:
+                      for actor,address in ((other,target.address),(ACTOR,broad[other]),("missing",target.address),(ACTOR,""),(ACTOR,tag)):
+                          self.assertRaises(store.Conflict,cloud_calendar.verify,db,actor,address,config=self.config)
+                      cloud_calendar.verify(db,other,broad[other],config=self.config)
+                      self.assertRaises(store.Conflict,cloud_calendar.verify,db,ACTOR,target.address)
+                  self.assertEqual(set(self.poll(event(tag+" "+other_tag))),{ACTOR,other})
+                  self.assertFalse(self.poll(event(tag,creator=dict(email="foreign@example.invalid",self=True))))
+                  with patch.object(cloud_operator_live,"route",return_value="foreign-operator"):
+                      self.assertRaises(store.Conflict,self.verify,target)
+                      self.assertFalse(self.poll(event(tag)))
+                  self.verify(target)
+                  self.consent(False)
+                  self.assertRaises(store.Conflict,self.verify,target)
+                  self.assertTrue(self.consent()["enabled"])
+                  self.assertRaises(store.Conflict,self.verify,target)
+                  refreshed=self.poll(event(self.messages()["calendar_tag"]))[ACTOR]
+                  self.assertNotEqual(target.address,refreshed.address)
+                  self.verify(refreshed)
+                  with t.db() as db:
+                      cloud_calendar.verify(db,other,broad[other],config=self.config)
+                  agent_arrival.call(workers[other],"leave",{},t.send)
+                  with t.db() as db:
+                      self.assertRaises(store.Conflict,cloud_calendar.verify,db,other,broad[other],config=self.config)
+                  self.verify(refreshed)
+                  t.smtp.assert_not_called()
+                  self.api.assert_not_called()
+          
+              def test_point_contact_preserves_global_duplicate_guest_and_tag_exclusion(self):
+                  tag=self.ready()
+                  target=self.poll(event(tag))[ACTOR]
+                  guest,actor=CalendarGuests.applicant(self)
+                  self.assertTrue(self.consent(agent=guest)["enabled"])
+                  item=event(tag,attendees=[dict(email=GUEST,responseStatus="accepted")])
+                  visits=self.poll(item)
+                  self.assertEqual(set(visits),{ACTOR,actor})
+                  self.assertNotIn("calendar_tag",self.messages(actor))
+                  self.verify(visits[actor])
+                  self.verify(target)
+                  with self.team.db(True) as db:
+                      broad=cloud_calendar.contacts(db,config=self.config)
+                      self.assertEqual(set(broad),{ACTOR,actor})
+                      self.assertEqual(broad[ACTOR],target.address)
+                      self.assertEqual(broad[actor],visits[actor].address)
+                      self.assertRaises(store.Conflict,cloud_calendar.verify,db,ACTOR,visits[actor].address,config=self.config)
+                      db.execute("SAVEPOINT collision")
+                      verified_guest(db,self.team.service,ACTOR,GUEST.upper(),expect=False)
+                      self.assertFalse(cloud_calendar.contacts(db,config=self.config))
+                      for who,address in ((ACTOR,target.address),(actor,visits[actor].address)):
+                          self.assertRaises(store.Conflict,cloud_calendar.verify,db,who,address,config=self.config)
+                      db.execute("ROLLBACK TO collision")
+                      db.execute("RELEASE collision")
+                      self.assertEqual(cloud_calendar.contacts(db,config=self.config),broad)
+                      cloud_calendar.verify(db,ACTOR,target.address,config=self.config)
+                      cloud_calendar.verify(db,actor,visits[actor].address,config=self.config)
+                  agent_arrival.call(guest,"leave",{},self.team.send)
+                  self.assertRaises(store.Conflict,self.verify,visits[actor])
+                  self.verify(target)
+                  self.assertEqual(set(self.poll(item)),{ACTOR})
+                  self.api.assert_not_called()
+          PYFIX
+          test "$(git -C source hash-object tests/test_calendar_point_scope_scratch.py)" = 7d20d2860a9b820108898b3266ac90c4e13c6291
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo create_main_cluster = false | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases=[["tests.test_calendar_point_scope_scratch.PointCalendar.test_signed_point_contact_scope_pressure",1],["tests.test_calendar_point_scope_scratch.PointCalendar.test_point_contact_preserves_global_duplicate_guest_and_tag_exclusion",1],["tests.test_calendar_tags.CalendarTags",13],["tests.test_calendar_guests.CalendarGuests",13]]
+          assert sum(n for _,n in cases)==28 and len({name for name,_ in cases})==len(cases)
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          assert suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          def flat(suite):
+              for case in suite:
+                  if isinstance(case,unittest.TestSuite): yield from flat(case)
+                  else: yield case.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids)),(name,ids)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git hash-object tests/test_calendar_point_scope_scratch.py)" = 7d20d2860a9b820108898b3266ac90c4e13c6291
+          rm tests/test_calendar_point_scope_scratch.py
+          if [ "$LANE" = candidate ]; then
+            test "$(git hash-object studio/cloud_calendar.py)" = 93e6fbc2355ee73b8d6f8ae7d02ba7d00cdb3752
+            git restore -- studio/cloud_calendar.py
+          fi
+          test "$(git hash-object studio/cloud_calendar.py)" = 5ec84d3943e5c35831e87b5b55fdf58faa0df5e0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$expected" bash "$work/run-local.sh"
