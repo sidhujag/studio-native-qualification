@@ -1,0 +1,192 @@
+name: "Studio coordination actual recipient scope paired pressure"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-coord-recipient-pressure-7cb6-r2.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 7cb6d59aa8f6bfec2fd2131884e9121542934b2c
+  STUDIO_QUAL_TREE: 1fd50268384e8c6de180acab5a7f3b595cfaaafd
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [pressure, adjacent]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-cpu-actor-scope.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          EXPECTED_TREE="$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object studio/org_coord_events.py)" = b708e23ac2fdf59150b6bbff998228f94d3a52ba
+          test "$(git -C source hash-object studio/org_updates.py)" = c3304043ec23499e3379d0abc97e5b9e7eda9105
+          test "$(git -C source hash-object studio/org_peer_access.py)" = 7e5863ca7129aaa157b1b8fd2bf72274d08f8f32
+          test "$(git -C source hash-object studio/org_roster.py)" = 688f18c44e4a72523b43075a9f0a51f6403f5566
+          test "$(git -C source hash-object studio/org_agent_chat.py)" = 4b35c211fb3cb20a40280558d20812aa9b0bd824
+          test "$(git -C source hash-object studio/org_attendance.py)" = f7c8b2de146bdc18f5131fce5112880cba5f4286
+          test "$(git -C source hash-object studio/org_interactive.py)" = 082952010b41abc0831d5d2b378b286c42d7d1e5
+          test "$(git -C source hash-object studio/org_peer_tasks.py)" = fc4219f8ea2a0f656126d2309ea00a5d075a4216
+          test "$(git -C source hash-object tests/test_agent_chat.py)" = 1ec5a9a26cd2fdf0cb34829310ee10d7060443f8
+          test "$(git -C source hash-object tests/test_org_updates.py)" = 4a200a37205d9e8db36e59f92efdac1569da0972
+          test "$(git -C source hash-object tests/native_pg_metrics.py)" = adc0b575bd8906efa9782f8023256431e308cbdc
+          test "$(git -C source hash-object tests/native_pg_fixture.py)" = fc693e8c760c9a039910169516db4874c5902ef2
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          "$CI_WORK/venv/bin/python" -B - <<'OVERLAY'
+          import json
+          from pathlib import Path
+          packet=json.loads("{\"old\":\"def recipients(db, now, event, placed):\\n    \\\"\\\"\\\"Post-commit hint only: do not wake a former or newly eligible seat.\\\"\\\"\\\"\\n    scope = org_peer_access.Scope(db,now,None,owner=True)\\n    # Seek the existing (applicant,event) key from current placements, not\\n    # the unrelated recipient archive; keep the exact visibility checks below.\\n    rows = [row for row in db.execute(\\\"\\\"\\\"SELECT a.*,c.payload,p.pin\\n        FROM unnest(%s::bigint[]) live(applicant)\\n        CROSS JOIN LATERAL (SELECT pin,event FROM org_coord_audience\\n            WHERE applicant=live.applicant AND event=%s LIMIT 1) p\\n        JOIN org_coord_events c ON c.event=p.event\\n        CROSS JOIN LATERAL (SELECT * FROM org_arrivals\\n            WHERE id=live.applicant AND state='placed' LIMIT 1) a\\\"\\\"\\\",\\n        (list(placed.values()),event)) if placed.get(row[\\\"member\\\"]) == row[\\\"id\\\"]]\\n    if not rows:\\n        return\\n    payload = json.loads(rows[0][\\\"payload\\\"])\\n    if not (scope.enabled or payload[\\\"type\\\"].startswith((\\\"channel.\\\",\\\"meet.\\\"))):\\n        return\\n    memos = _recipient_memos(db, now, scope, rows, payload)\\n    for row in rows:\\n        memo = memos.get(row[\\\"member\\\"]) if row[\\\"pin\\\"] != \\\"exited\\\" else None\\n        if visible(db,now,row,event,payload,row[\\\"pin\\\"],scope=scope,committed=True,_channel_memo=memo):\\n            yield row[\\\"member\\\"]\",\"new\":\"def recipients(db, now, event, placed):\\n    \\\"\\\"\\\"Post-commit hint only: do not wake a former or newly eligible seat.\\\"\\\"\\\"\\n    # Seek the existing (applicant,event) key from current placements, not\\n    # the unrelated recipient archive; keep the exact visibility checks below.\\n    rows = [row for row in db.execute(\\\"\\\"\\\"SELECT a.*,c.payload,p.pin\\n        FROM unnest(%s::bigint[]) live(applicant)\\n        CROSS JOIN LATERAL (SELECT pin,event FROM org_coord_audience\\n            WHERE applicant=live.applicant AND event=%s LIMIT 1) p\\n        JOIN org_coord_events c ON c.event=p.event\\n        CROSS JOIN LATERAL (SELECT * FROM org_arrivals\\n            WHERE id=live.applicant AND state='placed' LIMIT 1) a\\\"\\\"\\\",\\n        (list(placed.values()),event)) if placed.get(row[\\\"member\\\"]) == row[\\\"id\\\"]]\\n    if not rows:\\n        return\\n    payload = json.loads(rows[0][\\\"payload\\\"])\\n    if payload[\\\"type\\\"] in (\\\"channel.membership\\\",\\\"channel.agreement\\\",\\\"channel.mention\\\"):\\n        # These current source checks need only the exact recipients' stays\\n        # and reporting lineages. Other callback types retain full authority.\\n        from . import org_roster\\n        lineage = org_roster.active_lineages(db,{row[\\\"member\\\"] for row in rows})\\n        scope = org_peer_access.Scope(db,now,None,owner=True,_lineage=lineage.values())\\n    else:\\n        scope = org_peer_access.Scope(db,now,None,owner=True)\\n    if not (scope.enabled or payload[\\\"type\\\"].startswith((\\\"channel.\\\",\\\"meet.\\\"))):\\n        return\\n    memos = _recipient_memos(db, now, scope, rows, payload)\\n    for row in rows:\\n        memo = memos.get(row[\\\"member\\\"]) if row[\\\"pin\\\"] != \\\"exited\\\" else None\\n        if visible(db,now,row,event,payload,row[\\\"pin\\\"],scope=scope,committed=True,_channel_memo=memo):\\n            yield row[\\\"member\\\"]\",\"fixture\":\"\\\"\\\"\\\"Qualification only: actual signed coordination callback roster scope.\\\"\\\"\\\"\\nfrom collections import Counter\\nimport json\\nfrom time import perf_counter\\nfrom unittest import TestCase\\nfrom unittest.mock import patch\\n\\nfrom studio import org_coord_events as coord, org_peer_access as access, org_roster, org_updates\\nfrom tests.borrowed_fixture import setup_fixture\\nfrom tests.native_pg_metrics import measure_reads\\nfrom tests.test_agent_chat import Channels\\n\\n# Exact original current function; the qualification-only runner injects it.\\nORIGINAL = \\\"def recipients(db, now, event, placed):\\\\n    \\\\\\\"\\\\\\\"\\\\\\\"Post-commit hint only: do not wake a former or newly eligible seat.\\\\\\\"\\\\\\\"\\\\\\\"\\\\n    scope = org_peer_access.Scope(db,now,None,owner=True)\\\\n    # Seek the existing (applicant,event) key from current placements, not\\\\n    # the unrelated recipient archive; keep the exact visibility checks below.\\\\n    rows = [row for row in db.execute(\\\\\\\"\\\\\\\"\\\\\\\"SELECT a.*,c.payload,p.pin\\\\n        FROM unnest(%s::bigint[]) live(applicant)\\\\n        CROSS JOIN LATERAL (SELECT pin,event FROM org_coord_audience\\\\n            WHERE applicant=live.applicant AND event=%s LIMIT 1) p\\\\n        JOIN org_coord_events c ON c.event=p.event\\\\n        CROSS JOIN LATERAL (SELECT * FROM org_arrivals\\\\n            WHERE id=live.applicant AND state='placed' LIMIT 1) a\\\\\\\"\\\\\\\"\\\\\\\",\\\\n        (list(placed.values()),event)) if placed.get(row[\\\\\\\"member\\\\\\\"]) == row[\\\\\\\"id\\\\\\\"]]\\\\n    if not rows:\\\\n        return\\\\n    payload = json.loads(rows[0][\\\\\\\"payload\\\\\\\"])\\\\n    if not (scope.enabled or payload[\\\\\\\"type\\\\\\\"].startswith((\\\\\\\"channel.\\\\\\\",\\\\\\\"meet.\\\\\\\"))):\\\\n        return\\\\n    memos = _recipient_memos(db, now, scope, rows, payload)\\\\n    for row in rows:\\\\n        memo = memos.get(row[\\\\\\\"member\\\\\\\"]) if row[\\\\\\\"pin\\\\\\\"] != \\\\\\\"exited\\\\\\\" else None\\\\n        if visible(db,now,row,event,payload,row[\\\\\\\"pin\\\\\\\"],scope=scope,committed=True,_channel_memo=memo):\\\\n            yield row[\\\\\\\"member\\\\\\\"]\\\"\\nnamespace = dict(vars(coord))\\nexec(compile(ORIGINAL, \\\"<original current recipients>\\\", \\\"exec\\\"), namespace)\\noriginal = namespace[\\\"recipients\\\"]\\n\\n\\nclass CoordRecipientPressure(TestCase):\\n    def test_10(self):\\n        self.check_scope(10)\\n\\n    def test_100(self):\\n        self.check_scope(100)\\n\\n    def test_1000(self):\\n        self.check_scope(1000)\\n\\n    def check_scope(self, count):\\n        f=setup_fixture(self,Channels())\\n        p=f.team\\n        room=f.create()\\n        f.join(room,f.ada,f.bob)\\n        bob,ada=f.ids[\\\"Bob\\\"],f.ids[\\\"Ada\\\"]\\n        with p.db() as db:\\n            db.executemany(org_roster._INSERT,((f\\\"coord-other-{i:05d}\\\",\\\"coordinator\\\",\\\"studio\\\",\\\"staff\\\",\\n                f\\\"Other coordination worker {i:05d}\\\",\\\"Reviewer\\\",\\\"Global\\\",\\\"\\\",\\\"\\\",p.now) for i in range(count)))\\n            db.executemany(\\\"\\\"\\\"INSERT INTO org_arrivals(batch,state,member,identity,public_key,reference,\\n                invite_hash,expires,placed) VALUES(%s,'placed',%s,%s,%s,%s,'fixture',%s,%s)\\\"\\\"\\\",\\n                ((p.batch,f\\\"coord-other-{i:05d}\\\",f\\\"{i+30000:032x}\\\",f\\\"{i+40000:064x}\\\",\\n                  f\\\"{i+50000:032x}\\\",p.now+3600,p.now) for i in range(count)))\\n            db.execute(\\\"ANALYZE org_members,org_arrivals,org_reading,org_coord_audience\\\")\\n        actual=coord.recipients\\n        project=access._roster_projection\\n        seen=Counter()\\n        events={}\\n        narrowed={\\\"channel.membership\\\",\\\"channel.agreement\\\",\\\"channel.mention\\\"}\\n\\n        def read(method,db,now,event,placed):\\n            projected=[]\\n            def observe(db,actors=None):\\n                result=project(db,actors)\\n                projected.append((actors is None,len(result[0])))\\n                return result\\n            t=perf_counter()\\n            with patch.object(access,\\\"_roster_projection\\\",side_effect=observe),measure_reads() as work:\\n                result=list(method(db,now,event,placed))\\n            return result,projected,len(work.statements),work.blocks,round(perf_counter()-t,5)\\n\\n        def paired(db,now,event,placed):\\n            kind=json.loads(db.execute(\\\"SELECT payload FROM org_coord_events WHERE event=%s\\\",(event,)).fetchone()[0])[\\\"type\\\"]\\n            before=read(original,db,now,event,placed)\\n            after=read(actual,db,now,event,placed)\\n            self.assertEqual(before[0],after[0])\\n            seen[kind]+=1\\n            events[kind]=event\\n            if kind in narrowed:\\n                self.assertTrue(before[1] and before[1][0][0], before)\\n                self.assertGreaterEqual(before[1][0][1],count+5)\\n                self.assertTrue(after[1] and not after[1][0][0],after)\\n                self.assertLess(after[1][0][1],before[1][0][1])\\n                # Dense measured actual PG read work must improve, not merely\\n                # a Python projection's returned row count.\\n                if count==1000:\\n                    self.assertLess(after[3],before[3])\\n            else:\\n                # Invitations retain their existing full roster authority.\\n                self.assertEqual(before[1],after[1])\\n            print(\\\"COORD_RECIPIENT_SCOPE\\\",dict(unrelated=count,kind=kind,event=event,\\n                recipients=after[0],before=before[1:],after=after[1:]),flush=True)\\n            return after[0]\\n\\n        # Actual native signed group actions and final-image hint collection.\\n        with patch.object(coord,\\\"recipients\\\",side_effect=paired):\\n            f.hints.reset_mock()\\n            msg=f.ada.chat.post(f.ada.chat.get(room),\\\"Current report.\\\",operation=\\\"pressure-mention\\\",mentions=[bob])\\n            self.assertTrue(seen[\\\"channel.mention\\\"])\\n            self.assertTrue(any(call.args[3].get(bob)==\\\"chat\\\" for call in f.hints.call_args_list))\\n            addressed=next(m for m in f.bob.inbox()[\\\"result\\\"][\\\"messages\\\"] if m[\\\"id\\\"]==msg[\\\"event_id\\\"])\\n            self.assertTrue(addressed[\\\"can_acknowledge\\\"])\\n            mention=events[\\\"channel.mention\\\"]\\n            self.assertEqual(set(f.bob.event_stamps([mention])),{mention})\\n            self.assertEqual(f.dan.event_stamps([mention]),{})\\n            # Explicit native acknowledgment settles the actual addressed\\n            # route. Both members then accept the same current checkpoint.\\n            receipt=f.bob.reply(addressed[\\\"id\\\"],\\\"\\\",source=addressed[\\\"source\\\"])[\\\"result\\\"]\\n            self.assertEqual(receipt[\\\"state\\\"],\\\"read\\\")\\n            self.assertNotIn(addressed[\\\"id\\\"],[m[\\\"id\\\"] for m in f.bob.inbox()[\\\"result\\\"][\\\"messages\\\"]])\\n            self.assertFalse(f.ada.chat.conclude(f.ada.chat.get(room),operation=\\\"pressure-agreement\\\")[\\\"concluded\\\"])\\n            self.assertTrue(f.bob.chat.conclude(f.bob.chat.get(room),operation=\\\"pressure-final-agreement\\\")[\\\"concluded\\\"])\\n            self.assertGreaterEqual(seen[\\\"channel.agreement\\\"],2)\\n            agreement=events[\\\"channel.agreement\\\"]\\n            # An explicit owner restore opens the ordinary same room again;\\n            # no synthetic state mutation or bypass of invitation checks.\\n            self.assertTrue(f.owner_group(room,\\\"archive_group\\\")[\\\"archived\\\"])\\n            self.assertFalse(f.owner_group(room,\\\"restore_group\\\")[\\\"archived\\\"])\\n            self.assertFalse(f.ada.chat.get(room)[\\\"concluded\\\"])\\n            f.ada.chat.remove(f.ada.chat.get(room),bob,operation=\\\"pressure-remove\\\")\\n            self.assertTrue(seen[\\\"channel.membership\\\"])\\n            self.assertEqual(f.bob.event_stamps([mention,agreement]),{})\\n            f.join(room,f.ada,f.bob,\\\"pressure-rejoin\\\")\\n            self.assertTrue(seen[\\\"channel.invited\\\"])\\n            self.assertEqual(f.bob.event_stamps([mention,agreement]),{})\\n        # Old stay and paused current communication remain exact. No reused\\n        # membership or authority from the final-image paired comparison.\\n        p.share(False)\\n        with p.db() as db:\\n            placed=org_updates._placed(db)\\n            for event in (mention,agreement):\\n                self.assertEqual(list(actual(db,p.now,event,placed)),list(original(db,p.now,event,placed)))\\n                self.assertNotIn(bob,list(actual(db,p.now,event,placed)))\\n            self.assertEqual(list(actual(db,p.now,0,placed)),[])\\n\"}")
+          target=Path("studio/org_coord_events.py")
+          source=target.read_text()
+          assert source.count(packet["old"])==1
+          target.write_text(source.replace(packet["old"],packet["new"],1))
+          fixture=Path("tests/test_coord_recipient_pressure.py")
+          assert not fixture.exists()
+          fixture.write_text(packet["fixture"])
+          OVERLAY
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          cleanup(){
+            "$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true
+            rm -rf "$pgdata"
+            git checkout -- studio/org_coord_events.py
+            rm -f tests/test_coord_recipient_pressure.py
+            git diff --exit-code
+            test -z "$(git status --porcelain)"
+          }
+          trap cleanup EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases=[("tests.test_coord_recipient_pressure.CoordRecipientPressure",3)] if os.environ["LANE"]=="pressure" else [("tests.test_org_updates.ChannelStateUpdates",3),
+                 ("tests.test_agent_chat.Channels.test_coordination_hint_seeks_current_recipients_not_archived_audiences",1),
+                 ("tests.test_agent_chat.Channels.test_native_conversation_and_exact_attention_while_shared_work_paused",1),
+                 ("tests.test_agent_chat.Channels.test_invitation_hints_only_for_exact_recipient_and_no_replay",1),
+                 ("tests.test_agent_chat.Channels.test_interactive_callback_hints_only_recipient_and_no_owner_aggregation",1),
+                 ("tests.test_agent_chat.Channels.test_exit_event_never_reappears_through_a_second_departure",1)]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          def ids(tests):
+              for test in tests:
+                  if isinstance(test,unittest.TestSuite):
+                      yield from ids(test)
+                  else:
+                      yield test.id()
+          actual=list(ids(suite))
+          assert len(actual)==count==len(set(actual))==suite.countTestCases(),(name,actual,count)
+          assert all("_FailedTest" not in i for i in actual),actual
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_CONTROL_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=1200)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print("QUAL_DIRECT_TOTAL",sum(x[1] for x in cases),0,flush=True)
+          PY
+          cleanup
+          trap - EXIT
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh"
