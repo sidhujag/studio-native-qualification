@@ -1,0 +1,224 @@
+name: Studio Team tool exact release held native action witness
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-team-tool-held-release-baseline-e1dd.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_BASE_HEAD: e1ddf7fcd97cdd82cc2b7616d951745312a2ba01
+  STUDIO_BASE_TREE: 8ea39fc0a3ebc04e030458669540cce550ae59bb
+  STUDIO_CANDIDATE_HEAD: e1ddf7fcd97cdd82cc2b7616d951745312a2ba01
+  STUDIO_CANDIDATE_TREE: 8ea39fc0a3ebc04e030458669540cce550ae59bb
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            lane: baseline
+          - engine: webkit
+            lane: baseline
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. This overlay is test-only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          if [ "$LANE" = baseline ]; then
+            export STUDIO_QUAL_HEAD="$STUDIO_BASE_HEAD" STUDIO_QUAL_TREE="$STUDIO_BASE_TREE"
+          else
+            export STUDIO_QUAL_HEAD="$STUDIO_CANDIDATE_HEAD" STUDIO_QUAL_TREE="$STUDIO_CANDIDATE_TREE"
+          fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C "$work/source" hash-object 'portal/app.js')" = '4d3dea2873dbddca78c276ac9d0436cd7c636e4b'
+          test "$(git -C "$work/source" hash-object 'portal/chat-nav.js')" = '342b9bf41cb9c561b126c21d37714aeeee5a3d4c'
+          test "$(git -C "$work/source" hash-object 'portal/style.css')" = '8c8fb50c6ca1158f546c839093a6aa2daa676e85'
+          test "$(git -C "$work/source" hash-object 'portal/index.html')" = '15a0fa1149787002509d4e132d6914cb9cf16d55'
+          test "$(git -C "$work/source" hash-object 'portal/ui.js')" = '15597468df0d78721c56a3a8613bf742bf739acd'
+          test "$(git -C "$work/source" hash-object 'portal/chat-size.js')" = '6e4e271b12ea8e35e5d73cf73d4c32b989dfecc3'
+          test "$(git -C "$work/source" hash-object 'portal/chat.js')" = '2ac5a667c1d704a08d153aa156b3b673a9f842c5'
+          test "$(git -C "$work/source" hash-object 'portal/inbox.js')" = 'cb25506a2c34f59fdf1a73660a0c7f5c19d5c33c'
+          test "$(git -C "$work/source" hash-object 'portal/worklog.js')" = '3a63c4c2f5df6c9ff2dc3c183bd546d6fb39fec4'
+          test "$(git -C "$work/source" hash-object 'portal/knowledge.js')" = '70d08242f46ca3971481d9a0afb3d66f5b4c00e1'
+          test "$(git -C "$work/source" hash-object 'portal/participants.js')" = 'fc703c0048770b3c87048e43ad517c4657986411'
+          test "$(git -C "$work/source" hash-object 'portal/groups.js')" = '6b4659a3f1be53c5b6cb535674783b3805996a40'
+          test "$(git -C "$work/source" hash-object 'portal/team-board.js')" = '69dd50b3f5a14a01eb191417d45c948bc90d8b67'
+          test "$(git -C "$work/source" hash-object 'portal/community.js')" = '567c7349cdfe88228de669a0f77ddfefb90cd5c0'
+          test "$(git -C "$work/source" hash-object 'portal/apps.js')" = '8add0a9b5550b344d1c08c5276b59d76336c1db7'
+          test "$(git -C "$work/source" hash-object 'portal/apps.css')" = '8773c95ec15d5da3d5698c8abfafea57a35e2bd7'
+          test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = '88a6077cbedd1293a4881229981d3b5d3cf574b7'
+          test "$(git -C "$work/source" hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
+          test "$(git -C "$work/source" hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test "$(git -C "$work/source" hash-object 'portal/portraits.css')" = '66f660023eb869adb2e914c38f162a2f4ca92682'
+          test "$(git -C "$work/source" hash-object 'studio/org_roster.py')" = '688f18c44e4a72523b43075a9f0a51f6403f5566'
+          test "$(git -C "$work/source" hash-object 'studio/client_roster.py')" = '33dec408fe16630303bbc839f47a92c6df8f31df'
+          cat > "$work/suffix.cjs" <<'VIEWER_FIXTURE'
+          
+          for(const width of [320,1180])for(const driver of ["Space","pointer"])for(const mode of ["stationary","sibling","removed"])
+          test("Team tool details · held exact release "+width+" "+driver+" "+mode,async t=>{
+           const {p,ready,data,reviews,row,pending,checked,details,lookups,reads,posts}=await teamToolsDesk(t,width);
+           await ready();await reviews.press("Enter");
+           const action=details(pending);await action.waitFor();await action.scrollIntoViewIfNeeded();await action.focus();
+           const old=await action.elementHandle(),point=await action.evaluate(async e=>{
+             const {elementPlacement}=await import("/ui.js"),r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+             return {x,y,full:elementPlacement(e)?.full,hit:e.contains(document.elementFromPoint(x,y)),focus:e===document.activeElement,rect:r.toJSON()};
+           });
+           assert.ok(point.full&&point.hit&&point.focus,JSON.stringify(point));
+           await old.evaluate(e=>{window.toolDetailsPress=[];for(const type of ["keydown","pointerdown","keyup","pointerup","click"])document.addEventListener(type,event=>toolDetailsPress.push({type,trusted:event.isTrusted,key:event.key,old:event.target===e}),true);});
+           if(driver==="Space")await p.keyboard.down("Space");else{await p.mouse.move(point.x,point.y);await p.mouse.down();}
+           const start=await p.evaluate(()=>toolDetailsPress.slice());assert.ok(start.some(e=>e.trusted&&e.old&&e.type===(driver==="Space"?"keydown":"pointerdown")),JSON.stringify(start));
+           assert.deepEqual(lookups,[]);
+           const count=reads.filter(op=>op==="team-board").length;
+           const response=p.waitForResponse(r=>new URL(r.url()).searchParams.get("op")==="team-board");
+           if(mode==="sibling")checked.title="Triage installation reportz";
+           if(mode==="removed")data.tool_reviews={count:1,items:[checked],before:""};
+           await p.clock.fastForward(5200);await (await response).finished();
+           if(mode==="sibling")await row(checked).getByText(checked.title,{exact:true}).waitFor();
+           if(mode==="removed")await row(pending).waitFor({state:"detached"});
+           await p.waitForSelector('#team-board:not([aria-busy="true"])');
+           assert.equal(reads.filter(op=>op==="team-board").length,count+1);
+           assert.deepEqual(lookups,[]);
+           const observation=await old.evaluate((e,{x,y})=>({connected:e.isConnected,focused:e===document.activeElement,hit:e.contains(document.elementFromPoint(x,y)),active:document.activeElement.dataset.boardAction||document.activeElement.id||document.activeElement.tagName}),point);
+           const current=mode==="removed"?null:await action.evaluate((e,{x,y})=>({hit:e.contains(document.elementFromPoint(x,y)),rect:e.getBoundingClientRect().toJSON()}),point);
+           if(driver==="Space")await p.keyboard.up("Space");else await p.mouse.up();
+           await p.clock.runFor(300);
+           const result={open:await p.locator("#knowledge").evaluate(e=>e.open),lookups:[...lookups],trace:await p.evaluate(()=>toolDetailsPress.slice())};
+           console.log("TEAM_TOOL_HELD_RELEASE",JSON.stringify({width,driver,mode,point,observation,current,result}));
+           assert.ok(posts.every(r=>r.op==="apps"&&r.body.action==="catalog"));
+           if(mode==="removed"){
+             assert.ok(!observation.connected&&!result.open);assert.deepEqual(result.lookups,[]);
+             await details(checked).press("Enter");await p.locator("#knowledge-detail").getByText("Evidence for "+checked.key,{exact:true}).waitFor();
+             assert.deepEqual(lookups,[checked.key]);
+           }else{
+             assert.ok(current.hit,"Fixture keeps exact release within physical target");
+             assert.ok(observation.connected&&observation.focused&&observation.hit,"Unchanged exact tool action must keep native held identity");
+             assert.equal(result.trace.filter(e=>e.type==="click"&&e.trusted&&e.old).length,1);
+             await p.locator("#knowledge-detail").getByText("Evidence for "+pending.key,{exact:true}).waitFor();
+             assert.deepEqual(lookups,[pending.key]);
+           }
+           assert.ok(posts.every(r=>r.op==="apps"&&r.body.action==="catalog"));
+          });
+          
+          VIEWER_FIXTURE
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          cat "$WORK/suffix.cjs" >> tests/cloud_portal.cjs
+          test "$(git diff --name-only)" = tests/cloud_portal.cjs
+          expected_failure() {
+            local label="$1" count="$2" pattern="$3" reason="$4" marker="$5" log="$WORK/$1.tap"
+            set +e
+            node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" tests/cloud_portal.cjs | tee "$log"
+            rc=${PIPESTATUS[0]}
+            set -e
+            test "$rc" != 0
+            grep -Fx "# tests $count" "$log"
+            grep -Fx '# pass 0' "$log"
+            grep -Fx "# fail $count" "$log"
+            grep -Fx '# cancelled 0' "$log"
+            grep -Fx '# skipped 0' "$log"
+            grep -Fx '# todo 0' "$log"
+            test "$(grep -c "^# $marker " "$log")" = "$count"
+            test "$(grep -c "$reason" "$log")" = "$count"
+            echo "BROWSER_EXPECTED_FAILURE $ENGINE $LANE $label $count"
+          }
+          run_group stationary 4 '^Team tool details · held exact release .* stationary$' tests/cloud_portal.cjs
+          run_group removed 4 '^Team tool details · held exact release .* removed$' tests/cloud_portal.cjs
+          expected_failure sibling 4 '^Team tool details · held exact release .* sibling$' 'Unchanged exact tool action must keep native held identity' TEAM_TOOL_HELD_RELEASE
+          git restore -- tests/cloud_portal.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git status --porcelain)"
+          echo "BROWSER_EXACT_DONE $ENGINE $LANE"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
