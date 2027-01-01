@@ -130,7 +130,7 @@ jobs:
               assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
               print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
           lanes={"focal":[["tests.test_service_point_scope.ServicePointScope",2]],"services":[["tests.test_peer_services.SignedServices",37]],"current":[["tests.test_peer_services.CurrentServiceScope",5],["tests.test_peer_services.IndependentService",1]],"inventory":[["tests.test_service_inventory_snapshot.PostgresInventorySnapshot",3]]}
-          assert sum(n for v in lanes.values() for _,n in v)==40
+          assert sum(n for v in lanes.values() for _,n in v)==48
           cases=lanes[os.environ["LANE"]]
           runner=r"""
           import os,sys,unittest
