@@ -173,37 +173,7 @@ jobs:
               # aperture bug was intermittent. Repeat the exact unchanged
               # native prior case, preserving its row and terminal checks.
               for trial in 1 2 3; do
-                run_group "desktop_key_$trial" 1 '^Native overlapping focused log input · 1180 key
-            fi;;
-          adjacent)
-            run_group pending_resize10 10 '^Pending Chat resize status native · ' tests/cloud_portal.cjs
-            run_group attach_anchor2 2 '^Owner chats · attachment previews keep the latest post or the reader.s place at ' tests/cloud_portal.cjs
-            run_group live_tail2 2 '^Live chat · first history bar keeps the latest reply visible on mobile ' tests/cloud_portal.cjs
-            run_group landscape_tail1 1 '^Owner chats · returning from landscape keeps the newest approval in view$' tests/cloud_portal.cjs
-            run_group media_raw1 1 '^Chat media · scrolling during a resize leaves the focused recording behind$' tests/cloud_portal.cjs
-            run_group media_new_focus1 1 '^Chat media · rotation respects new focus$' tests/cloud_portal.cjs;;
-          current)
-            # Exact revised author five now include actual first observer,
-            # header/composer/body/main and restored reader aperture.
-            test "$(git hash-object tests/cloud_portal.cjs)" = 5df265bb9252b02bf3a72b9451389e4e35fde10d
-            run_group stock_current5 5 '^Chat resize · native desktop log near the end ' tests/cloud_portal.cjs;;
-          static)
-            # Direct current/parent original registered static files; source
-            # extraction always matches its own exact checked-out revision.
-            if [ "$ENGINE" = webkit ]; then unset NODE_OPTIONS; export STUDIO_STATIC_WEBKIT=1; fi
-            run_group visible26 26 '^Visible reader anchor ' tests/reader_visible_anchor_static.cjs
-            run_group save2 2 '^(A delayed handoff respects|Restoring a reader only corrects)' tests/save_reader_static.cjs;;
-          esac
-          git restore --worktree tests/cloud_portal.cjs
-          test "$failed" = 0
-          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
-          test -z "$(git status --porcelain)"
-          SH
-          sudo chown -R studio_webkit:studio_webkit "$work"
-          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" REVISION="$REVISION" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
-
- tests/cloud_portal.cjs
+                run_group "desktop_key_$trial" 1 '^Native overlapping focused log input · 1180 key$' tests/cloud_portal.cjs
               done
             fi;;
           adjacent)
