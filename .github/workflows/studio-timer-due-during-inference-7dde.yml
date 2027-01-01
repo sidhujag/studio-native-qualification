@@ -1,0 +1,193 @@
+name: "Studio exact timer due during originating inference paired"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-timer-due-during-inference-7dde.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 7dde394b788a88e849b39ef54a44c35a15ee4c96
+  STUDIO_QUAL_TREE: c9e48552628d780dbc4de1fceb15822ccab4ee0e
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [baseline, candidate]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-cpu-actor-scope.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          EXPECTED_TREE="$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object studio/agent_reminders.py)" = dc99210c8e1c239a4c6b5b83a419665937769dc8
+          test "$(git -C source hash-object studio/agent_inference.py)" = 41dee3f7059c5d4b07f907250b80aa7e2ce54761
+          test "$(git -C source hash-object studio/agent_local.py)" = f0189582b4b3dff233297e93735cf9ecf99a626c
+          test "$(git -C source hash-object studio/agent_store.py)" = 16340e2e966c2bff0ca631ff58bfadcb24782da2
+          test "$(git -C source hash-object studio/agent_iterative.py)" = 3eee95dc0b1802529f5c7f2b8bbb3e05fc387894
+          test "$(git -C source hash-object studio/agent_live.py)" = 8e326775f5c70b88eb5dd21e3d418245c390642c
+          test "$(git -C source hash-object studio/agent_local_effects.py)" = b27d50e468cf4da9a278ab28efee478db211dd5e
+          test "$(git -C source hash-object tests/test_agent_reminders.py)" = b7a1cf4c836b385c6b181aa31fd3311bd97aeb2a
+          test "$(git -C source hash-object tests/test_agent_iterative.py)" = cfd6531b18c1e80c45b236c68732cf4847f0c099
+          test "$(git -C source hash-object tests/provider_fixtures.py)" = 24ea016ac4a8b2a988622a6bcb0a81b2d02fc5d0
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          "$CI_WORK/venv/bin/python" -B - <<'OVERLAY'
+          import json,os
+          from pathlib import Path
+          packet=json.loads("{\"base\":\"7dde394b788a88e849b39ef54a44c35a15ee4c96\",\"tree\":\"c9e48552628d780dbc4de1fceb15822ccab4ee0e\",\"source\":[{\"path\":\"studio/agent_reminders.py\",\"before\":\"dc99210c8e1c239a4c6b5b83a419665937769dc8\",\"edits\":[{\"old\":\"def schedule(db, actor, generation, request_id, args, *, now):\",\"new\":\"def schedule(db, actor, generation, request_id, args, *, now, offered_at=None):\"},{\"old\":\"    if type(at) is not int or not now < at <= 2**63-1:\\n\",\"new\":\"    # A valid timer can become due while its own model turn is running.\\n    # Keep its exact original deadline; never revive a time already past\\n    # when that turn's tool was offered.\\n    boundary=now if offered_at is None else offered_at\\n    if type(at) is not int or not boundary < at <= 2**63-1 or boundary>now:\\n\"},{\"old\":\"def settle(db,actor,generation,operation,receipt,call,name,args,*,now,source,origins):\",\"new\":\"def settle(db,actor,generation,operation,receipt,call,name,args,*,now,source,origins,offered_at=None):\"},{\"old\":\"        goal=schedule(db,actor,generation,operation,args,now=now)\",\"new\":\"        goal=schedule(db,actor,generation,operation,args,now=now,offered_at=offered_at)\"}]},{\"path\":\"studio/agent_inference.py\",\"before\":\"41dee3f7059c5d4b07f907250b80aa7e2ce54761\",\"edits\":[{\"old\":\"                        call[\\\"name\\\"],call[\\\"arguments\\\"],now=now+elapsed//1000,source=local_effect_source,origins={})\",\"new\":\"                        call[\\\"name\\\"],call[\\\"arguments\\\"],now=now+elapsed//1000,source=local_effect_source,origins={},offered_at=now)\"}]}],\"fixture\":{\"path\":\"tests/test_agent_reminders.py\",\"before\":\"b7a1cf4c836b385c6b181aa31fd3311bd97aeb2a\",\"anchor\":\"    def test_explicit_cancel_only_pending_and_other_work_unchanged(self):\",\"method\":\"    def test_valid_timer_due_during_its_own_inference_keeps_original_deadline(self):\\n        from types import SimpleNamespace\\n        from studio import agent_inference\\n        self.approve()\\n        now=1800000000\\n        due=now+10\\n        ticks=[0]\\n        fake_time=SimpleNamespace(monotonic_ns=lambda:ticks[0],time=lambda:now+ticks[0]/1e9)\\n        with patch.object(agent_local,\\\"now\\\",return_value=now) as clock, patch.object(agent_inference,\\\"time\\\",fake_time):\\n            first=self.a.goal(\\\"Check in ten seconds\\\")\\n            def delayed(route,prompt,**kw):\\n                offered=next(f for f in kw[\\\"functions\\\"] if f[\\\"name\\\"]==\\\"schedule_reminder\\\")\\n                self.assertIn(f\\\"(now {now})\\\",offered[\\\"description\\\"])\\n                ticks[0]=11_000_000_000\\n                return agent_models.NativeTurn(\\\"Scheduled.\\\",self.call(due,\\\"Check the later evidence\\\")),(30,8)\\n            self.provider.side_effect=delayed\\n            result=self.a.run(goal=first)\\n            self.assertEqual((result[\\\"state\\\"],result[\\\"text\\\"]),(\\\"completed\\\",\\\"Scheduled.\\\"))\\n            self.assertEqual(len(self.pending()),1,\\\"A valid timer became due while its own inference was running\\\")\\n            pending,=self.pending()\\n            self.assertEqual(pending[\\\"at\\\"],due)\\n            self.assertEqual(pending[\\\"reason\\\"],\\\"Check the later evidence\\\")\\n            self.assertNotEqual(pending[\\\"id\\\"],first)\\n            effects=[r for r in self.a.history(\\\"schedule_reminder\\\")[\\\"personal\\\"][\\\"items\\\"] if r.get(\\\"tool\\\")==\\\"schedule_reminder\\\"]\\n            self.assertEqual(len(effects),1)\\n            self.assertIn(str(due),effects[0][\\\"text\\\"])\\n            self.assertEqual(Agent(self.path).run(goal=first),result)\\n            self.assertEqual(self.provider.call_count,1)\\n            # A deadline already in the past when the next tool is offered\\n            # remains invalid. Independent valid prose is not an effect.\\n            clock.return_value=now+11\\n            ticks[0]=0\\n            second=self.a.goal(\\\"An independent result\\\")\\n            def invalid(route,prompt,**kw):\\n                offered=next(f for f in kw[\\\"functions\\\"] if f[\\\"name\\\"]==\\\"schedule_reminder\\\")\\n                self.assertIn(f\\\"(now {now+11})\\\",offered[\\\"description\\\"])\\n                ticks[0]=11_000_000_000\\n                return agent_models.NativeTurn(\\\"Independent result.\\\",self.call(due,\\\"Already past\\\")),(30,8)\\n            self.provider.side_effect=invalid\\n            self.assertEqual(self.a.run(goal=second)[\\\"text\\\"],\\\"Independent result.\\\")\\n            self.assertEqual(self.pending(),[pending])\\n            self.provider.side_effect=None\\n            self.provider.return_value=self.response(\\\"answer\\\",\\\"I checked the later evidence.\\\")\\n            restarted=Agent(self.path)\\n            self.assertEqual(restarted.run()[\\\"text\\\"],\\\"I checked the later evidence.\\\")\\n            self.assertEqual(restarted.run()[\\\"state\\\"],\\\"idle\\\")\\n            self.assertEqual(self.provider.call_count,3)\\n            self.assertFalse(self.pending())\\n\\n\"}}")
+          if os.environ["LANE"]=="candidate":
+              for item in packet["source"]:
+                  target=Path(item["path"]); source=target.read_text()
+                  for edit in item["edits"]:
+                      assert source.count(edit["old"])==1, item["path"]
+                      source=source.replace(edit["old"],edit["new"],1)
+                  target.write_text(source)
+          fixture=packet["fixture"]
+          target=Path(fixture["path"]); source=target.read_text()
+          assert source.count(fixture["anchor"])==1
+          target.write_text(source.replace(fixture["anchor"],fixture["method"]+fixture["anchor"],1))
+          OVERLAY
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          cleanup(){
+            "$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true
+            rm -rf "$pgdata"
+            git checkout -- studio/agent_reminders.py studio/agent_inference.py tests/test_agent_reminders.py
+            git diff --exit-code
+            test -z "$(git status --porcelain)"
+          }
+          trap cleanup EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases=[("tests.test_agent_reminders.Reminders.test_valid_timer_due_during_its_own_inference_keeps_original_deadline",1)] if os.environ["LANE"]=="baseline" else [("tests.test_agent_reminders.Reminders",18),("tests.test_agent_reminders.BuiltInWork",1)]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          def ids(tests):
+              for test in tests:
+                  if isinstance(test,unittest.TestSuite):
+                      yield from ids(test)
+                  else:
+                      yield test.id()
+          actual=list(ids(suite))
+          assert len(actual)==count==len(set(actual))==suite.countTestCases(),(name,actual,count)
+          assert all("_FailedTest" not in i for i in actual),actual
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          if os.environ["LANE"]=="baseline":
+              assert not result.errors and len(result.failures)==1, (result.failures,result.errors)
+              assert "A valid timer became due while its own inference was running" in result.failures[0][1],result.failures
+              print("BASELINE_EXPECTED_RED",name,count,flush=True)
+          else:
+              assert result.wasSuccessful(),(result.failures,result.errors)
+              print("QUAL_CONTROL_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=1200)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print("QUAL_DIRECT_TOTAL",sum(x[1] for x in cases),0,flush=True)
+          PY
+          cleanup
+          trap - EXIT
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh"
