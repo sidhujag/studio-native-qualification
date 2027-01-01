@@ -1,0 +1,185 @@
+name: "Studio inbox exact mounted selected row continuity diagnostic"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-inbox-shared-selection-r3.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        pair: [candidate]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '1969'
+      LANE: current
+      PAIR: ${{ matrix.pair }}
+      STUDIO_QUAL_HEAD: ${{ matrix.pair == 'parent' && 'b0c4a6afd0cd9342dd476593d0b7304f0c8a2701' || '4f3b98aca41e32baa7a4aba757fc94f2e83a6837' }}
+      STUDIO_QUAL_TREE: ${{ matrix.pair == 'parent' && 'aeafe09328a9abfcbfd3668e42350dab0a54939e' || '0bd7911045a23e5ccfaa62e9e9a6a53c451f9d48' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact native selection and current row move
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object portal/ui.js)" = 1e9d3a85c90ad9377ecaf25e341cf91d2017aeec
+          if [ "$PAIR" = parent ]; then
+            test "$(git -C source hash-object portal/inbox.js)" = 8fa13455dafa20d98d474d993739b847801748a0
+            test "$(git -C source hash-object tests/cloud_portal.cjs)" = 77317d10aa001c1cc0af0648a629d574e4f7f049
+          else
+            test "$(git -C source hash-object portal/inbox.js)" = cb25506a2c34f59fdf1a73660a0c7f5c19d5c33c
+            test "$(git -C source hash-object tests/cloud_portal.cjs)" = 2366cf1f4f8050e22ec7276bd990938228196469
+          fi
+          cat > "$work/selection-fixture.cjs" <<'FIXTURE'
+          // Exact browser Range across ordinary Inbox heads. All reads are loopback fixture data.
+          for(const width of [390,1180])for(const mode of ["single","consecutive","inserted","selected count"])
+          test("Shared selection continuity · Inbox "+width+" "+mode,async t=>{
+           const {p,open,handlers,posts,reads}=await inboxFixture(t,width,{wheel:true});
+           await p.setViewportSize({width,height:640});await p.emulateMedia({reducedMotion:"reduce"});
+           let latest=Array.from({length:4},(_,i)=>({thread:"group:"+(i+1),id:100-i,title:"Fictional Group "+(i+1),sender:"eng",count:1,kind:"mention"})),calls=0;
+           handlers.inbox=()=>{calls++;return {latest,unread:latest.reduce((a,r)=>a+r.count,0)};};
+           for(const op of ["messages","conversation","seen"])handlers[op]=()=>{throw Error("Unexpected Inbox activation "+op);};
+           await open("/#activity");await p.locator("#open-inbox").press("Enter");
+           const list=p.locator("#inbox-items"),rows=list.locator("button[data-thread]"),close=p.locator("#inbox-close");
+           await rows.nth(3).waitFor();assert.equal(await rows.count(),4);
+           const ids=mode==="single"?[2,2]:mode==="consecutive"?[2,3]:[1,2],focusId=mode==="single"?2:mode==="inserted"?4:0;
+           const target=focusId?list.locator('[data-thread="group:'+focusId+'"]'):close;
+           await target.evaluate(e=>e.focus({preventScroll:true}));
+           const initial=await list.evaluate((el,{ids,focusId})=>{
+            const get=id=>el.querySelector('[data-thread="group:'+id+'"]'),first=get(ids[0]),last=get(ids[1]);
+            const a=last.querySelector(".copy small bdi").firstChild,f=first.querySelector(".copy small bdi").firstChild,s=getSelection(),active=document.activeElement;
+            s.setBaseAndExtent(a,a.length,f,0);
+            window.exactSharedSelection={a,f,ao:a.length,fo:0,text:s.toString(),active,rows:[...el.children],first,last};
+            return {text:s.toString(),a:s.anchorNode===a,f:s.focusNode===f,back:s.anchorOffset===a.length&&s.focusOffset===0,focus:active===document.activeElement,focusKey:active.dataset.thread||active.id,firstBadge:s.getRangeAt(0).intersectsNode(first.querySelector(":scope > .count"))};
+           },{ids,focusId});
+           assert.ok(initial.text&&initial.a&&initial.f&&initial.back&&initial.focus,JSON.stringify(initial));
+           assert.equal(initial.focusKey,focusId?"group:"+focusId:"inbox-close");
+           assert.match(initial.text,new RegExp("Fictional Group "+ids[0]));
+           if(ids[1]!==ids[0])assert.match(initial.text,new RegExp("Fictional Group "+ids[1]));
+           if(mode==="selected count")assert.ok(initial.firstBadge);
+           const before=calls;
+           if(mode==="inserted")latest=[{...latest[0],id:102,count:2},{...latest[2],id:101,count:2},latest[1],latest[3]];
+           else if(mode==="selected count")latest=[{...latest[0],count:2},...latest.slice(1)];
+           else latest=[{...latest[3],id:101,count:2},...latest.slice(0,3)];
+           await p.clock.fastForward(5500);
+           if(mode==="selected count")await p.waitForFunction(()=>document.querySelector("#inbox-items > button > .count")?.textContent==="2");
+           else if(mode==="inserted")await p.waitForFunction(()=>document.querySelectorAll("#inbox-items > button")[1]?.dataset.thread==="group:3");
+           else await p.waitForFunction(()=>document.querySelector("#inbox-items > button")?.dataset.thread==="group:4");
+           await p.waitForTimeout(180);assert.ok(calls>before);
+           const actual=await list.evaluate(el=>{
+            const old=window.exactSharedSelection,s=getSelection(),current=[...el.children];
+            return {text:s.toString(),collapsed:s.isCollapsed,a:s.anchorNode===old.a,f:s.focusNode===old.f,back:s.anchorOffset===old.ao&&s.focusOffset===old.fo,focus:document.activeElement===old.active,first:old.first.isConnected,last:old.last.isConnected,order:current.map(r=>r.dataset.thread),initial:old.text};
+           });
+           console.log("SHARED_INBOX_SELECTION",JSON.stringify({width,mode,initial,actual}));
+           assert.ok(actual.focus,JSON.stringify(actual));assert.deepEqual(posts,[]);assert.ok(!reads.includes("messages")&&!reads.includes("conversation")&&!reads.includes("seen"));
+           if(mode==="inserted"||mode==="selected count")assert.ok(actual.collapsed&&!actual.text,JSON.stringify(actual));
+           else assert.ok(actual.first&&actual.last&&actual.text===initial.text&&actual.a&&actual.f&&actual.back&&!actual.collapsed,JSON.stringify(actual));
+           assert.deepEqual(actual.order,(mode==="inserted"?[1,3,2,4]:mode==="selected count"?[1,2,3,4]:[4,1,2,3]).map(id=>"group:"+id));
+          });
+          FIXTURE
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          printf '\n\n' >> tests/cloud_portal.cjs
+          cat "$WORK/selection-fixture.cjs" >> tests/cloud_portal.cjs
+          run_group selected8 8 '^Shared selection continuity · Inbox ' tests/cloud_portal.cjs
+          run_group allocation4 4 '^Pass586 ordinary Inbox actual new head allocation ' tests/cloud_portal.cjs
+          run_group author16 16 '^Inbox passive native multirow selection ' tests/cloud_portal.cjs
+          run_group close16 16 '^Inbox passive Close focus native selected reading ' tests/cloud_portal.cjs
+          run_group held14 14 '^(Inbox · held exact action across another unread projection|Inbox passive newer sibling moves above held exact head)' tests/cloud_portal.cjs
+          if [ "$ENGINE" = chromium ]; then
+            test "$(git hash-object tests/inbox_row_projection_static.cjs)" = f830dcb8dbffd5560b39a31ea51cc1ebb88e4b4e
+            run_group pure39 39 '.*' tests/inbox_row_projection_static.cjs
+          fi
+          git checkout -- tests/cloud_portal.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" PAIR="$PAIR" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
