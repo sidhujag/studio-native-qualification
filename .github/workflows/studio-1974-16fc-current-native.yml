@@ -1,0 +1,192 @@
+name: Studio exact current membership pane focus and raster
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1974-16fc-current-native.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium,webkit]
+        lane: [focus,raster]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '1974'
+      LANE: ${{ matrix.lane }}
+      STUDIO_QUAL_HEAD: 5266801d6c996eb6be1dbe03d69cac8b999da832
+      STUDIO_QUAL_TREE: 3762230679f5f00e014b57a211c4e05fd80103b1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/style.css')" = 'd0787c1c0bd1360764a631969c9abe021a3a871f'
+          test "$(git -C source hash-object 'portal/app.js')" = '0e03ca7c9ff6110b5ccfb823f5add2df2f753014'
+          test "$(git -C source hash-object 'portal/chat.js')" = '792ab60d4a2c66ca11b0c238fd2a4fb48ba095c4'
+          test "$(git -C source hash-object 'portal/ui.js')" = '1e9d3a85c90ad9377ecaf25e341cf91d2017aeec'
+          test "$(git -C source hash-object 'portal/worklog.js')" = 'd14903e65b69e3da78373d818ceac1056789c0cc'
+          test "$(git -C source hash-object 'portal/index.html')" = '11c5afc5236ab11af2fd4068ced1448d83e7831f'
+          test "$(git -C source hash-object 'portal/knowledge.js')" = '24fa9bd095632b9ec6d510c9b0b628fe87eb2900'
+          test "$(git -C source hash-object 'portal/thread-files.js')" = 'cd2a1738129c71bb38bb1a14ffc730a315d5136b'
+          test "$(git -C source hash-object 'portal/media.js')" = '0d8ceaa83042cab9e95c8d7a5c301e1ef869202f'
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = 'd727bb48dfb26728a5092ba25d1d59ed9ffc4890'
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test "$(git -C source hash-object 'vercel.json')" = '973aae0c07c81889adc4e1235eed28a25384c69c'
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object 'portal/knowledge.css')" = 'da1d54bbfda36b8008b8a6b2e3700e78a750a074'
+          test "$(git -C source hash-object 'portal/participants.js')" = '3168d0cd721d1d275d7eca54e4d993e47c5c05a6'
+          cat > "$work/membership-raster.cjs" <<'JS'
+          
+          for(const scheme of ["light","dark"])for(const forcedColors of ["none","active"])test("Mounted docked Knowledge membership visible reader ink "+scheme+" "+forcedColors,async t=>{
+           const {p,state,enter,handlers,posts,user}=await channelFixture(t,1180,false,{rasterScreenshot:true});
+           user.conversations=true;
+           handlers.knowledge=()=>({items:[],total:0,disputed:0,before:""});
+           await p.emulateMedia({reducedMotion:"reduce",colorScheme:scheme,forcedColors});
+           await enter();await p.fill("#draft","Check the recipients.");
+           await p.press("#draft","Control+k");
+           await p.waitForSelector("#side-knowledge #knowledge-search:focus-visible");
+           state.group.members=["eng"];state.group.revision++;
+           await p.clock.fastForward(5200);await p.waitForSelector("#audience");
+           assert.ok(await p.isHidden("#knowledge"));
+           const target=p.locator("#chat-side");
+           const stateBefore=await target.evaluate(e=>{
+             const r=e.getBoundingClientRect(),s=getComputedStyle(e),labels=[];
+             for(const n of [e.querySelector("#side-title"),e.querySelector("#side-close")].filter(Boolean)){
+               const walker=document.createTreeWalker(n,NodeFilter.SHOW_TEXT);for(let text=walker.nextNode();text;text=walker.nextNode())for(const m of text.data.matchAll(/\S/gu)){
+                 const q=new Range();q.setStart(text,m.index);q.setEnd(text,m.index+m[0].length);
+                 for(const g of q.getClientRects())if(g.width&&g.height&&n.contains(document.elementFromPoint(g.x+g.width/2,g.y+g.height/2)))labels.push(g.toJSON());
+               }
+             }
+             return {rect:r.toJSON(),active:document.activeElement===e,keyboard:e.matches(":focus-visible"),hit:e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),tabIndex:e.tabIndex,outline:[s.outlineStyle,s.outlineWidth,s.outlineOffset,s.outlineColor],labels,forcedActual:matchMedia("(forced-colors:active)").matches};
+           });
+           assert.ok(stateBefore.active&&stateBefore.hit&&stateBefore.tabIndex===-1,JSON.stringify(stateBefore));assert.deepEqual(stateBefore.outline.slice(0,3),["solid","2px","-2px"]);
+           const screenshot=()=>p.screenshot({scale:"css",animations:"disabled"});
+           const painted=await screenshot(),prior=await target.evaluate(e=>{const prior=e.style.cssText;e.style.setProperty("outline","none","important");return prior});let bare;
+           try{bare=await screenshot();}finally{await target.evaluate((e,v)=>e.style.cssText=v,prior);}
+           const ink=await p.evaluate(async({a,b,state})=>{
+             async function decode(bytes){let image,c;try{image=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:"image/png"}));c=new OffscreenCanvas(image.width,image.height);}catch{image?.close?.();image=new Image();image.src="data:image/png;base64,"+btoa(bytes.map(b=>String.fromCharCode(b)).join(""));await image.decode();c=document.createElement("canvas");c.width=image.naturalWidth;c.height=image.naturalHeight;}const ctx=c.getContext("2d");ctx.drawImage(image,0,0);image.close?.();return {width:c.width,height:c.height,data:ctx.getImageData(0,0,c.width,c.height).data};}
+             const old=await decode(b),next=await decode(a),r=state.rect,ring={left:0,right:0,top:0,bottom:0},ext=0;let outside=0,changed=0,overwritten=0;
+             if(old.width!==next.width||old.height!==next.height)return {sameSize:false};
+             const diff=(i)=>Math.max(...[0,1,2].map(k=>Math.abs(old.data[i+k]-next.data[i+k])));
+             for(let y=0;y<next.height;y++)for(let x=0;x<next.width;x++){
+               const i=4*(y*next.width+x),d=diff(i);if(d<40)continue;changed++;
+               const xx=x+.5,yy=y+.5;
+               if(xx<r.left||xx>=r.right||yy<r.top||yy>=r.bottom){outside++;continue;}
+               if(state.labels.some(g=>xx>=g.left&&xx<g.right&&yy>=g.top&&yy<g.bottom))overwritten++;
+               if(yy>=r.top+r.height*.25&&yy<r.bottom-r.height*.25){if(xx<r.left+3)ring.left++;if(xx>=r.right-3)ring.right++;}
+               if(xx>=r.left+r.width*.25&&xx<r.right-r.width*.25){if(yy<r.top+3)ring.top++;if(yy>=r.bottom-3)ring.bottom++;}
+             }
+             return {sameSize:true,ring,changed,outside,overwritten};
+           },{a:[...painted],b:[...bare],state:stateBefore});
+           console.log("KNOWLEDGE_MEMBER_PANE_NATIVE_INK",JSON.stringify({scheme,forcedColors,stateBefore,ink}));
+           assert.ok(ink.sameSize&&ink.changed>0&&Object.values(ink.ring).every(n=>n>0),JSON.stringify(ink));
+           assert.equal(ink.outside,0,JSON.stringify(ink));assert.equal(ink.overwritten,0,JSON.stringify(ink));
+           assert.ok(await target.evaluate(e=>document.activeElement===e));
+           await p.keyboard.press("Tab");assert.ok(await p.isVisible("#side-close:focus-visible"));
+           assert.ok(await p.isDisabled("#post"));assert.equal(await p.inputValue("#draft"),"Check the recipients.");assert.deepEqual(posts,[]);
+          });
+          JS
+          test "$(git hash-object "$work/membership-raster.cjs")" = a192716d9cc0df61931c8797717ea5ce4ab0c14f
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$LANE" = focus ]; then
+            run_group new9 9 '^Chat keyboard · focus through passive refresh · (Shared Links|docked Knowledge|Shared photo|Messages photo)' tests/cloud_portal.cjs
+          else
+            cat "$WORK/membership-raster.cjs" >> tests/cloud_portal.cjs
+            test "$(git hash-object tests/cloud_portal.cjs)" = 95745207d553f01f937a617d3b8ec79e1fba9641
+            run_group visible4 4 '^Mounted docked Knowledge membership visible reader ink ' tests/cloud_portal.cjs
+            git restore tests/cloud_portal.cjs
+          fi
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
