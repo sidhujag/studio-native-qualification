@@ -1,0 +1,38 @@
+diff --git a/tests/test_agent_semantic.py b/tests/test_agent_semantic.py
+index 97711d832d20a2a297eea9ab7f49badaf694808d..254e70afbbb6754c503ac48c47094f859704632c 100644
+--- a/tests/test_agent_semantic.py
++++ b/tests/test_agent_semantic.py
+@@ -803,6 +803,33 @@
+                 self.assertEqual(body.encode()[match["offset"]:match["end_offset"]].decode(),match["text"])
+             self.assertTrue(result["result"]["complete"])
+ 
++    def test_pro_baseline_native_work_last_step_dispatches_paid_retrieval_without_continuation(self):
++        route="llama:semantic-native"
++        self.model_grant(route)
++        self.grant()
++        item=self.file()
++        complete=agent_models.complete
++        turns=[]
++        def model(selected,prompt,**kw):
++            if selected==ROUTE:
++                return complete(selected,prompt,**kw)
++            turns.append(prompt)
++            tool=next(f for f in kw["functions"] if f["name"]==agent_files.NAME)
++            self.assertIn("semantic",tool["parameters"]["properties"]["action"]["enum"])
++            return agent_models.native_turn("",self.call(item),kw["functions"]),(30,8)
++        goal=self.a.goal("Review own file.",text="Check relevant information.",
++            loop=dict(route=route,effort="low",steps=1,budget_micros=100000))
++        with patch.object(agent_models,"complete",side_effect=model):
++            result=self.a.run(goal=goal,steps=1)
++        self.assertNotEqual(result["state"],"completed",result)
++        self.assertEqual(len(turns),1)
++        self.assertEqual(len(self.posts),1)
++        with self.a.store() as db:
++            helper=db.execute("SELECT state,dispatches FROM agent_model_runs WHERE route=?",(ROUTE,)).fetchone()
++            self.assertEqual(tuple(helper),("completed",1))
++            row=db.execute("SELECT state,reason,step FROM goals WHERE id=?",(goal,)).fetchone()
++            print("SEMANTIC_LAST_PRIVATE_STEP",dict(row),result,flush=True)
++
+ class SemanticAssigned(TestCase):
+     connection=SemanticFiles.connection
+     call=SemanticFiles.call
