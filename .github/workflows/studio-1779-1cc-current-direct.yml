@@ -1,0 +1,187 @@
+name: Studio current retained Shared two-tab reader and landmark
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1779-1cc-current-direct.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 0d4f287cda28993dddabecd74d64d233f7cf7ec7
+  STUDIO_QUAL_TREE: 4dda9c773f3be21e2fac5b6acca7d7aac42b8c5e
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [mixed, footer, partial, media, retained]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-channel-resource-media.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact isolated exact published candidate only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 4dda9c773f3be21e2fac5b6acca7d7aac42b8c5e
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/app.js')" = 419e4f02de1d124e5021808d859cabb0a3377437
+          test "$(git -C source hash-object 'portal/style.css')" = 686e2eb3d893ee337d9b4575a7ae7a9d4354d6db
+          test "$(git -C source hash-object 'portal/apps-shell.css')" = a1cadd3ff96629571a447e22ab6f8d7ec476abfc
+          test "$(git -C source hash-object 'portal/index.html')" = c8b31276ee47fe71132b7a27a435086a2ffc05e3
+          test "$(git -C source hash-object 'portal/ui.js')" = d569b2397c1309279138f4bdf4473077711b7f5a
+          test "$(git -C source hash-object 'portal/chat.js')" = 756ef0b81e731e55a19b3dbb25accc3a19ecca6f
+          test "$(git -C source hash-object 'portal/chat-nav.js')" = 60b3c51b5b0f1e351bc32c1d28db5c498d1180e0
+          test "$(git -C source hash-object 'portal/participants.js')" = 34a8a76efb139dde5ed116d15cf01938955d171e
+          test "$(git -C source hash-object 'portal/groups.js')" = 6b4659a3f1be53c5b6cb535674783b3805996a40
+          test "$(git -C source hash-object 'portal/knowledge.js')" = 788f0d9627454d882a7c49d63d6715536153b8be
+          test "$(git -C source hash-object 'portal/worklog.js')" = 6db49dffdade84729de408515a40a48d35f47f4f
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = cde198b18dbfd1c5911f9c8f38b7fa7eddc9fbad
+          test "$(git -C source hash-object 'tests/calendar_title_visible.cjs')" = 82cdd650dc377ac3e31b4b144f13950332437a96
+          test "$(git -C source hash-object 'studio/cloud_invitation_reader.py')" = 51dfca264e2a39973b3cf26994b9f4a35a83dd5e
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = c09cd8f4803cfc937df2dee38041bc63ac7f8a26
+          test "$(git -C source hash-object 'tests/support/draft_reader.cjs')" = 9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0
+          test "$(git -C source hash-object 'portal/thread-files.js')" = c95317d84200845d6062f5350ebec70b3a24ca87
+          test "$(git -C source hash-object 'portal/participants.css')" = 4287fce40d5c09a24dd54c6e6307f8e4ca10ace8
+          test "$(git -C source hash-object 'tests/support/static_raster.cjs')" = 85fca9fc0c0b16ecac74cf586baf497d571a8216
+          test "$(git -C source hash-object 'tests/shelf_footer_aperture_static.cjs')" = 5cd1ad725ff061d91cd3561e06d8571873f032ed
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$adapter")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$adapter" "$work/engine.cjs"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 4dda9c773f3be21e2fac5b6acca7d7aac42b8c5e
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          node --check portal/thread-files.js
+          node --check portal/chat-nav.js
+          node --check portal/worklog.js
+          node --check portal/chat.js
+          node --check tests/cloud_portal.cjs
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          case "$LANE" in
+            mixed)
+              run_group link_short_reader 5 '^Chat Shared reader · short enlarged line aperture ' tests/cloud_portal.cjs
+              run_group link_duplicate_reader 3 '^Chat duplicate name · Shared reader aperture ' tests/cloud_portal.cjs ;;
+            footer)
+              if [ "$ENGINE" = webkit ]; then unset NODE_OPTIONS; export STUDIO_STATIC_WEBKIT=1; fi
+              run_group native_media_footer 22 '^Shelf footer aperture ' tests/shelf_footer_aperture_static.cjs ;;
+            partial)
+              run_group native_partial_link_retirement 22 '^Shared Links · native partial entry retirement ' tests/cloud_portal.cjs ;;
+            media)
+              run_group media20 20 '^Shared Media pager · ((success|failure|retry|unchanged|newer focus|wheel) at |oversized keyboard Retry|held Tab on oversized Retry)' tests/cloud_portal.cjs
+              run_group mediawheel6 6 '^Shared Media pager · wheel away and return ' tests/cloud_portal.cjs
+              if [ "$ENGINE" = webkit ]; then
+                echo "Unsupported only in WebKit: the two explicit Chromium CDP backdated trusted wheel timestamp controls (qualified on Chromium separately)"
+                run_group mediaresize18 18 '^Shared Media pager · native resize ownership (?!outward boundary wheel reordered$|expired reordered outward wheel$)' tests/cloud_portal.cjs
+              else
+                run_group mediaresize20 20 '^Shared Media pager · native resize ownership ' tests/cloud_portal.cjs
+              fi ;;
+            retained)
+              run_group raster4 4 '^Pass154 Shared passive category focus and selected ink ' tests/cloud_portal.cjs
+              run_group roots6 6 '^(Shared passive metadata (Retry|recovery) has one exact native live status|Knowledge passive search and inline evidence have one exact native live status) at ' tests/cloud_portal.cjs
+              run_group slow3 3 '^Slow reads · (Knowledge detail, inline evidence and a cancelled source keep the draft|switching away from a held media page does not disturb the links tab|a failed recording keeps its retry label)$' tests/cloud_portal.cjs
+              run_group retry8 8 '^(Shared Links · held passive recovery replaces the previous failure with progress|Shared Links · repeated failed metadata read restores the exact Retry at|Shared Links · failed read Retry remains keyboard accessible at) ' tests/cloud_portal.cjs
+              node <<'NODE'
+          require("node:fs").appendFileSync("tests/cloud_portal.cjs","\nfor(const mode of [\"rotation\",\"new conversation\"])test(\"Shared Links hidden landmark retires after \"+mode,async t=>{\n const {p,start,handlers,posts,reads}=await chatDesk(t,320,{wheel:true});\n const item=id=>({id,member_id:\"eng\",created_at:now-id,links:[\"https://example.invalid/fictional-reference-\"+id]});\n let rows=Array.from({length:14},(_,i)=>item(81-i));\n handlers.thread_files=(thread,_prior,_job,q)=>({thread,category:q.get(\"category\"),items:q.get(\"category\")===\"links\"?(thread===\"dm:eng\"?rows:[item(101)]):[],before:0});\n await p.setViewportSize({width:320,height:460});await start();await p.locator(\"#rail-dms [data-thread='dm:eng']\").press(\"Enter\");\n await p.locator(\"#open-shared\").press(\"Enter\");await p.waitForSelector('.shelf-panel[aria-busy=\"false\"]');\n await p.locator('.shelf-tab[data-category=\"links\"]').press(\"Enter\");\n const pane=p.locator(\"#side-shared\"),row=pane.locator('.shelf-entry[data-event=\"75\"]');\n await row.waitFor();await pauseAfterSetup(p);\n await row.evaluate(e=>{const pane=e.closest(\"#side-shared\"),b=pane.getBoundingClientRect(),r=e.getBoundingClientRect();pane.scrollTop+=r.top-b.top-15;});\n await p.clock.runFor(100);const initial=await pane.evaluate(e=>e.scrollTop);assert.ok(initial>0);\n const anchor=await row.elementHandle();\n await p.locator(\"#rail-toggle\").press(\"Enter\");await p.waitForSelector(\"#detail.rail-only\");assert.ok(await pane.isHidden());\n rows=[item(82),...rows];\n const accepted=p.waitForResponse(r=>{const q=new URL(r.url()).searchParams;return q.get(\"op\")===\"thread_files\"&&q.get(\"category\")===\"links\";});\n await p.clock.fastForward(17000);await (await accepted).finished();await p.waitForFunction(()=>!!document.querySelector('#side-shared .shelf-entry[data-event=\"82\"]'));\n await p.locator('.shelf-panel[aria-busy=\"false\"]').waitFor({state:\"attached\"});\n if(mode===\"rotation\"){\n   await p.setViewportSize({width:1180,height:760});await pane.waitFor({state:\"visible\"});await p.waitForFunction(()=>document.querySelector(\"#side-shared\").scrollTop>0);\n   const pt=await pane.evaluate(e=>{const r=e.getBoundingClientRect();window.sharedLandmarkMotion=[];\n     for(const type of [\"wheel\",\"scrollend\"])e.addEventListener(type,n=>sharedLandmarkMotion.push({type,trusted:n.isTrusted,y:e.scrollTop}));\n     return {x:r.x+r.width/2,y:r.y+r.height/2};});\n   const prior=await pane.evaluate(e=>e.scrollTop);assert.ok(prior>0);await p.mouse.move(pt.x,pt.y);await p.mouse.wheel(0,-2000);await p.clock.runFor(200);\n   await p.waitForFunction(()=>document.querySelector(\"#side-shared\").scrollTop===0&&window.sharedLandmarkMotion.some(e=>e.type===\"wheel\"&&e.trusted)&&window.sharedLandmarkMotion.some(e=>e.type===\"scrollend\"&&e.trusted&&e.y===0));\n   await p.locator(\"#rail-search\").focus();await p.setViewportSize({width:320,height:460});await p.waitForSelector(\"#detail.rail-only\");\n   await p.locator(\"#rail-close\").press(\"Enter\");await p.waitForSelector(\"#detail:not(.rail-only)\");\n   assert.equal(await pane.evaluate(e=>e.scrollTop),0);assert.ok(await anchor.evaluate(e=>e.isConnected));\n   assert.equal(await p.evaluate(()=>document.activeElement.id),\"rail-toggle\");\n }else{\n   const next=p.locator('#rail-dms [data-thread]:not([data-thread=\"dm:eng\"])').first();\n   await next.waitFor();await next.press(\"Enter\");await p.waitForSelector(\"#detail:not(.rail-only)\");\n   await p.locator(\"#open-shared\").press(\"Enter\");await p.waitForSelector('.shelf-panel[aria-busy=\"false\"]');\n   await p.locator('.shelf-tab[data-category=\"links\"]').press(\"Enter\");\n   await pane.locator('.shelf-entry[data-event=\"101\"]').waitFor();assert.equal(await pane.evaluate(e=>e.scrollTop),0);\n   assert.equal(await anchor.evaluate(e=>e.isConnected),false);\n }\n assert.deepEqual(posts,[]);assert.equal(reads.filter(op=>op===\"media\").length,0);\n});\n");
+          NODE
+              run_group anchor7 7 '^(Shared Links retained exact landmark after Chats covers reader|Shared Links hidden landmark retires after|Shared Links · rotation reveals the retained row and a fresh cover remembers later movement)' tests/cloud_portal.cjs
+              git restore --worktree tests/cloud_portal.cjs
+              test "$(git hash-object tests/cloud_portal.cjs)" = cde198b18dbfd1c5911f9c8f38b7fa7eddc9fbad
+          node <<'NODE'
+          const fs=require("node:fs");let s=fs.readFileSync("tests/cloud_portal.cjs","utf8");for(const [a,b] of [["for(const [width,height] of [[320,340],[1180,280]])test(\"Shared Links · delayed passive pager preserves a newer wheel scroll at \"+width,async t=>{\n  const {p,state,page,current,posts,kept}=await passiveLinkIndex(t,width,\"pager\",{height,long:true});","for(const [width,height] of [[320,340],[1180,280]])test(\"Shared Links · delayed passive pager preserves a newer wheel scroll at \"+width,async t=>{\n  const {p,state,page,current,posts,kept}=await passiveLinkIndex(t,width,\"pager\",{height,long:true,wheel:true});"]]){if(s.split(a).length!==2)throw Error("invalid diagnostic anchor "+a.slice(0,80));s=s.replace(a,()=>b);}fs.writeFileSync("tests/cloud_portal.cjs",s);
+          NODE
+              run_group anchoradj10 10 '^Shared Links · (unchanged passive refresh retains exact source DOM|stale page cannot move focus after category switch|delayed passive pager preserves a newer wheel scroll|removed clipped source preserves deliberate pane scroll|formerly visible removed source reveals safe Links tab)' tests/cloud_portal.cjs
+              git restore --worktree tests/cloud_portal.cjs ;;
+            *) exit 2 ;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 4dda9c773f3be21e2fac5b6acca7d7aac42b8c5e
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
