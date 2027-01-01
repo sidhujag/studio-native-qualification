@@ -1,0 +1,66 @@
+diff --git a/tests/apps_find.cjs b/tests/apps_find.cjs
+--- a/tests/apps_find.cjs
++++ b/tests/apps_find.cjs
+@@ -3604,3 +3604,62 @@
+  console.log("PASS358_HELD_NEWER",JSON.stringify({width,before,beforeMove,newer,after,calls}));
+  assert.equal(after.clicks,0);assert.equal(after.text,newer.text,"Never resurrect the earlier held selection after newer trusted movement");assert.equal(after.collapsed,newer.collapsed);assert.ok(calls.every(d=>d.action==="catalog"));
+ });
++
++for(const width of [360,1180])test("Independent native catalog selection aperture diagnostic "+width,async t=>{
++ const {p,panel,directory,state,calls}=await mount(t,width,760,false,true,6000);
++ const items=[0,1,2].map(i=>({...state.app,id:"fictional-"+i,name:"Fictional planner "+i,provider:"Local reference",description:"Fictional local description "+i}));
++ state.hook=d=>d.action==="catalog"?{items,next:null,pins:[],discover:true}:null;
++ await directory();const rows=panel.locator(".ap-row"),current=rows.nth(1),caption=current.locator(".ap-catalog-source"),heading=panel.locator(".ap-heading");
++ await rows.nth(2).waitFor();await rows.first().focus();await p.keyboard.press("Tab");
++ assert.ok(await current.evaluate(e=>e===document.activeElement));
++ await p.evaluate(()=>{
++   window.nativeSelectionEvents=[];
++   for(const type of ["pointerdown","pointermove","pointerup","mousedown","mouseup","selectstart","selectionchange","dragstart","keydown","click"])
++     document.addEventListener(type,event=>{
++       if(!event.isTrusted||event.type==="pointermove"&&!event.buttons)return;
++       const s=getSelection(),target=event.target?.nodeType===Node.ELEMENT_NODE?event.target:null;
++       nativeSelectionEvents.push({type,buttons:event.buttons,key:event.key,pointer:event.pointerType,x:event.clientX,y:event.clientY,
++         text:s.toString(),target:target?.tagName,cls:target?.className});
++       if(event.type==="click"&&target?.closest(".ap-row")){event.preventDefault();event.stopImmediatePropagation();}
++     },true);
++ });
++ const sample=()=>current.evaluate(e=>{
++   const s=getSelection(),tag=n=>n?.nodeType===Node.TEXT_NODE?n.parentElement?.tagName:n?.tagName;
++   return {text:s.toString(),owns:e.contains(s.anchorNode)&&e.contains(s.focusNode),collapsed:s.isCollapsed,
++    a:s.anchorOffset,f:s.focusOffset,anchor:tag(s.anchorNode),focusNode:tag(s.focusNode),active:document.activeElement===e};
++ });
++ const css=await caption.evaluate(e=>{
++   const nodes=[];for(let n=e;n;n=n.parentElement){
++     const s=getComputedStyle(n);nodes.push({tag:n.tagName,cls:n.className,userSelect:s.userSelect,webkitUserSelect:s.webkitUserSelect,pointerEvents:s.pointerEvents,display:s.display});
++   }return {nodes,text:e.textContent};
++ });
++ console.log("NATIVE_SELECTION_CSS",JSON.stringify({width,css}));
++ async function gesture(label,target,mode){
++   await p.evaluate(()=>{getSelection().removeAllRanges();nativeSelectionEvents=[];});
++   const points=await target.evaluate((e,mode)=>{
++     const n=e.firstChild,range=new Range();range.setStart(n,0);range.setEnd(n,Math.min(n.length,5));const first=range.getBoundingClientRect();
++     range.setStart(n,Math.min(n.length-1,9));range.setEnd(n,Math.min(n.length,10));const last=range.getBoundingClientRect();
++     const row=e.closest(".ap-row"),x0=first.left+.3,x1=mode==="cross"?first.right-.1:last.right-.3;
++     const left=mode==="cross"?Math.max(0,row.getBoundingClientRect().left-7):x0;
++     const y=first.y+first.height/2,point=x=>{const el=document.elementFromPoint(x,y);return {x,hit:el?.tagName,cls:el?.className};};
++     return {left,right:x1,y,first:first.toJSON(),last:last.toJSON(),hits:[point(left),point(x1)]};
++   },mode);
++   await p.mouse.move(points.right,points.y);await p.mouse.down();
++   const down=await sample();await p.mouse.move(points.left,points.y,{steps:12});const moved=await sample();
++   await p.mouse.up();const after=await sample();
++   const events=await p.evaluate(()=>nativeSelectionEvents);
++   console.log("NATIVE_SELECTION_GESTURE",JSON.stringify({width,label,points,down,moved,after,events}));
++   assert.ok(events.some(e=>e.type==="pointerdown"&&e.pointer==="mouse")&&events.some(e=>e.type==="pointerup"&&e.pointer==="mouse"));
++   return after;
++ }
++ await gesture("same caption native",caption,"same");
++ await gesture("cross caption native",caption,"cross");
++ await gesture("ordinary heading native",heading,"same");
++ // Separate style-only diagnostic. Never synthesize a selection or alter
++ // production source; determine whether native button text selection is
++ // constrained by the WebKit default rather than passive redraw.
++ const style=await p.addStyleTag({content:".ap-list > .ap-row,.ap-list > .ap-row *{-webkit-user-select:text!important;user-select:text!important}"});
++ try{await current.focus();await gesture("same caption explicit selectable",caption,"same");await gesture("cross caption explicit selectable",caption,"cross");}
++ finally{await style.evaluate(e=>e.remove());}
++ assert.ok(calls.every(d=>d.action==="catalog"));
++});
