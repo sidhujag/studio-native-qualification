@@ -1,0 +1,222 @@
+name: Studio exact current Team task Refresh mounted
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1972-2dda-current-mounted.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium,webkit]
+        revision: [candidate]
+        lane: [mounted]
+        include:
+          - revision: candidate
+            head: 621c331d1662271b4f04061817e07f9b4d910a59
+            tree: 278f2183620e36955ef0237816ff3a17acfe2ca4
+            css: 95722aef57527eabcd427cfab9bb7ee2b4d8709d
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '1972'
+      LANE: ${{ matrix.lane }}
+      REVISION: ${{ matrix.revision }}
+      CSS_PIN: ${{ matrix.css }}
+      STUDIO_QUAL_HEAD: ${{ matrix.head }}
+      STUDIO_QUAL_TREE: ${{ matrix.tree }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object portal/style.css)" = "$CSS_PIN"
+          test "$(git -C source hash-object 'portal/app.js')" = '0e03ca7c9ff6110b5ccfb823f5add2df2f753014'
+          test "$(git -C source hash-object 'portal/ui.js')" = '1e9d3a85c90ad9377ecaf25e341cf91d2017aeec'
+          test "$(git -C source hash-object 'portal/worklog.js')" = '4a711f621f0a1225cf8c8992070dab65437469de'
+          test "$(git -C source hash-object 'portal/index.html')" = '11c5afc5236ab11af2fd4068ced1448d83e7831f'
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = '64d909ece5035482ffc6fc7c60661d02ce5c3708'
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test "$(git -C source hash-object 'vercel.json')" = '973aae0c07c81889adc4e1235eed28a25384c69c'
+          test -z "$(git -C source status --porcelain)"
+          cat > "$work/mounted.cjs" <<'JS'
+          
+          for(const [width,height,scale,dir,scheme,forcedColors] of [[390,760,1,"ltr","light","none"],[390,760,1,"ltr","dark","none"],[1180,800,1,"ltr","light","none"],[1180,800,1,"ltr","dark","none"],[320,760,2,"rtl","light","active"],[320,760,2,"rtl","dark","active"],[320,360,2,"rtl","dark","none"]])test("Mounted Team task Refresh native focus ink "+[width,height,scale,dir,scheme,forcedColors].join(" "),async t=>{
+           const {p,open,handlers,posts,reads}=await chatDesk(t,width,{wheel:true,rasterScreenshot:true});
+           const orig=handlers.worklog;
+           handlers.worklog=(...args)=>{const d=orig(...args);if(d.card)return d;const first=d.items[0];return {...d,search:args[3].get("search")||"",items:[first,{...first,key:"peer:30",title:"Read the exact brief",updated:first.updated-1}]};};
+           await p.setViewportSize({width,height});await p.emulateMedia({reducedMotion:"reduce",forcedColors,colorScheme:scheme});await p.evaluate(dir=>document.documentElement.dir=dir,dir);
+           await open();await p.evaluate(dir=>document.documentElement.dir=dir,dir);await p.click("#branches .task-jump");
+           const root=p.locator("#team-task"),scope=root.locator("#team-task-work");
+           await scope.locator(".task-title").waitFor();
+           const opener=root.getByRole("button",{name:"Member tasks for Sam",exact:true});
+           await opener.waitFor();assert.equal(await opener.innerText(),"Member tasks");
+           await opener.press("Enter");
+           const target=scope.locator(".task-page>.task-nav:first-child button.task-refresh:not(:has(svg))").filter({hasText:/^Refresh$/});
+           await target.waitFor();assert.equal(await target.innerText(),"Refresh");assert.equal(await target.locator("svg").count(),0);
+           const cards=scope.locator(".task-card");
+           assert.deepEqual(await cards.evaluateAll(es=>es.map(e=>e.dataset.key)),["peer:31","peer:30"]);
+           if(scale!==1)await root.evaluate((root,scale)=>{const els=[root,...root.querySelectorAll("*")].filter(e=>e instanceof HTMLElement),sizes=els.map(e=>parseFloat(getComputedStyle(e).fontSize));els.forEach((e,i)=>{e.style.setProperty("font-size",sizes[i]*scale+"px","important");e.style.setProperty("line-height","1.5","important");e.style.setProperty("letter-spacing",".12em","important");e.style.setProperty("word-spacing",".16em","important");});},scale);
+           await p.mouse.move(0,0);
+           await target.focus();await p.keyboard.press("Shift+Tab");await p.keyboard.press("Tab");assert.ok(await target.evaluate(e=>e===document.activeElement&&e.matches(":focus-visible")));
+           const sample=()=>target.evaluate(e=>{const root=e.closest("#team-task-work"),r=e.getBoundingClientRect(),s=getComputedStyle(e),h=e.parentElement.querySelector("strong"),b=h.getBoundingClientRect(),c=root.getBoundingClientRect();return {rect:r.toJSON(),pad:[s.paddingInlineStart,s.paddingInlineEnd],heading:{text:h.textContent,rect:b.toJSON()},row:e.parentElement.getBoundingClientRect().toJSON(),clip:c.toJSON(),scroll:root.scrollTop,hit:e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),cards:[...root.querySelectorAll(".task-card")].map(x=>({key:x.dataset.key,rect:x.getBoundingClientRect().toJSON()}))};});
+           await p.waitForTimeout(100);const initial=await sample();
+           if(scale>1&&(initial.rect.y<initial.clip.y+8||initial.rect.bottom>initial.clip.bottom-8)){
+             await p.mouse.move(Math.round(initial.clip.right-7),Math.round(initial.clip.y+initial.clip.height/2));
+             await p.mouse.wheel(0,Math.round(initial.rect.y+initial.rect.height/2-(initial.clip.y+initial.clip.height/2)));
+             await p.waitForTimeout(180);assert.ok(await target.evaluate(e=>e===document.activeElement&&e.matches(":focus-visible")));await p.mouse.move(0,0);
+           }
+           const final=await sample();const readsBefore=reads.filter(op=>op==="worklog").length;
+           const selector=".task-refresh";
+            const state=await target.evaluate(e=>{
+             const root=e.closest("#team-task"),r=e.getBoundingClientRect(),style=getComputedStyle(e);
+             const rgb=v=>(v.match(/[\d.]+/g)||[]).map(Number),lum=x=>x.slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0),ratio=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+             function bg(el){const layers=[];for(let n=el;n;n=n.parentElement){const c=rgb(getComputedStyle(n).backgroundColor);if(c.length<3)continue;layers.push(c);if((c[3]??1)===1)break;}let b=[255,255,255];for(const c of layers.reverse()){const a=c[3]??1;b=b.map((v,i)=>Math.round(c[i]*a+v*(1-a)));}return b;}
+             const labels=[...root.querySelectorAll("#team-task-close,.task-search button,.task-nav strong,.task-refresh,.task-card strong,.task-card .task-byline span,.task-card time,[data-work-control^=\"path:older:\"]")].map(label=>{
+              const own=e.contains(label),q=new Range(),w=document.createTreeWalker(label,NodeFilter.SHOW_TEXT),glyphs=[];
+              for(let n=w.nextNode();n;n=w.nextNode())for(const m of n.data.matchAll(/\S/gu)){
+               q.setStart(n,m.index);q.setEnd(n,m.index+m[0].length);
+               const fragments=[...q.getClientRects()].filter(g=>g.width>0&&g.height>0).map(g=>({rect:g.toJSON(),hit:label.contains(document.elementFromPoint(g.x+g.width/2,g.y+g.height/2))}));
+               glyphs.push({char:m[0],fragments,contrast:ratio(rgb(getComputedStyle(n.parentElement).color),bg(n.parentElement))});
+              }
+              return {own,text:label.textContent,bg:bg(label),glyphs};
+             });
+             return {rect:r.toJSON(),style:[style.outlineStyle,style.outlineWidth,style.outlineOffset],horizontal:[document.documentElement.scrollWidth-innerWidth,root.scrollWidth-root.clientWidth],labels};
+            });
+            assert.ok(state.style[0]!=="none"&&parseFloat(state.style[1])>=2);
+            assert.ok(state.horizontal.every(x=>x<=1),JSON.stringify(state.horizontal));
+            const own=state.labels.filter(l=>l.own);if(selector.includes(".task-card")||selector===".task-refresh"||selector==="[data-work-control^=\"path:older:\"]")assert.ok(own.length&&own.every(l=>l.glyphs.every(g=>g.fragments.length&&g.fragments.every(f=>f.hit))),JSON.stringify(own));
+            const paint=await p.screenshot({scale:"css",animations:"disabled"}),prior=await target.evaluate(e=>{const s=e.style.cssText;e.style.setProperty("outline","none","important");return s});
+            let bare;try{bare=await p.screenshot({scale:"css",animations:"disabled"});}finally{await target.evaluate((e,v)=>e.style.cssText=v,prior);}
+            const ink=await p.evaluate(async ({paint,bare,state})=>{
+             const decode=async bytes=>{const im=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:"image/png"})),canvas=new OffscreenCanvas(im.width,im.height),ctx=canvas.getContext("2d");ctx.drawImage(im,0,0);im.close();return ctx.getImageData(0,0,canvas.width,canvas.height);};
+             const f=await decode(paint),b=await decode(bare),pix=(im,x,y)=>Array.from(im.data.slice((y*im.width+x)*4,(y*im.width+x)*4+3)),lum=x=>x.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0),ratio=(x,y)=>(Math.max(lum(x),lum(y))+.05)/(Math.min(lum(x),lum(y))+.05),delta=(x,y)=>Math.max(...x.map((v,i)=>Math.abs(v-y[i])));
+             const labels=state.labels.map(l=>({text:l.text,own:l.own,glyphs:l.glyphs.map(g=>{
+              let original=0,replaced=0;const seen=new Set();
+              for(const fragment of g.fragments.filter(x=>x.hit)){const r=fragment.rect;
+               for(let y=Math.max(0,Math.ceil(r.top));y<Math.min(f.height,Math.floor(r.bottom));y++)for(let x=Math.max(0,Math.ceil(r.left));x<Math.min(f.width,Math.floor(r.right));x++){
+                const pos=y*f.width+x;if(seen.has(pos))continue;seen.add(pos);
+                const q=pix(b,x,y),p=pix(f,x,y);if(ratio(q,l.bg)>=3){original++;if(delta(q,p)>40)replaced++;}
+               }
+              }return {char:g.char,original,replaced};
+             })}));
+             const ring={top:0,bottom:0,left:0,right:0},r=state.rect;
+             for(let y=Math.max(0,Math.floor(r.top-6));y<Math.min(f.height,Math.ceil(r.bottom+6));y++)for(let x=Math.max(0,Math.floor(r.left-6));x<Math.min(f.width,Math.ceil(r.right+6));x++){
+              const q=pix(b,x,y),p=pix(f,x,y);if(ratio(q,p)<3||delta(q,p)<40)continue;
+              if(x>=r.left+r.width*.25&&x<r.right-r.width*.25){if(Math.abs(y-r.top)<6)ring.top++;if(Math.abs(y-r.bottom)<6)ring.bottom++;}
+              if(y>=r.top+r.height*.25&&y<r.bottom-r.height*.25){if(Math.abs(x-r.left)<6)ring.left++;if(Math.abs(x-r.right)<6)ring.right++;}
+             }
+             return {labels,ring};
+            },{paint:[...paint],bare:[...bare],state});
+          
+           console.log("PASS592_MOUNTED_REFRESH",JSON.stringify({width,height,scale,dir,scheme,forcedColors,initial,final,state,ink}));
+           assert.ok(final.hit&&state.style[0]!=="none"&&parseFloat(state.style[1])>=2&&state.horizontal.every(x=>x<=1),JSON.stringify({final,state}));
+           const focusedLabels=state.labels.filter(l=>l.own);
+           assert.ok(focusedLabels.length===1&&focusedLabels[0].text==="Refresh"&&focusedLabels[0].glyphs.every(g=>g.fragments.length&&g.fragments.every(f=>f.hit)&&g.contrast>=4.5),JSON.stringify(focusedLabels));
+           assert.ok(Object.values(ink.ring).every(n=>n>0),JSON.stringify(ink.ring));
+           assert.ok(ink.labels.filter(l=>l.own).every(l=>l.glyphs.every(g=>g.original>0)),JSON.stringify(ink));
+           assert.ok(ink.labels.every(l=>l.glyphs.every(g=>g.replaced===0)),JSON.stringify(ink));
+           // Genuine forward/reverse Tab to the existing member-filter control or first row.
+           await p.keyboard.press("Tab");assert.ok(await scope.evaluate(e=>e.contains(document.activeElement)&&document.activeElement.matches(".task-filter button,.task-card")&&document.activeElement.matches(":focus-visible")));
+           await p.keyboard.press("Shift+Tab");assert.ok(await target.evaluate(e=>e===document.activeElement&&e.matches(":focus-visible")));
+           assert.equal(reads.filter(op=>op==="worklog").length,readsBefore);assert.deepEqual(posts,[]);
+          });
+          JS
+          test "$(git hash-object "$work/mounted.cjs")" = ff57a8f5189f2ac0a11918aca72199a88d7cde6d
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          cat "$WORK/mounted.cjs" >> tests/cloud_portal.cjs
+          run_group current7 7 '^Mounted Team task Refresh native focus ink ' tests/cloud_portal.cjs
+          run_group adjacent2 2 '^Team tasks · list destinations begin with the visible label at ' tests/cloud_portal.cjs
+          git restore tests/cloud_portal.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" REVISION="$REVISION" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
