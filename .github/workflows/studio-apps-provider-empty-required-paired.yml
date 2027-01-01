@@ -1,0 +1,146 @@
+name: Studio paired provider required empty string schema
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-apps-provider-empty-required-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium,webkit]
+        lane: [baseline,candidate]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: 'provider_empty'
+      LANE: ${{ matrix.lane }}
+      STUDIO_QUAL_HEAD: dfd2819a80c82c686bf33de238362824944c0b89
+      STUDIO_QUAL_TREE: 8bf86cc563696dfb8a413e0e3a7df513f6312f98
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object 'portal/apps.js')" = '8ac8124b625e9899011720908a03d90de4c541bc'
+          test "$(git -C source hash-object 'portal/style.css')" = '4ce7e588a20c4b020092df59fbf73f59e1e3aaaa'
+          test "$(git -C source hash-object 'portal/apps.css')" = '1ce204c8e88e74d03699cadb291d4c4aa96a8762'
+          test "$(git -C source hash-object 'portal/participants.css')" = '4287fce40d5c09a24dd54c6e6307f8e4ca10ace8'
+          test "$(git -C source hash-object 'portal/ui.js')" = 'a06fb2a749b471f692083a69bb7135846b21ca64'
+          test "$(git -C source hash-object 'tests/apps_panel.cjs')" = 'e497a2830db91954b6af6ffb068dd302ed605723'
+          test "$(git -C source hash-object 'studio/app_mcp.py')" = '656f2505daa7a832133abfc71a9aa5796b054cc1'
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          node <<'NODE'
+          const fs=require("node:fs");
+          const path="portal/apps.js",pair=["  // The signed card schema requires the key, not nonempty text. Preserve an\n  // allowed empty required string, while leaving a blank optional input out.\n  const allowsEmpty=Boolean(textBytes&&required&&kind===\"string\"&&(schema.minLength??0)===0);","  // A required string needs the key, not necessarily nonempty text. Preserve\n  // an allowed empty value in ordinary schemas and signed cards; blank\n  // optional inputs are still omitted. Studio native operations keep their\n  // own required-input contract.\n  const allowsEmpty=Boolean((textBytes||!native)&&required&&kind===\"string\"&&(schema.minLength??0)===0);"];
+          if(process.env.LANE==="candidate"){
+            let s=fs.readFileSync(path,"utf8");
+            if(s.split(pair[0]).length!==2)throw Error("exact field hunk");
+            fs.writeFileSync(path,s.replace(pair[0],()=>pair[1]));
+          }
+          fs.appendFileSync("tests/apps_panel.cjs","\nfor(const width of [320,1180])test(\"Provider operation required blank values preserve advertised schema · \"+width,async t=>{\n const p=await mount(t,width,640);\n await p.evaluate(()=>{\n   fx.tool.inputSchema={type:\"object\",additionalProperties:false,properties:{\n     blank:{type:\"string\",title:\"Explicit blank\",minLength:0,maxLength:80},\n     ordinary:{type:\"string\",title:\"Blank by default\"},\n     note:{type:\"string\",title:\"Required note\",minLength:2},optional:{type:\"string\",title:\"Optional note\"}\n   },required:[\"blank\",\"ordinary\",\"note\"]};fx.open();\n });\n const blank=p.getByLabel(\"Explicit blank\",{exact:true}),ordinary=p.getByLabel(\"Blank by default\",{exact:true}),note=p.getByLabel(\"Required note\",{exact:true});\n const run=byName(p,\"Run privately\");await run.waitFor();\n await run.press(\"Enter\");assert.deepEqual(await calls(p,\"call\"),[]);\n await note.fill(\"x\");await run.press(\"Enter\");assert.deepEqual(await calls(p,\"call\"),[]);\n await note.fill(\"OK\");\n const valid=await p.locator(\".ap-form\").evaluate(form=>Array.from(form.querySelectorAll(\"input\")).map(e=>({name:e.ariaLabel,required:e.required,valid:e.validity.valid,value:e.value})));\n console.log(\"PROVIDER_EMPTY_REQUIRED\",JSON.stringify({width,valid}));\n assert.deepEqual(valid,[{name:\"Explicit blank\",required:false,valid:true,value:\"\"},{name:\"Blank by default\",required:false,valid:true,value:\"\"},{name:\"Required note\",required:true,valid:true,value:\"OK\"},{name:\"Optional note\",required:false,valid:true,value:\"\"}]);\n await run.press(\"Enter\");\n await p.getByText(\"Only you in Studio\").waitFor();\n assert.deepEqual((await calls(p,\"call\")).map(d=>d.arguments),[{blank:\"\",ordinary:\"\",note:\"OK\"}]);assert.deepEqual(await calls(p,\"share\"),[]);\n});\n");
+          NODE
+          if [ "$LANE" = candidate ]; then
+            test "$(git hash-object portal/apps.js)" = bb85f00b62079c6b96bed14102bea0f37ac52a0a
+          else
+            test "$(git hash-object portal/apps.js)" = 8ac8124b625e9899011720908a03d90de4c541bc
+          fi
+          test "$(git hash-object tests/apps_panel.cjs)" = 92ebf0b18b2c2064a8f19b61647af6d728c938e5
+          run_group provider_blank2 2 '^Provider operation required blank values preserve advertised schema · ' tests/apps_panel.cjs
+          run_group card_blank2 2 '^Interactive required blank strings follow the signed schema at ' tests/apps_panel.cjs
+          run_group draft032 2 '^Draft-03 standard form honors property-required booleans at ' tests/apps_panel.cjs
+          run_group provider_identity6 6 '^Provider operation form · (untitled empty key|exact duplicate field identity) ' tests/apps_panel.cjs
+          git restore --worktree portal/apps.js tests/apps_panel.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
