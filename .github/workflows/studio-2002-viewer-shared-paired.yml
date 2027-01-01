@@ -1,0 +1,209 @@
+name: "Studio viewer Shared Work exact passage paired"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-2002-viewer-shared-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        pair: [parent, candidate]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '2002'
+      LANE: current
+      PAIR: ${{ matrix.pair }}
+      STUDIO_QUAL_HEAD: ${{ matrix.pair == 'parent' && '082f508940c645035f02c911c9080021828a6553' || '0af7cca060ba754b2cd1f7d22713375381cdc91e' }}
+      STUDIO_QUAL_TREE: ${{ matrix.pair == 'parent' && '301fa4c1408d91cd7efeb53c42642b0d2844c8b1' || '3f5cd2a8614f66e8f54bbcca18d8134f90dc402b' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact native selection and current row move
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object portal/ui.js)" = 1e9d3a85c90ad9377ecaf25e341cf91d2017aeec
+          test "$(git -C source hash-object portal/style.css)" = 8c8fb50c6ca1158f546c839093a6aa2daa676e85
+          test "$(git -C source hash-object portal/portraits.css)" = 66f660023eb869adb2e914c38f162a2f4ca92682
+          test "$(git -C source hash-object portal/portrait-image.js)" = 49551ac571a4b17f1a852689f4492fb615eab9db
+          test "$(git -C source hash-object portal/portraits.js)" = dd0d5b92aaf221f121f5b903336f77e866a6b0e5
+          test "$(git -C source hash-object portal/index.html)" = 15a0fa1149787002509d4e132d6914cb9cf16d55
+          test "$(git -C source hash-object tests/support/portal_headers.cjs)" = c09cd8f4803cfc937df2dee38041bc63ac7f8a26
+          test "$(git -C source hash-object tests/support/draft_reader.cjs)" = 9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0
+          test "$(git -C source hash-object tests/cloud_portal.cjs)" = fa1664ebd7a2ab9a7819abf11aa09cead8f259cb
+          if [ "$PAIR" = parent ]; then
+            test "$(git -C source hash-object portal/app.js)" = c22d0d7bb51e8fe307fe9e82edc2e111284b6df8
+            test ! -e source/tests/viewer_shared_selection_model_static.cjs
+            test ! -e source/tests/viewer_shared_selection_reorder_static.cjs
+            GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin 0af7cca060ba754b2cd1f7d22713375381cdc91e
+            git -C source show FETCH_HEAD:tests/viewer_shared_selection_model_static.cjs > "$work/viewer_shared_selection_model_static.cjs"
+            test "$(git hash-object "$work/viewer_shared_selection_model_static.cjs")" = 096fcfb839264c60673576b0dfb05e3ff5ba50a4
+            git -C source show FETCH_HEAD:tests/viewer_shared_selection_reorder_static.cjs > "$work/viewer_shared_selection_reorder_static.cjs"
+            test "$(git hash-object "$work/viewer_shared_selection_reorder_static.cjs")" = 2065a02753dacece759107b07650d3e801c8646e
+          else
+            test "$(git -C source hash-object portal/app.js)" = 5586d265d5d84463a28bdd25a8e6ae97c9e794f9
+            test "$(git -C source hash-object tests/viewer_shared_selection_model_static.cjs)" = 096fcfb839264c60673576b0dfb05e3ff5ba50a4
+            test "$(git -C source hash-object tests/viewer_shared_selection_reorder_static.cjs)" = 2065a02753dacece759107b07650d3e801c8646e
+          fi
+          cat > "$work/selection-fixture.cjs" <<'FIXTURE'
+          
+          // Qualification-only: passive mounted viewer Shared Work selection on actual render/poll.
+          for(const width of [320,1180])for(const backward of [false,true])for(const mode of ["moved title","changed row order","changed caption","unrelated passage","equal projection"])
+          test("Pass646 mounted viewer exact passage "+width+" "+(backward?"backward":"forward")+" "+mode,async t=>{
+            const {p,open,handlers,posts,reads}=await portal(t,{role:"viewer",width}),snapshot=handlers.snapshot();
+            snapshot.activity=[{id:122,member_id:"eng",kind:"progress",at:now-45}];
+            snapshot.projects=[{id:5,lead_id:"eng",title:"Fictional design review",status:"in_review",updated_at:now-10}];
+            snapshot.cases=[{id:5,lead_id:"dev-1",title:"Fictional shared evidence",status:"checking",updated_at:now-50}];
+            handlers.snapshot=()=>snapshot;
+            await pauseBeforeOpen(p,2);await open("/#activity");
+            const row=p.locator('#jobs [data-shared-row="case:5"]');
+            await row.waitFor();await row.evaluate(e=>{e.scrollIntoView({block:"center",behavior:"instant"});e.focus({preventScroll:true});});
+            const prior=await p.evaluate(({backward,mode})=>{
+              const list=document.getElementById("jobs"),project=list.querySelector('[data-shared-row="project:5"]'),
+                target=list.querySelector('[data-shared-row="case:5"]'),outside=document.querySelector('#timeline [data-shared-row="event:122"]');
+              const a=project.querySelector("strong").firstChild,b=target.querySelector("strong").firstChild,x=outside.querySelector("strong").firstChild;
+              const start=mode==="changed row order"?a:mode==="unrelated passage"?x:b;
+              const end=mode==="unrelated passage"?x:b,from=mode==="changed caption"?b.data.lastIndexOf("checking"):1,
+                to=mode==="changed caption"?b.length:Math.min(10,end.length),s=document.getSelection();
+              if(backward)s.setBaseAndExtent(end,to,start,from);else s.setBaseAndExtent(start,from,end,to);
+              window.heldViewerPassage={project,target,outside,anchor:s.anchorNode,focus:s.focusNode,a:s.anchorOffset,f:s.focusOffset,copy:s.toString(),direction:s.direction};
+              return {text:s.toString(),nonempty:!s.isCollapsed,focus:target===document.activeElement,order:[...list.children].map(r=>r.dataset.sharedRow)};
+            },{backward,mode});
+            assert.ok(prior.nonempty&&prior.text&&prior.focus,JSON.stringify(prior));
+            assert.deepEqual(prior.order,["project:5","case:5"]);
+            if(mode==="changed caption")assert.equal(prior.text,"checking");
+            const before=reads.filter(x=>x==="snapshot").length;
+            if(mode==="changed caption")snapshot.cases[0].status="checked";
+            else if(mode!=="equal projection")snapshot.cases[0].updated_at=now-1;
+            await passiveReadingPulse(p);
+            const after=await p.evaluate(()=>{
+              const h=heldViewerPassage,s=document.getSelection(),list=document.getElementById("jobs");
+              return {text:s.toString(),collapsed:s.isCollapsed,direction:s.direction,exact:s.anchorNode===h.anchor&&s.focusNode===h.focus&&s.anchorOffset===h.a&&s.focusOffset===h.f,
+                order:[...list.children].map(r=>r.dataset.sharedRow),focus:document.activeElement?.dataset.sharedRow,
+                sameRows:list.contains(h.project)&&list.contains(h.target),outside:h.outside.isConnected};
+            });
+            console.log("PASS646_MOUNTED",JSON.stringify({width,backward,mode,prior,after}));
+            assert.equal(reads.filter(x=>x==="snapshot").length,before+1);
+            assert.deepEqual([...new Set(reads)].sort(),["session","snapshot"]);assert.deepEqual(posts,[]);
+            assert.deepEqual(after.order,["changed caption","equal projection"].includes(mode)?["project:5","case:5"]:["case:5","project:5"]);
+            assert.equal(after.focus,"case:5");
+            assert.equal(after.sameRows,mode!=="changed caption");assert.equal(after.outside,true);
+            if(["changed row order","changed caption"].includes(mode))assert.ok(after.collapsed&&!after.text,"Changed copied passage must clear");
+            else assert.ok(after.exact&&!after.collapsed&&after.text===prior.text,"Unchanged exact Text passage must remain selected");
+          });
+          FIXTURE
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap" rc=0
+            echo "BROWSER_GROUP_START $ENGINE $PAIR $label $count"
+            node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" || rc=$?
+            if ! node - "$log" "$count" "$label" "$rc" <<'CHECK'
+          const fs=require("node:fs"),assert=require("node:assert/strict"),[log,count,label,rc]=process.argv.slice(2);
+          const text=fs.readFileSync(log,"utf8"),n=key=>Number(text.match(new RegExp("^# "+key+" (\\d+)$","m"))?.[1]);
+          assert.equal(n("tests"),Number(count));assert.equal(n("cancelled"),0);assert.equal(n("skipped"),0);assert.equal(n("todo"),0);
+          assert.equal(n("pass")+n("fail"),Number(count));
+          if(process.env.PAIR==="candidate"){assert.equal(Number(rc),0);assert.equal(n("fail"),0);}
+          else{
+            assert.equal(Number(rc),1);assert.ok(n("fail")>0);
+            const failures=text.split(/^not ok \d+ - /m).slice(1);
+            assert.equal(failures.length,n("fail"));
+            for(const failure of failures){
+              const caseName=failure.split("\n")[0];
+              assert.match(caseName,label==="model"?/Viewer Shared exact selected passage model/:label==="mounted"?/Pass646 mounted viewer exact passage .* (moved title|changed row order|changed caption)$/:/Viewer Shared selected passage reorder .* (moved title|cross-row changed order|changed status caption)$/);
+              assert.match(failure,/AssertionError/);
+              if(label!=="model")assert.match(failure,/Changed copied passage must clear|Unchanged exact.*must remain selected/);
+            }
+          }
+          console.log("BROWSER_GROUP_PASS",process.env.ENGINE,process.env.PAIR,label,"pass",n("pass"),"fail",n("fail"));
+          CHECK
+            then failed=1; fi
+          }
+          printf '\n\n' >> tests/cloud_portal.cjs
+          cat "$WORK/selection-fixture.cjs" >> tests/cloud_portal.cjs
+          if [ "$PAIR" = parent ]; then
+            cp "$WORK/viewer_shared_selection_model_static.cjs" tests/
+            cp "$WORK/viewer_shared_selection_reorder_static.cjs" tests/
+          fi
+          run_group model 22 '^Viewer Shared exact selected passage model ' tests/viewer_shared_selection_model_static.cjs
+          run_group detached 28 '^Viewer Shared selected passage reorder ' tests/viewer_shared_selection_reorder_static.cjs
+          run_group mounted 20 '^Pass646 mounted viewer exact passage ' tests/cloud_portal.cjs
+          if [ "$PAIR" = parent ]; then
+            rm tests/viewer_shared_selection_model_static.cjs tests/viewer_shared_selection_reorder_static.cjs
+          fi
+          git checkout -- tests/cloud_portal.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" PAIR="$PAIR" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
