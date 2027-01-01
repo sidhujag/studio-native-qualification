@@ -1,0 +1,14 @@
+{
+  "base": "f8d641244c9241fcc80b7074895bcbd87d1b962f",
+  "tree": "a9ca94d0e10f0bbdf3785209a16f9b7f10bf69cb",
+  "patch": {
+    "path": "studio/org_peer_resources.py",
+    "pre": "9f0f401d3da8320b02477a01204061579c737d24",
+    "post": "c961a7dbbcc92a902eebc512c20e620e483ffa70",
+    "old": "actor_only=action in (\"catalog\",\"knowledge\")",
+    "new": "actor_only=action in (\"catalog\",\"knowledge\",\"services\",\"preview\",\"request\",\"result\")"
+  },
+  "fixture": "/agent_notes/studio-service-point-scope-test.py",
+  "fixtureSha": "31d28c2c676c4c5093786cec543ac88a6a7439b7",
+  "workflow": "/agent_notes/studio-service-point-scope-native.yml"
+}
