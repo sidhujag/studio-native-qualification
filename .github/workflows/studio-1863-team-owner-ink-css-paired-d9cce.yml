@@ -1,0 +1,231 @@
+name: Studio exact Team owner glyph clipping matched native qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1863-team-owner-ink-css-paired-d9cce.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: d9cceaf6474cbd33192a6966f122acb47454c26c
+  STUDIO_QUAL_TREE: 80e2dacdbc2915e6aebfccf94ec3e45e7ded68aa
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [baseline, candidate]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-apps-parcel.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact isolated exact published candidate only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = 80e2dacdbc2915e6aebfccf94ec3e45e7ded68aa
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = 2bb34e4da6e9d3a734117da96a3fc92adb29d22f
+          test "$(git -C source hash-object 'tests/support/static_raster.cjs')" = 85fca9fc0c0b16ecac74cf586baf497d571a8216
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = c09cd8f4803cfc937df2dee38041bc63ac7f8a26
+          test "$(git -C source hash-object 'portal/app.js')" = 51974901e7ee4e1fed8011d870b4fbae0c3316b7
+          test "$(git -C source hash-object 'portal/ui.js')" = a06fb2a749b471f692083a69bb7135846b21ca64
+          test "$(git -C source hash-object 'portal/style.css')" = 4ce7e588a20c4b020092df59fbf73f59e1e3aaaa
+          test "$(git -C source hash-object 'portal/index.html')" = c8b31276ee47fe71132b7a27a435086a2ffc05e3
+          test "$(git -C source hash-object 'portal/team-board.css')" = 742da47f78fe6bfaf9c16567e1ffd6723fd5f118
+          test "$(git -C source hash-object 'portal/team-board.js')" = 7d8d371326c265b2dbed194f24295a86a3c0329d
+          test "$(git -C source hash-object 'vercel.json')" = 973aae0c07c81889adc4e1235eed28a25384c69c
+          # Exact previously successful test-only adapter from the qualification repo.
+          # It runs exclusively on this authorized disposable runner, below the same
+          # egress isolation. It does not alter the candidate or test assertions.
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 80e2dacdbc2915e6aebfccf94ec3e45e7ded68aa
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PUBLISHED_PRODUCT $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p=Path("tests/cloud_portal.cjs")
+          source=p.read_text()
+          edits=[{"old":"\nfor(const [width,height] of [[320,340],[480,300],[568,300],[820,360]])\ntest(\"Team visibility · enlarged account, task and both clocks are readable at \"+width+\"×\"+height,async t=>{\n  const {p,user,members,cards,data,ready}=await boardDesk(t,width);\n  user.email=\"testing-a-very-long-name-to-cover-the-account-layout@example.invalid\";\n  for(const [i,name] of [[2,\"李明\"],[8,\"王明\"],[9,\"李华\"]])Object.assign(members[i],{name,portrait:\"\"});\n  members[3].name=\"Alex Chen\";members[5].name=\"Jamie Reed\";\n  const lane=data.lanes.find(g=>g.id===\"attention\");\n  Object.assign(cards[1],{title:\"Check build evidence\",assignees:[\"dev-2\",\"com1\"],assignee_count:2,updated:now-3,reported_at:now-7200});\n  lane.items.push({...cards[1],key:\"peer:99\",assignees:[\"mk1\",\"mk2\"]});lane.count++;\n  await p.setViewportSize({width,height});await ready();\n  const failures=await p.evaluate(({email,role})=>{\n    const sizes=[...document.querySelectorAll(\".mast *,#team-summary *,#team-chat *,#directory .roster-mode *,#team-board *\")]\n      .map(el=>[el,parseFloat(getComputedStyle(el).fontSize)]);","ne":"\nfor(const [width,height] of [[320,340],[480,300],[568,300],[820,360]])\ntest(\"Team visibility · enlarged account, task and both clocks are readable at \"+width+\"×\"+height,async t=>{\n  const {p,user,members,cards,data,ready}=await boardDesk(t,width,{rasterScreenshot:true});\n  user.email=\"testing-a-very-long-name-to-cover-the-account-layout@example.invalid\";\n  for(const [i,name] of [[2,\"李明\"],[8,\"王明\"],[9,\"李华\"]])Object.assign(members[i],{name,portrait:\"\"});\n  members[3].name=\"Alex Chen\";members[5].name=\"Jamie Reed\";\n  const lane=data.lanes.find(g=>g.id===\"attention\");\n  Object.assign(cards[1],{title:\"Check build evidence\",assignees:[\"dev-2\",\"com1\"],assignee_count:2,updated:now-3,reported_at:now-7200});\n  lane.items.push({...cards[1],key:\"peer:99\",assignees:[\"mk1\",\"mk2\"]});lane.count++;\n  await p.setViewportSize({width,height});await ready();await pauseAfterSetup(p);\n  const failures=await p.evaluate(({email,role})=>{\n    const sizes=[...document.querySelectorAll(\".mast *,#team-summary *,#team-chat *,#directory .roster-mode *,#team-board *\")]\n      .map(el=>[el,parseFloat(getComputedStyle(el).fontSize)]);"},{"old":"        r.top<region.bottom&&r.bottom>region.top))errors.push([expected,\"hidden or overlapping\"]);\n      regions.push(region);\n      if(!el.closest(\".mast\"))scrollBy({top:box.top+(box.height-innerHeight)/2,behavior:\"instant\"});\n      let left=0,top=0,right=innerWidth,bottom=innerHeight;\n      for(let e=el;e;e=e.parentElement){\n        const s=getComputedStyle(e),r=e.getBoundingClientRect();\n        if(s.visibility!==\"visible\"||s.opacity===\"0\")errors.push(expected+\" hidden\");\n        if(s.overflowX!==\"visible\"){left=Math.max(left,r.left+e.clientLeft);right=Math.min(right,r.left+e.clientLeft+e.clientWidth);}\n        if(s.overflowY!==\"visible\"){top=Math.max(top,r.top+e.clientTop);bottom=Math.min(bottom,r.top+e.clientTop+e.clientHeight);}\n      }\n      const exposed=r=>r.width>0&&r.height>0&&r.left>=left-1&&r.right<=right+1&&r.top>=top-1&&r.bottom<=bottom+1&&\n        el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));","ne":"        r.top<region.bottom&&r.bottom>region.top))errors.push([expected,\"hidden or overlapping\"]);\n      regions.push(region);\n      if(!el.closest(\".mast\"))scrollBy({top:box.top+(box.height-innerHeight)/2,behavior:\"instant\"});\n      const paint=el.matches(\".team-objective,.team-owner b\");\n      let left=0,top=0,right=innerWidth,bottom=innerHeight;\n      for(let e=el;e;e=e.parentElement){\n        const s=getComputedStyle(e),r=e.getBoundingClientRect();\n        if(s.visibility!==\"visible\"||s.opacity===\"0\")errors.push(expected+\" hidden\");\n        if(s.overflowX!==\"visible\"){left=Math.max(left,r.left+e.clientLeft);right=Math.min(right,r.left+e.clientLeft+e.clientWidth);}\n        // These compact labels use tight line height. Range includes blank\n        // ascent/descent beyond the label's clip; compare its actual ink below.\n        if(s.overflowY!==\"visible\"&&(!paint||e!==el)){top=Math.max(top,r.top+e.clientTop);bottom=Math.min(bottom,r.top+e.clientTop+e.clientHeight);}\n      }\n      const exposed=r=>r.width>0&&r.height>0&&r.left>=left-1&&r.right<=right+1&&r.top>=top-1&&r.bottom<=bottom+1&&\n        el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));"},{"old":"      const owners=el.querySelectorAll(\":scope > bdi\");\n      const text=owners.length>1?[...owners].map(e=>e.innerText).join(\" \"):el.innerText.trim();\n      if(text!==expected||owners.length>1&&el.textContent!==expected||\n         el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1)errors.push([expected,text,el.textContent]);\n      for(let n=walker.nextNode();n;n=walker.nextNode()){\n        if(!n.parentElement.getClientRects().length)continue;\n        for(const {index,0:char} of n.data.matchAll(/\\S/gu)){","ne":"      const owners=el.querySelectorAll(\":scope > bdi\");\n      const text=owners.length>1?[...owners].map(e=>e.innerText).join(\" \"):el.innerText.trim();\n      if(text!==expected||owners.length>1&&el.textContent!==expected||\n         el.scrollWidth>el.clientWidth+1||!paint&&el.scrollHeight>el.clientHeight+1)errors.push([expected,text,el.textContent]);\n      for(let n=walker.nextNode();n;n=walker.nextNode()){\n        if(!n.parentElement.getClientRects().length)continue;\n        for(const {index,0:char} of n.data.matchAll(/\\S/gu)){"},{"old":"    return errors;\n  },{email:user.email,role:user.role});\n  assert.deepEqual(failures,[]);\n  for(const name of [/Alex Chen & Jamie Reed/,/王明 & 李华/])\n    assert.equal(await p.locator(\"#team-board\").getByRole(\"button\",{name}).count(),1);\n});","ne":"    return errors;\n  },{email:user.email,role:user.role});\n  assert.deepEqual(failures,[]);\n  const {rasterChange}=require(\"./support/static_raster.cjs\");\n  async function ink(target){\n    // Scroll the page only, exactly as the geometric checks do. Capture\n    // the actual painted glyphs, an unclipped same-layout reference, and\n    // the same region with only the text made transparent.\n    const measure=()=>target.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);return {box:el.getBoundingClientRect().toJSON(),pieces:[...range.getClientRects()].map(r=>r.toJSON()),scroll:scrollY};});\n    await target.evaluate(el=>{const r=el.getBoundingClientRect();scrollBy({top:r.top+(r.height-innerHeight)/2,behavior:\"instant\"});});\n    const before=await measure();assert.ok(before.pieces.length&&before.pieces.every(r=>r.width>0&&r.height>0));\n    const region={left:Math.max(0,Math.floor(Math.min(...before.pieces.map(r=>r.left)))-2),right:Math.min(width,Math.ceil(Math.max(...before.pieces.map(r=>r.right)))+2),\n      top:Math.max(0,Math.floor(Math.min(...before.pieces.map(r=>r.top)))-2),bottom:Math.min(height,Math.ceil(Math.max(...before.pieces.map(r=>r.bottom)))+2)};\n    const shot=()=>controlPixels(p,p,{animations:\"disabled\"}),shown=await shot();\n    const properties=[\"overflow\",\"-webkit-line-clamp\",\"-webkit-text-fill-color\"];\n    const saved=await target.evaluate((el,properties)=>[el,...el.querySelectorAll(\"bdi\")].map(e=>properties.map(name=>[name,e.style.getPropertyValue(name),e.style.getPropertyPriority(name)])),properties);\n    const style=async mode=>target.evaluate((el,{mode,saved})=>[el,...el.querySelectorAll(\"bdi\")].forEach((e,i)=>{\n      for(const [name,value,priority] of saved[i]){if(value)e.style.setProperty(name,value,priority);else e.style.removeProperty(name);}\n      if(mode===\"reference\"){e.style.setProperty(\"overflow\",\"visible\",\"important\");e.style.setProperty(\"-webkit-line-clamp\",\"none\",\"important\");}\n      if(mode===\"blank\")e.style.setProperty(\"-webkit-text-fill-color\",\"transparent\",\"important\");\n    }),{mode,saved});\n    let reference,blank,after;\n    try{await style(\"reference\");after=await measure();reference=await shot();await style(\"blank\");blank=await shot();}\n    finally{await style(\"restore\");}\n    const sameLayout=JSON.stringify(before)===JSON.stringify(after),unclipped=await rasterChange(p,shown,reference,region),positive=await rasterChange(p,shown,blank,region);\n    return {sameLayout,unclipped,positive};\n  }\n  const selectors=['[data-task-key=\"peer:32\"] .team-objective',\n    ...[32,99].flatMap(id=>[1,2].map(index=>'[data-task-key=\"peer:'+id+'\"] .team-owner b > bdi:nth-of-type('+index+')'))];\n  for(const selector of selectors){\n    const paint=await ink(p.locator(selector));\n    assert.ok(paint.sameLayout&&paint.unclipped.sameSize&&!paint.unclipped.alphaChanged&&paint.unclipped.insideChanged===0&&\n      paint.positive.sameSize&&paint.positive.insideChanged>3&&paint.positive.insideMaxRGB>=24,JSON.stringify({selector,paint}));\n  }\n  // This comparator must reject an actual shortened title, not merely\n  // accept all vertical Range overhang. The compact title has two lines.\n  if(width===320){\n    const title=p.locator(selectors[0]),original=await title.evaluate(e=>[e.style.getPropertyValue(\"-webkit-line-clamp\"),e.style.getPropertyPriority(\"-webkit-line-clamp\")]);\n    try{await title.evaluate(e=>e.style.setProperty(\"-webkit-line-clamp\",\"1\",\"important\"));\n      const paint=await ink(title);assert.ok(!paint.sameLayout||paint.unclipped.insideChanged>0,JSON.stringify(paint));}\n    finally{await title.evaluate((e,[value,priority])=>{if(value)e.style.setProperty(\"-webkit-line-clamp\",value,priority);else e.style.removeProperty(\"-webkit-line-clamp\");},original);}\n    // An adjacent visible name must not hide the loss of this exact owner.\n    const owner=p.locator(selectors[2]),fill=await owner.evaluate(e=>[e.style.getPropertyValue(\"-webkit-text-fill-color\"),e.style.getPropertyPriority(\"-webkit-text-fill-color\")]);\n    try{await owner.evaluate(e=>e.style.setProperty(\"-webkit-text-fill-color\",\"transparent\",\"important\"));\n      const paint=await ink(owner);assert.ok(paint.sameLayout&&paint.positive.sameSize&&paint.positive.insideChanged===0,JSON.stringify(paint));}\n    finally{await owner.evaluate((e,[value,priority])=>{if(value)e.style.setProperty(\"-webkit-text-fill-color\",value,priority);else e.style.removeProperty(\"-webkit-text-fill-color\");},fill);}\n  }\n  for(const name of [/Alex Chen & Jamie Reed/,/王明 & 李华/])\n    assert.equal(await p.locator(\"#team-board\").getByRole(\"button\",{name}).count(),1);\n});"},{"old":"  async function ink(target){\n    // Scroll the page only, exactly as the geometric checks do. Capture\n    // the actual painted glyphs, an unclipped same-layout reference, and\n    // the same region with only the text made transparent.\n    const measure=()=>target.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);return {box:el.getBoundingClientRect().toJSON(),pieces:[...range.getClientRects()].map(r=>r.toJSON()),scroll:scrollY};});\n    await target.evaluate(el=>{const r=el.getBoundingClientRect();scrollBy({top:r.top+(r.height-innerHeight)/2,behavior:\"instant\"});});\n    const before=await measure();assert.ok(before.pieces.length&&before.pieces.every(r=>r.width>0&&r.height>0));\n    const region={left:Math.max(0,Math.floor(Math.min(...before.pieces.map(r=>r.left)))-2),right:Math.min(width,Math.ceil(Math.max(...before.pieces.map(r=>r.right)))+2),\n      top:Math.max(0,Math.floor(Math.min(...before.pieces.map(r=>r.top)))-2),bottom:Math.min(height,Math.ceil(Math.max(...before.pieces.map(r=>r.bottom)))+2)};\n    const shot=()=>controlPixels(p,p,{animations:\"disabled\"}),shown=await shot();\n    const properties=[\"overflow\",\"-webkit-line-clamp\",\"-webkit-text-fill-color\"];\n    const saved=await target.evaluate((el,properties)=>[el,...el.querySelectorAll(\"bdi\")].map(e=>properties.map(name=>[name,e.style.getPropertyValue(name),e.style.getPropertyPriority(name)])),properties);\n    const style=async mode=>target.evaluate((el,{mode,saved})=>[el,...el.querySelectorAll(\"bdi\")].forEach((e,i)=>{\n      for(const [name,value,priority] of saved[i]){if(value)e.style.setProperty(name,value,priority);else e.style.removeProperty(name);}\n      if(mode===\"reference\"){e.style.setProperty(\"overflow\",\"visible\",\"important\");e.style.setProperty(\"-webkit-line-clamp\",\"none\",\"important\");}\n      if(mode===\"blank\")e.style.setProperty(\"-webkit-text-fill-color\",\"transparent\",\"important\");\n    }),{mode,saved});\n    let reference,blank,after;\n    try{await style(\"reference\");after=await measure();reference=await shot();await style(\"blank\");blank=await shot();}\n    finally{await style(\"restore\");}\n    const sameLayout=JSON.stringify(before)===JSON.stringify(after),unclipped=await rasterChange(p,shown,reference,region),positive=await rasterChange(p,shown,blank,region);\n    return {sameLayout,unclipped,positive};\n  }\n  const selectors=['[data-task-key=\"peer:32\"] .team-objective',\n    ...[32,99].flatMap(id=>[1,2].map(index=>'[data-task-key=\"peer:'+id+'\"] .team-owner b > bdi:nth-of-type('+index+')'))];\n  for(const selector of selectors){\n    const paint=await ink(p.locator(selector));\n    assert.ok(paint.sameLayout&&paint.unclipped.sameSize&&!paint.unclipped.alphaChanged&&paint.unclipped.insideChanged===0&&\n      paint.positive.sameSize&&paint.positive.insideChanged>3&&paint.positive.insideMaxRGB>=24,JSON.stringify({selector,paint}));\n  }\n  // This comparator must reject an actual shortened title, not merely\n  // accept all vertical Range overhang. The compact title has two lines.\n  if(width===320){\n    const title=p.locator(selectors[0]),original=await title.evaluate(e=>[e.style.getPropertyValue(\"-webkit-line-clamp\"),e.style.getPropertyPriority(\"-webkit-line-clamp\")]);\n    try{await title.evaluate(e=>e.style.setProperty(\"-webkit-line-clamp\",\"1\",\"important\"));\n      const paint=await ink(title);assert.ok(!paint.sameLayout||paint.unclipped.insideChanged>0,JSON.stringify(paint));}\n    finally{await title.evaluate((e,[value,priority])=>{if(value)e.style.setProperty(\"-webkit-line-clamp\",value,priority);else e.style.removeProperty(\"-webkit-line-clamp\");},original);}\n    // An adjacent visible name must not hide the loss of this exact owner.\n    const owner=p.locator(selectors[2]),fill=await owner.evaluate(e=>[e.style.getPropertyValue(\"-webkit-text-fill-color\"),e.style.getPropertyPriority(\"-webkit-text-fill-color\")]);\n    try{await owner.evaluate(e=>e.style.setProperty(\"-webkit-text-fill-color\",\"transparent\",\"important\"));\n      const paint=await ink(owner);assert.ok(paint.sameLayout&&paint.positive.sameSize&&paint.positive.insideChanged===0,JSON.stringify(paint));}\n    finally{await owner.evaluate((e,[value,priority])=>{if(value)e.style.setProperty(\"-webkit-text-fill-color\",value,priority);else e.style.removeProperty(\"-webkit-text-fill-color\");},fill);}\n  }\n","ne":"  async function ink(target){\n    // Scroll the page only, exactly as the geometric checks do. Capture\n    // the actual painted glyphs, an unclipped same-layout reference, and\n    // the same region with only the text made transparent.\n    const measure=()=>target.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);return {box:el.getBoundingClientRect().toJSON(),pieces:[...range.getClientRects()].map(r=>r.toJSON()),scroll:scrollY};});\n    await target.evaluate(el=>{const r=el.getBoundingClientRect();scrollBy({top:r.top+(r.height-innerHeight)/2,behavior:\"instant\"});});\n    const before=await measure();assert.ok(before.pieces.length&&before.pieces.every(r=>r.width>0&&r.height>0));\n    const region={left:Math.max(0,Math.floor(Math.min(...before.pieces.map(r=>r.left)))-2),right:Math.min(width,Math.ceil(Math.max(...before.pieces.map(r=>r.right)))+2),\n      top:Math.max(0,Math.floor(Math.min(...before.pieces.map(r=>r.top)))-2),bottom:Math.min(height,Math.ceil(Math.max(...before.pieces.map(r=>r.bottom)))+2)};\n    const shot=()=>p.screenshot({animations:\"disabled\",caret:\"hide\",scale:\"css\"}),shown=await shot();\n    const properties=[\"overflow\",\"-webkit-line-clamp\",\"-webkit-text-fill-color\"];\n    const saved=await target.evaluate((el,properties)=>[el,...el.querySelectorAll(\"bdi\")].map(e=>properties.map(name=>[name,e.style.getPropertyValue(name),e.style.getPropertyPriority(name)])),properties);\n    const style=async mode=>target.evaluate((el,{mode,saved})=>[el,...el.querySelectorAll(\"bdi\")].forEach((e,i)=>{\n      for(const [name,value,priority] of saved[i]){if(value)e.style.setProperty(name,value,priority);else e.style.removeProperty(name);}\n      if(mode===\"reference\"){e.style.setProperty(\"overflow\",\"visible\",\"important\");e.style.setProperty(\"-webkit-line-clamp\",\"none\",\"important\");}\n      if(mode===\"blank\")e.style.setProperty(\"-webkit-text-fill-color\",\"transparent\",\"important\");\n    }),{mode,saved});\n    let reference,blank,after;\n    try{await style(\"reference\");after=await measure();reference=await shot();await style(\"blank\");blank=await shot();}\n    finally{await style(\"restore\");}\n    const sameLayout=JSON.stringify(before)===JSON.stringify(after),unclipped=await rasterChange(p,shown,reference,region),positive=await rasterChange(p,shown,blank,region);\n    return {sameLayout,unclipped,positive};\n  }\n  const selectors=['[data-task-key=\"peer:32\"] .team-objective',\n    ...[32,99].flatMap(id=>[1,2].map(index=>'[data-task-key=\"peer:'+id+'\"] .team-owner b > bdi:nth-of-type('+index+')'))];\n  for(const selector of selectors){\n    const paint=await ink(p.locator(selector));\n    console.log(\"TEAM_INK_POSITIVE\",JSON.stringify({width,height,selector,paint}));\n    assert.ok(paint.sameLayout&&paint.unclipped.sameSize&&!paint.unclipped.alphaChanged&&paint.unclipped.insideChanged===0&&\n      paint.positive.sameSize&&paint.positive.insideChanged>3&&paint.positive.insideMaxRGB>=24,JSON.stringify({selector,paint}));\n  }\n  // This comparator must reject an actual shortened title, not merely\n  // accept all vertical Range overhang. The compact title has two lines.\n  if(width===320){\n    const title=p.locator(selectors[0]),original=await title.evaluate(e=>[e.style.getPropertyValue(\"-webkit-line-clamp\"),e.style.getPropertyPriority(\"-webkit-line-clamp\")]);\n    try{await title.evaluate(e=>e.style.setProperty(\"-webkit-line-clamp\",\"1\",\"important\"));\n      const paint=await ink(title);console.log(\"TEAM_INK_NEGATIVE\",JSON.stringify({width,kind:\"clamped-title\",paint}));assert.ok(!paint.sameLayout||paint.unclipped.insideChanged>0,JSON.stringify(paint));}\n    finally{await title.evaluate((e,[value,priority])=>{if(value)e.style.setProperty(\"-webkit-line-clamp\",value,priority);else e.style.removeProperty(\"-webkit-line-clamp\");},original);}\n    // An adjacent visible name must not hide the loss of this exact owner.\n    const owner=p.locator(selectors[2]),fill=await owner.evaluate(e=>[e.style.getPropertyValue(\"-webkit-text-fill-color\"),e.style.getPropertyPriority(\"-webkit-text-fill-color\")]);\n    try{await owner.evaluate(e=>e.style.setProperty(\"-webkit-text-fill-color\",\"transparent\",\"important\"));\n      const paint=await ink(owner);console.log(\"TEAM_INK_NEGATIVE\",JSON.stringify({width,kind:\"transparent-owner\",paint}));assert.ok(paint.sameLayout&&paint.positive.sameSize&&paint.positive.insideChanged===0,JSON.stringify(paint));}\n    finally{await owner.evaluate((e,[value,priority])=>{if(value)e.style.setProperty(\"-webkit-text-fill-color\",value,priority);else e.style.removeProperty(\"-webkit-text-fill-color\");},fill);}\n  }\n"}]
+          for edit in edits:
+              old,new=edit["old"],edit["ne"]
+              assert source.count(old)==1
+              source=source.replace(old,new)
+          p.write_text(source)
+          css=Path("portal/team-board.css")
+          if os.environ["LANE"]=="candidate":
+              text=css.read_text()
+              old,new=".team-owner bdi{display:-webkit-inline-box;max-width:100%;vertical-align:top;-webkit-line-clamp:none}",".team-owner bdi{display:-webkit-inline-box;max-width:100%;vertical-align:top;-webkit-line-clamp:none;overflow:visible}"
+              assert text.count(old)==1
+              css.write_text(text.replace(old,new))
+          PY
+          test "$(git hash-object tests/cloud_portal.cjs)" = 31bcc5161cc2d141c615e21db71f0a8ecf5eed58
+          if [ "$LANE" = candidate ]; then
+            test "$(git hash-object portal/team-board.css)" = 8c2aa70e3c2b52b775a3c4f83951426e8cddb000
+          else
+            test "$(git hash-object portal/team-board.css)" = 742da47f78fe6bfaf9c16567e1ffd6723fd5f118
+          fi
+          node --check tests/cloud_portal.cjs
+          if [ "$LANE" = candidate ]; then
+            run_group team4 4 '^Team visibility · enlarged account, task and both clocks are readable at ' tests/cloud_portal.cjs
+          else
+            set +e
+            node --test --test-reporter=tap --test-name-pattern='^Team visibility · enlarged account, task and both clocks are readable at ' tests/cloud_portal.cjs | tee "$WORK/team4.tap"
+            status=${PIPESTATUS[0]}
+            set -e
+            if test "$status" = 1 && grep -Fx '# tests 4' "$WORK/team4.tap" &&
+              grep -Fx '# pass 0' "$WORK/team4.tap" && grep -Fx '# fail 4' "$WORK/team4.tap" &&
+              grep -Fx '# cancelled 0' "$WORK/team4.tap" && grep -Fx '# skipped 0' "$WORK/team4.tap" && grep -Fx '# todo 0' "$WORK/team4.tap"; then
+              echo "MATCHED_BASELINE_EXPECTED_RED $ENGINE team4"
+            else
+              failed=1
+            fi
+          fi
+          if python3 - <<'PY'
+          import os,json
+          from pathlib import Path
+          lines=Path(os.environ["WORK"],"team4.tap").read_text().splitlines()
+          def extract(marker):
+              result=[]
+              for line in lines:
+                  if marker not in line: continue
+                  raw=line.split(marker,1)[1]
+                  try: value=json.loads(raw)
+                  except json.JSONDecodeError: value=json.loads(raw.replace(chr(92)+chr(92),chr(92)))
+                  result.append(value)
+              return result
+          positive=extract("TEAM_INK_POSITIVE ")
+          negative=extract("TEAM_INK_NEGATIVE ")
+          assert {x["width"] for x in positive}=={320,480,568,820}
+          for x in positive:
+              p=x["paint"]
+              assert p["sameLayout"] and p["unclipped"]["sameSize"] and not p["unclipped"]["alphaChanged"]
+              assert p["positive"]["sameSize"] and p["positive"]["insideChanged"]>3 and p["positive"]["insideMaxRGB"]>=24
+          if os.environ["LANE"]=="baseline":
+              assert len(positive)==8 and not negative
+              for x in positive:
+                  p=x["paint"]
+                  if x["selector"].endswith(".team-objective"):
+                      assert p["unclipped"]["insideChanged"]==0
+                  else:
+                      assert 'peer:32' in x["selector"] and 'nth-of-type(1)' in x["selector"]
+                      assert p["unclipped"]["insideChanged"]>0
+          else:
+              assert len(positive)==20 and len(negative)==2
+              assert len({(x["width"],x["selector"]) for x in positive})==20
+              assert all(x["paint"]["unclipped"]["insideChanged"]==0 for x in positive)
+              for x in negative:
+                  p=x["paint"]
+                  assert x["width"]==320
+                  if x["kind"]=="clamped-title":
+                      assert not p["sameLayout"] or p["unclipped"]["insideChanged"]>0
+                  else:
+                      assert x["kind"]=="transparent-owner" and p["sameLayout"] and p["positive"]["sameSize"] and p["positive"]["insideChanged"]==0
+              assert {x["kind"] for x in negative}=={"clamped-title","transparent-owner"}
+          print("TEAM_INK_EXACT_MARKERS",os.environ["ENGINE"],os.environ["LANE"],len(positive),len(negative),flush=True)
+          PY
+          then :; else failed=1; fi
+          run_group wide-font2 2 '^Team Work · first owners and task references with a wide font ' tests/cloud_portal.cjs
+          run_group long-shared1 1 '^Team Work · long shared names leave both contributors visible in a narrow column$' tests/cloud_portal.cjs
+          run_group multilingual5 5 '^Team Work · enlarged multilingual names, goals and forced colors at ' tests/cloud_portal.cjs
+          run_group initials2 2 '^Team Work · enlarged initials leave room for adjacent owner names at ' tests/cloud_portal.cjs
+          run_group landscape5 5 '^Team Work · landscape shows the blocker and owner before scrolling at ' tests/cloud_portal.cjs
+          run_group marker12 12 '^Marker Team owner short identities ' tests/cloud_portal.cjs
+          run_group clocks6 6 '^Team Work · adjacent clocks keep title, contributors and department count readable at ' tests/cloud_portal.cjs
+          test "$(git hash-object tests/cloud_portal.cjs)" = 31bcc5161cc2d141c615e21db71f0a8ecf5eed58
+          if [ "$LANE" = candidate ]; then test "$(git hash-object portal/team-board.css)" = 8c2aa70e3c2b52b775a3c4f83951426e8cddb000; fi
+          git restore --source=HEAD --worktree -- tests/cloud_portal.cjs portal/team-board.css
+          test "$(git hash-object tests/cloud_portal.cjs)" = 2bb34e4da6e9d3a734117da96a3fc92adb29d22f
+          test "$(git hash-object portal/team-board.css)" = 742da47f78fe6bfaf9c16567e1ffd6723fd5f118
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = 80e2dacdbc2915e6aebfccf94ec3e45e7ded68aa
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git diff --cached HEAD --name-only)"
+          test -z "$(git status --porcelain)"
+          test "$failed" = 0
+          echo "TEAM_INK_MATCHED_TOTAL $ENGINE $LANE 4 33 0"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
