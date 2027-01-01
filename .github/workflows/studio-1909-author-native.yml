@@ -1,0 +1,161 @@
+name: Studio exact chat visual picker and retained media
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1909-author-native.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        lane: [policy, failure, media]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+      STUDIO_QUAL_HEAD: 97a994a0e01b324930e75368a89bb9965c5ec18f
+      STUDIO_QUAL_TREE: c0c3097c46d46e61d9980df4377c4a8a1923de9b
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-inbox-reordered.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact direct candidate; existing test-only engine adapter.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          pin(){ test "$(git -C source hash-object "$1")" = "$2"; }
+          pin 'portal/media.js' b90358f794b5f14ea8cce6bfcdc113bee750fc95
+          pin 'portal/chat.js' 2f5187f24cf69a58a51d822b238f3748da706fcb
+          pin 'portal/index.html' a3128d0a449474d72f1e97ba936490a4d21ed55c
+          pin 'portal/app.js' 139ce92205cad72d2a11cc37a65393efef04c44f
+          pin 'portal/ui.js' d440c9baa8fa01aa9942cb8704ffc01e75131da7
+          pin 'portal/style.css' f67f474b2d6e18ba989ee1c6579204d1adf75ecf
+          pin 'portal/thread-files.js' 49e91e0cfeb64a1e0dd19d0fa86d1f3f1fb56a6a
+          pin 'tests/cloud_portal.cjs' 2cb09f1bbd8e0381287c50158f55f23c7107472e
+          pin 'tests/thread_files.cjs' 05da6bff2fb93846ae969cc9ca46ebe72405648f
+          pin 'tests/support/portal_headers.cjs' c09cd8f4803cfc937df2dee38041bc63ac7f8a26
+          EXPECTED_TREE="$STUDIO_QUAL_TREE"
+          direct="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$direct")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$direct" "$work/direct-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/direct-engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$LANE" = policy ]; then
+            run_group policy4 4 '^Independent previews · (audio stays out|a fresh opt-in|permission lost during upload|size and count limits)' tests/cloud_portal.cjs
+          cat >> tests/cloud_portal.cjs <<'PICKER'
+          
+          for(const width of [320,1180])test("Chat native initial picker supports exactly visual preview types "+width,async t=>{
+           const {p,user,handlers,posts}=await portal(t,{width});
+           user.direct_model="gpt-6.3-astra";handlers.snapshot().members[1].independent=true;
+           const page={media_previews:true,items:[]},started=Promise.withResolvers(),held=Promise.withResolvers();
+           handlers.session=()=>{started.resolve();return held.promise;};t.after(()=>held.resolve(user));
+           handlers.messages=member=>member==="eng"?{member,...page}:{member,items:[]};
+           await p.goto(origin+"/",{waitUntil:"domcontentloaded"});await started.promise;
+           const check=async()=>{assert.deepEqual((await p.getAttribute("#files","accept")).split(",").sort(),["image/gif","image/jpeg","image/png","image/webp","video/mp4","video/quicktime","video/webm"]);assert.equal(await p.getAttribute("#attach","aria-label"),"Attach photos or videos for preview");assert.equal(await p.getAttribute("#attach","title"),"Add photos or videos · Previews only");};
+           await check();held.resolve(user);await p.waitForSelector("#workspace");await p.click("#branches button");await p.waitForSelector("#attach");await check();
+           await p.fill("#draft","Keep this fictional caption.");await p.setInputFiles("#files",silence());await p.waitForSelector("#receipt:has-text('visual previews only')");
+           assert.equal(await p.inputValue("#draft"),"Keep this fictional caption.");assert.ok(await p.isHidden("#attachments"));assert.deepEqual(posts,[]);
+           page.media_previews=false;await p.clock.fastForward(4100);await p.waitForSelector("#sector:has-text('Text only')");await check();
+           assert.ok(await p.isHidden("#attach"));assert.ok(await p.isDisabled("#files"));assert.equal(await p.inputValue("#draft"),"Keep this fictional caption.");
+           page.media_previews=true;await p.clock.fastForward(4100);await p.waitForSelector("#attach");await check();assert.ok(!await p.isDisabled("#files"));assert.deepEqual(posts,[]);
+          });
+          PICKER
+            test "$(git hash-object tests/cloud_portal.cjs)" = f0688987a664c19a6172190183e71efe1e57bf68
+            run_group initial2 2 '^Chat native initial picker supports exactly visual preview types ' tests/cloud_portal.cjs
+            git checkout -- tests/cloud_portal.cjs
+          elif [ "$LANE" = failure ]; then
+            run_group failure7 7 '^Independent previews · (late failure replaces|losing attach access|a late failure closes|a rejected file survives|Send while preparing)' tests/cloud_portal.cjs
+          else
+            run_group saved_audio2 2 '^Owner recording launcher identity · audio at ' tests/cloud_portal.cjs
+            if [ "$ENGINE" = chromium ]; then
+              run_group detached7 7 '^(Chat attachments offer photos and videos|Video without dimensions|audio playback survives|video playback survives|Shared audio retains its player|Shared video retains its player)' tests/thread_files.cjs
+            fi
+          fi
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-browser.sh"
+
