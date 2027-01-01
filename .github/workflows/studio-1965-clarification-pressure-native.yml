@@ -1,0 +1,281 @@
+name: "Studio exact clarification packet pressure"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1965-clarification-pressure-native.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [large_off, large_on, moderate]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          STUDIO_QUAL_HEAD=d5b8584b9dba92ba68ffacc11091d5474bee99d1
+          STUDIO_QUAL_TREE=66155c8535aebdff7d0d694028c8d4d6498702a7
+          expected="$STUDIO_QUAL_TREE"
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          while read -r path sha; do test "$(git -C source hash-object "$path")" = "$sha"; done <<'PINS'
+          studio/agent_iterative.py a1645ea852b756ca205dbceae3be6785957a1842
+          studio/agent_local.py 9116a4274bfc0103b6eb126c30936c76c7407092
+          studio/agent_inference.py df555265ede73f1327ae465a5c3df4aa0ac38fe2
+          studio/agent_memory.py 1b1267f4a7674fe0fa68516fbb74acb534a843a2
+          studio/agent_recall.py e1ed0469998a7a39d7aeee9313ea8fdcb40a1db1
+          studio/agent_decisions.py 96749b83a9b415058a8ecac9280c4af942fc0a58
+          studio/agent_tools.py be33c6dcbc29b987183f361f95283084277928f0
+          studio/agent_wasm.py 63b25a0fa79a2bda748b879d47bf12793540d7a9
+          studio/agent_discovery.py 5de6c9e736c4f282907929cb77b3b576da35ba23
+          studio/agent_core.py f93231ec2dbc8876690860e105c9d2ea7bcaaa49
+          studio/agent_cloud.py 051ce925c82b77a0f0f2e4f1f85d09f445159000
+          studio/agent_worker.py 8106f20833aeea4e0333001d9ae99ea053abdbab
+          studio/agent.py 0dce047f5500d299b5c84b62675e3a17651a238a
+          tests/test_agent_iterative.py 2fd25c6e88b4addea288cb3b56b40dc4fc430ed3
+          tests/test_agent_continuation.py 2e8c36c132fe681cc37e3019dc2b52fc494b52e1
+          tests/test_agent_tools.py b021d7b0d7ba4c0eb24fc17953a8a42a26f071a2
+          tests/test_agent_authoring.py 75481d6ab070356dc99056ccaa1f358105aa5193
+          tests/test_agent_memory_paging.py 23e0011fe43ce3540cd33e53ad12fdf13d410cde
+          tests/test_agent_iterative_memory.py 5786d22cd3feb2ca96e34362415b0df26b3fd646
+          studio/agent_context.py f9c13b61e2a4da5ef0469d7181c89435efc7e704
+          studio/agent_studio_turn.py c87102a0019d0e9cc32a88e4dbaaa6d44cfceb66
+          tests/test_agent_live.py cb42f4e1afa95ffb739fcfc372b2fc1519107137
+          tests/provide_fixture.py d9cc50a4a5301a99d1a7d446975e3a4a7abe2748
+          PINS
+          test "$(git -C source write-tree)" = "$expected"
+          test -z "$(git -C source status --porcelain)"
+          cat > "$work/source/tests/test_long_goal_packet_scratch.py" <<'PYFIX'
+          """Actual repeated operator clarification answers, real exact receipts, offline."""
+          import json
+          from unittest.mock import patch
+          
+          from studio import agent_iterative, agent_memory, agent_recall
+          from studio.agent import Agent
+          from tests.test_agent_iterative import Loops, A
+          from tests.provide_fixture import current_question
+          
+          
+          class ClarificationPressure(Loops):
+              def exercise(self, *, size, memory, count, held):
+                  self.grant(A,calls=24)
+                  if memory:
+                      self.a.memory(enabled=True)
+                  self.a.continuation(dict(route=A,effort="low",steps=8,budget_micros=0))
+                  goal=self.a.goal("Review the supplied fictional station inventory. Ask for each missing section.")
+                  answers=[]
+                  notes=[]
+                  seen=[]
+                  packets=[]
+                  original=agent_iterative.text
+          
+                  def measured(value,maximum,*args,**kw):
+                      if maximum==64000 and isinstance(value,str) and value.startswith("{"):
+                          obj=json.loads(value)
+                          if "observations" in obj and "remaining_steps" in obj:
+                              provided=[r for r in obj["observations"] if r.get("source_kind")=="provided_input"]
+                              row=dict(step=8-obj["remaining_steps"],bytes=len(value.encode()),
+                                       answers=[len(r["text"].encode()) for r in provided],
+                                       sources=[r["source"] for r in provided])
+                              if row not in packets:
+                                  packets.append(row)
+                      return original(value,maximum,*args,**kw)
+          
+                  def model(route,prompt,**kw):
+                      body=json.loads(prompt)
+                      provided=[r for r in body["observations"] if r.get("source_kind")=="provided_input"]
+                      seen.append(dict(bytes=len(prompt.encode()),provided=[len(r["text"].encode()) for r in provided]))
+                      self.assertEqual([r["text"] for r in provided],answers)
+                      self.assertEqual([r["source"] for r in provided],notes)
+                      if len(answers)==count:
+                          return self.response("answer","Inventory reviewed.")
+                      return self.response("clarify",f"Please provide station section {len(answers)+1}.")
+          
+                  def traced(*args,**kwargs):
+                      try:
+                          return model(*args,**kwargs)
+                      except BaseException:
+                          import traceback
+                          traceback.print_exc()
+                          raise
+          
+                  self.provider.side_effect=traced
+                  states=[]
+                  with patch.object(agent_iterative,"text",side_effect=measured):
+                      for n in range(count):
+                          worker=Agent(self.path)
+                          result=worker.run(goal=goal)
+                          states.append(result["state"])
+                          self.assertEqual(result["state"],"help",result)
+                          self.assertEqual(result["reason"],f"Please provide station section {n+1}.")
+                          request=current_question(worker,goal)
+                          self.assertTrue(request)
+                          phrase=f"Station {n+1} confirmed plain inventory observations. "
+                          evidence=(phrase*((size//len(phrase))+2))[:size]
+                          self.assertEqual(len(evidence.encode()),size)
+                          answers.append(evidence)
+                          response=Agent(self.path).provide(goal,evidence,question_id=request)
+                          self.assertEqual(response["state"],"ready",response)
+                          self.assertEqual(Agent(self.path).provide(goal,evidence,question_id=request)["state"],"ready")
+                          with worker.store() as db:
+                              note,=db.execute("SELECT id FROM memories WHERE provenance=?",(f"goal-input:{goal}:{n}",))
+                              notes.append(note[0])
+                              record=agent_recall.exact_record(db,note[0])
+                              self.assertEqual(record["source_kind"],"provided_input")
+                              self.assertEqual(record["text"],evidence)
+                      result=Agent(self.path).run(goal=goal)
+                      states.append(result["state"])
+                  print("CLARIFICATION_PRESSURE",json.dumps(dict(memory=memory,size=size,count=count,state=result["state"],
+                               reason=result.get("reason"),states=states,packets=packets,model_frames=seen)),flush=True)
+                  self.assertEqual(result["state"],"held" if held else "completed",result)
+                  if held:
+                      self.assertIn("bounded observation packet is too large",result["reason"].lower())
+                      self.assertGreater(max(p["bytes"] for p in packets),64000)
+                      self.assertEqual(self.provider.call_count,count)
+                  else:
+                      self.assertEqual(result["text"],"Inventory reviewed.")
+                      self.assertEqual(self.provider.call_count,count+1)
+                      self.assertLessEqual(max(p["bytes"] for p in packets),64000)
+                  self.assertEqual(packets[-1]["answers"],[size]*count)
+                  with self.a.store() as db:
+                      self.assertEqual(bool(agent_memory.settings(db)),memory)
+                      self.assertEqual(db.execute("SELECT count(*) FROM memories WHERE provenance LIKE ?",(f"goal-input:{goal}:%",)).fetchone()[0],count)
+                      self.assertEqual(db.execute("SELECT count(*) FROM agent_model_runs WHERE state='completed'").fetchone()[0],self.provider.call_count)
+                      for key,value in zip(notes,answers):
+                          self.assertEqual(agent_recall.exact_record(db,key)["text"],value)
+                      self.assertEqual(agent_iterative._provided_note(db,notes[0],goal,0)["text"],answers[0])
+                  self.assertEqual(Agent(self.path).run(goal=goal),result)
+                  self.assertEqual(self.provider.call_count,count+int(not held))
+          
+              def test_two_large_answers_memory_off(self):
+                  self.exercise(size=33000,memory=False,count=2,held=True)
+          
+              def test_two_large_answers_memory_on(self):
+                  self.exercise(size=33000,memory=True,count=2,held=True)
+          
+              def test_two_moderate_answers_memory_off(self):
+                  self.exercise(size=8000,memory=False,count=2,held=False)
+          PYFIX
+          test "$(git -C source hash-object tests/test_long_goal_packet_scratch.py)" = 5104fc747b56ac6d240504fcb473fab89159a339
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo create_main_cluster = false | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases={"large_off":[["tests.test_long_goal_packet_scratch.ClarificationPressure.test_two_large_answers_memory_off",1]],"large_on":[["tests.test_long_goal_packet_scratch.ClarificationPressure.test_two_large_answers_memory_on",1]],"moderate":[["tests.test_long_goal_packet_scratch.ClarificationPressure.test_two_moderate_answers_memory_off",1]]}[os.environ["LANE"]]
+          assert sum(n for _,n in cases)==1 and len({name for name,_ in cases})==len(cases)
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          assert suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          def flat(suite):
+              for case in suite:
+                  if isinstance(case,unittest.TestSuite): yield from flat(case)
+                  else: yield case.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids)),(name,ids)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git hash-object tests/test_long_goal_packet_scratch.py)" = 5104fc747b56ac6d240504fcb473fab89159a339
+          rm tests/test_long_goal_packet_scratch.py
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$expected" bash "$work/run-local.sh"
