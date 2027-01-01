@@ -1,0 +1,44 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -67453,8 +67453,38 @@
+    }
+    observed.push({label:await player.getAttribute("aria-label"),native});
+  }
+- const retained=await rows.nth(1).locator(kind).elementHandle();await rows.nth(1).locator(kind).focus();
+- first.media.shift();await p.clock.fastForward(16000);await rows.nth(2).waitFor({state:"detached"});
++ const retained=await rows.nth(1).locator(kind).elementHandle();await rows.nth(1).locator(kind).focus();
++ // Model the exact owner-authorized retirement projection: the former
++ // member leaves the current roster, but recorded source metadata survives.
++ const playback=await retained.evaluate(async e=>{
++   e.loop=true;e.muted=true;window.retainedPlayerEvents=[];
++   for(const type of ["pause","emptied","abort"])e.addEventListener(type,()=>retainedPlayerEvents.push(type));
++   await e.play();return {src:e.currentSrc||e.src,playing:!e.paused&&e.readyState>=2};
++ });
++ assert.ok(playback.playing);
++ const beforeReads=posts.filter(r=>r.op==="media"&&r.body.part===0).length;
++ const roster=handlers.snapshot().members,oldMessages=handlers.messages,snapshot=handlers.snapshot;
++ const retiring=roster.find(m=>m.id==="eng");assert.ok(retiring);
++ const formerName="Samuel";
++ // Reparent the active child in the same accepted retirement snapshot.
++ roster.find(m=>m.id==="dev-1").manager_id="coordinator";
++ roster.splice(roster.indexOf(retiring),1);
++ handlers.snapshot=()=>{const current=snapshot();return {...current,version:current.version+1};};
++ handlers.messages=(...args)=>{const current=oldMessages(...args);return current.member==="eng"?{...current,names:{eng:formerName}}:current;};
++ first.byline=other.byline=formerName;
++ await p.clock.fastForward(16000);
++ await p.waitForFunction(()=>[...document.querySelectorAll("#side-shared .shelf-jump")].every(b=>b.ariaLabel.includes("Samuel"))&&
++   document.querySelectorAll("#side-shared .shelf-jump").length===3);
++ await p.waitForFunction(()=>document.querySelector('#messages [data-message="81"] .message-byline strong')?.textContent==="Samuel");
++ const currentPlayback=await retained.evaluate(e=>({connected:e.isConnected,focus:e===document.activeElement,playing:!e.paused&&e.readyState>=2,
++   src:e.currentSrc||e.src,events:retainedPlayerEvents.slice()}));
++ console.log("SHARED_FORMER_PLAYBACK",JSON.stringify({width,kind,playback,currentPlayback,beforeReads}));
++ assert.deepEqual(currentPlayback,{connected:true,focus:true,playing:true,src:playback.src,events:[]});
++ assert.equal(posts.filter(r=>r.op==="media"&&r.body.part===0).length,beforeReads);
++ assert.equal(await rows.nth(1).locator(kind).evaluate(e=>e===document.activeElement),true);
++ // Retain the original exact sibling removal and source-control assertions.
++ await retained.evaluate(e=>e.pause());
++ first.media.shift();await p.clock.fastForward(16000);await rows.nth(2).waitFor({state:"detached"});
+  assert.ok(await retained.evaluate(el=>el.isConnected&&el===document.activeElement));
+  const after=await rows.locator(kind).evaluateAll(es=>es.map(e=>e.getAttribute("aria-label")));
+  const opened=posts.filter(r=>r.op==="media"&&r.body.part===0).map(r=>[r.body.event_id,r.body.id]);
