@@ -1,0 +1,736 @@
+name: "Studio exact optional semantic file SDK and metered embedding route"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-semantic-sdk-r5.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 8107be0ad80f33cbd49af4d1c937fb6e1ae75f58
+  STUDIO_QUAL_TREE: ec7f61c5d0cd5990a81fc2e40943c1f388f12723
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [semantic,inference,pool,files]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact public source and disposable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-local-reminder.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "8107be0ad80f33cbd49af4d1c937fb6e1ae75f58"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "ec7f61c5d0cd5990a81fc2e40943c1f388f12723"
+          test -z "$(git -C source status --porcelain)"
+          EXPECTED_TREE="$STUDIO_QUAL_TREE"
+          while read -r sha path; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          bd4be7471fd7fc2091cefd0856acf56b10b8972a studio/agent_models.py
+          733a899a51a0966441b12139c08a15bc37f0b90e studio/agent_inference.py
+          cf0a3bcae980bdf2337648cad0ce2ee37d80de8d studio/agent.py
+          ffddea786ec5fd1fb2c3b6e40beab1fbc6f1789a studio/agent_files.py
+          595edf8427df22b14fd60687b5ad5a3ec534b9b9 tests/test_agent_files.py
+          7cd380211d1a9a924566168dbb8be233e07b3c89 tests/test_agent_inference.py
+          bc55e5cf6dde5bbe002ef1a70fc3b79b686dfbc4 tests/test_agent_model_pool.py
+          PINS
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          cat > "$work/semantic.patch" <<'PATCH'
+          diff --git a/studio/agent_models.py b/studio/agent_models.py
+          --- a/studio/agent_models.py
+          +++ b/studio/agent_models.py
+          @@ -94,6 +94,10 @@
+               provider, _, name = route.partition(":")
+               if not model._MODEL_NAME.fullmatch(name):
+                   raise ValueError("Specify provider:model.")
+          +    from .agent_semantic import ROUTES as embedding_routes
+          +    if route in embedding_routes:
+          +        return dict(route=route,provider=provider,model=name,efforts=["low"],
+          +                    modalities=["embedding"],external=True,structured=False,tools=[],delegate=False)
+               if route in LOCAL:
+                   efforts = EFFORTS[:3]
+               elif provider == "llama":
+          @@ -445,6 +449,12 @@
+           
+           def complete(route, prompt, *, effort, key="", port=0, limit=1024, instructions="", schema=None, grammar=None,
+                        accounts=False, on_throttle=None, previews=(), public_visuals=(), defer_next=False, before_post=None, functions=()):
+          +    from . import agent_semantic
+          +    if route in agent_semantic.ROUTES:
+          +        if (functions or schema or previews or public_visuals or instructions or effort!="low"):
+          +            raise model.StepError("Choose the explicit embedding helper.",unspent=True)
+          +        return agent_semantic.openai(route,prompt,key,accounts=accounts,on_throttle=on_throttle,
+          +                                     before_post=before_post)
+               if functions and (schema is not None or route in LOCAL):
+                   raise model.StepError("Choose an approved native-tool model.",unspent=True)
+               if previews:
+          diff --git a/studio/agent_inference.py b/studio/agent_inference.py
+          --- a/studio/agent_inference.py
+          +++ b/studio/agent_inference.py
+          @@ -240,7 +240,14 @@
+                   if not pin:
+                       raise ValueError("The approved credential is unavailable.")
+                   _positive(input_rate)
+          -        _positive(output_rate)
+          +        if cap["modalities"]==["embedding"]:
+          +            # The embedding provider reports input tokens only, not generated
+          +            # output tokens. Preserve the same payer reservation and receipt.
+          +            if (output_rate is not None and (type(output_rate) is not int or output_rate!=0)) or not private:
+          +                raise ValueError("Approve a private embedding route with input-only pricing.")
+          +            output_rate=0
+          +        else:
+          +            _positive(output_rate)
+                   if not provider_managed and budget_micros is None:
+                       raise ValueError("Choose a local dollar ceiling or provider-managed billing.")
+               elif key_env or input_rate or output_rate:
+          @@ -309,7 +316,7 @@
+               if policy not in _POLICIES:
+                   raise ValueError("Unknown selection policy.")
+               target = next((c for c in discover(db, actor) if c["route"] == route), None)
+          -    if not target or effort and effort not in target["efforts"]:
+          +    if not target or "text" not in target["modalities"] or effort and effort not in target["efforts"]:
+                   raise ValueError("Choose a granted route and effort.")
+               return db.execute("""INSERT INTO agent_model_preferences(actor,objective,route,effort,policy,at)
+                                  VALUES(?,?,?,?,?,?)""", (actor, objective, route, effort, policy, now)).lastrowid
+          @@ -1323,6 +1330,13 @@
+               A signed personal source verifier must confirm current evidence after
+               provider connection, separately from the local transaction admission.
+               """
+          +    from .agent_semantic import ROUTES as embedding_routes
+          +    if modality=="embedding" or route in embedding_routes:
+          +        if (modality!="embedding" or route not in embedding_routes or kind!="helper" or context!="private"
+          +                or goal or personal or tools or delegate or previews or public_visuals or check_id or plan_digest
+          +                or memory is not None or dialogue or mail_turn or peer_reply or previous_requests or input_origins
+          +                or not allow_external or not callable(before_send)):
+          +            raise ValueError("Use the explicitly authorized private embedding helper.")
+               if (not isinstance(prompt, str) or not prompt.strip() or len(prompt.encode()) > PROMPT_BYTES or _unsafe(prompt)
+                       or kind not in ("ordinary", "helper") or type(now) is not int or now < 0
+                       or type(output_limit) is not int or not 16 <= output_limit <= 8192):
+          @@ -2109,7 +2123,11 @@
+                   if table=="agent_model_runs":
+                       for row in data[table]:
+                           del row["position"]  # Local order is not part of the portable receipt.
+          -                if row["reason"]==agent_outcomes.NO_ANSWER:
+          +                from .agent_semantic import ROUTES as embedding_routes
+          +                if row["reason"]==agent_outcomes.NO_ANSWER or (
+          +                        row["kind"]=="helper" and row["route"] in embedding_routes):
+          +                    # Selected-file snippets stay in the original private worker,
+          +                    # not the portable usage history.
+                               row["text"]=""
+                           proposal=json.loads(row["proposed"] or "null")
+                           if isinstance(proposal,dict) and ("own_context" in proposal or "own_retired" in proposal):
+          diff --git a/studio/agent.py b/studio/agent.py
+          --- a/studio/agent.py
+          +++ b/studio/agent.py
+          @@ -92,6 +92,12 @@
+                   from . import agent_image
+                   return agent_image.Tools(self)
+           
+          +    @property
+          +    def semantic_files(self):
+          +        """Explicit private semantic retrieval under the actor's configured embedding grant."""
+          +        from . import agent_semantic
+          +        return agent_semantic.Tools(self)
+          +
+               def screen(self, scope, *, audience):
+                   """Publish frames to this worker's chosen private call or meeting."""
+                   from . import agent_stream
+          diff --git a/studio/agent_semantic.py b/studio/agent_semantic.py
+          new file mode 100644
+          --- /dev/null
+          +++ b/studio/agent_semantic.py
+          @@ -0,0 +1,226 @@
+          +"""Explicit actor-local semantic file search. No automatic indexing or hosted store."""
+          +from collections.abc import Sequence
+          +from contextlib import closing
+          +from http.client import HTTPSConnection
+          +import json
+          +import math
+          +
+          +from . import agent_store, model
+          +from .agent_store import encode
+          +
+          +# One bounded selected-file page. Byte bounds also conservatively bound
+          +# the number of input tokens in the provider's UTF-8 tokenizer.
+          +CHUNK_BYTES = 3000
+          +PAGE_CHUNKS = 8
+          +QUERY_BYTES = 2048
+          +ROUTES = {"openai:text-embedding-3-small":1536,"openai:text-embedding-3-large":3072}
+          +
+          +
+          +def _utf8(raw):
+          +    try:
+          +        return raw.decode()
+          +    except UnicodeDecodeError as error:
+          +        if error.reason!="unexpected end of data" or error.end!=len(raw):
+          +            raise ValueError("Choose a current UTF-8 character boundary.") from None
+          +        return raw[:error.start].decode()
+          +
+          +
+          +def page(db, actor, ident, sha, offset, query):
+          +    """Only an explicitly selected current file, with exact byte coverage."""
+          +    from . import agent_files
+          +    agent_store.text(query,QUERY_BYTES)
+          +    meta=agent_files.metadata(db,actor,ident,sha)
+          +    if meta["encoding"]!="utf-8" or type(offset) is not int or not 0<=offset<=meta["bytes"]:
+          +        raise ValueError("Choose a current UTF-8 file and byte offset.")
+          +    raw=agent_files.read_bytes(db,actor,ident,sha,offset,CHUNK_BYTES*PAGE_CHUNKS)
+          +    remaining=_utf8(raw)
+          +    chunks=[]
+          +    cursor=offset
+          +    while remaining and len(chunks)<PAGE_CHUNKS:
+          +        # Fit serialized whole spans, not an assumed character count.
+          +        lo,hi=0,min(len(remaining),CHUNK_BYTES)
+          +        while lo<hi:
+          +            mid=(lo+hi+1)//2
+          +            if len(encode(dict(offset=cursor,text=remaining[:mid])).encode())<=CHUNK_BYTES:
+          +                lo=mid
+          +            else:
+          +                hi=mid-1
+          +        part=remaining[:lo]
+          +        if not part:
+          +            raise ValueError("Choose a valid file span.")
+          +        agent_store.text(part,CHUNK_BYTES,empty=True)
+          +        chunks.append(dict(offset=cursor,text=part))
+          +        cursor+=len(part.encode())
+          +        remaining=remaining[lo:]
+          +    return dict(id=ident,sha256=sha,offset=offset,next_offset=cursor,bytes=meta["bytes"],
+          +                query=query,chunks=chunks)
+          +
+          +
+          +def _packet(value):
+          +    from .agent_files import ID
+          +    if (type(value) is not dict or set(value)!={"id","sha256","offset","next_offset","bytes","query","chunks"}
+          +            or not isinstance(value["id"],str) or not ID.fullmatch(value["id"])
+          +            or not isinstance(value["sha256"],str) or len(value["sha256"])!=64
+          +            or any(c not in "0123456789abcdef" for c in value["sha256"])
+          +            or any(type(value[key]) is not int for key in ("offset","next_offset","bytes"))
+          +            or not 0<=value["offset"]<=value["next_offset"]<=value["bytes"]
+          +            or type(value["chunks"]) is not list or len(value["chunks"])>PAGE_CHUNKS):
+          +        raise ValueError("Choose one semantic file page.")
+          +    agent_store.text(value["query"],QUERY_BYTES)
+          +    cursor=value["offset"]
+          +    for item in value["chunks"]:
+          +        if (type(item) is not dict or set(item)!={"offset","text"} or type(item["offset"]) is not int
+          +                or item["offset"]!=cursor or not isinstance(item["text"],str) or not item["text"]
+          +                or len(encode(item).encode())>CHUNK_BYTES):
+          +            raise ValueError("Choose contiguous exact file spans.")
+          +        agent_store.text(item["text"],CHUNK_BYTES,empty=True)
+          +        cursor+=len(item["text"].encode())
+          +    if cursor!=value["next_offset"] or not value["chunks"] and cursor!=value["bytes"]:
+          +        raise ValueError("Choose current file coverage.")
+          +    return value
+          +
+          +
+          +def rank(value, vectors):
+          +    """Provider-neutral cosine retrieval over one selected-file page."""
+          +    from .agent_files import READ_BYTES
+          +    value=_packet(value)
+          +    if not isinstance(vectors,Sequence) or len(vectors)!=len(value["chunks"])+1:
+          +        raise ValueError("Expected one vector per input.")
+          +    dimensions=len(vectors[0])
+          +    if not dimensions:
+          +        raise ValueError("Expected nonempty vectors.")
+          +    unit=[]
+          +    for vector in vectors:
+          +        if (not isinstance(vector,Sequence) or len(vector)!=dimensions
+          +                or any(type(n) not in (int,float) or not math.isfinite(n) for n in vector)):
+          +            raise ValueError("Expected finite vectors of one dimension.")
+          +        norm=math.hypot(*vector)
+          +        if not math.isfinite(norm) or not norm:
+          +            raise ValueError("Expected a nonzero finite vector.")
+          +        unit.append(tuple(n/norm for n in vector))
+          +    scores=[math.fsum(a*b for a,b in zip(unit[0],vector)) for vector in unit[1:]]
+          +    result={key:value[key] for key in ("id","sha256","offset","next_offset","bytes")}
+          +    result.update(complete=value["offset"]==0 and value["next_offset"]==value["bytes"],matches=[])
+          +    for i in sorted(range(len(scores)),key=scores.__getitem__,reverse=True):
+          +        item=value["chunks"][i]
+          +        match=dict(item,end_offset=item["offset"]+len(item["text"].encode()))
+          +        result["matches"].append(match)
+          +        if len(encode(result).encode())>READ_BYTES:
+          +            result["matches"].pop()
+          +            break
+          +    return result
+          +
+          +
+          +def openai(route, prompt, key, *, accounts=False, on_throttle=None, before_post=None):
+          +    """Stateless embeddings; the existing inference caller owns authorization and receipts."""
+          +    from . import agent_model_pool as pools
+          +    from .client_provider import _unique
+          +    try:
+          +        value=_packet(json.loads(prompt,object_pairs_hook=_unique))
+          +        if route not in ROUTES or not value["chunks"] or not key or not callable(before_post):
+          +            raise ValueError
+          +        name=route.partition(":")[2]
+          +        body=encode(dict(model=name,input=[value["query"],*[item["text"] for item in value["chunks"]]],
+          +                         encoding_format="float")).encode()
+          +        if key.encode() in body or len(body)>model.MAX_REQUEST_BYTES:
+          +            raise ValueError
+          +    except (ValueError,KeyError,TypeError,RecursionError):
+          +        raise model.StepError("Check the selected file search and embedding settings.",unspent=True) from None
+          +    with closing(HTTPSConnection("api.openai.com",timeout=90)) as connection:
+          +        connection.set_debuglevel(0)
+          +        pools.connect(connection)
+          +        before_post()
+          +        connection.request("POST","/v1/embeddings",body=body,
+          +            headers={"Authorization":"Bearer "+key,"Content-Type":"application/json",
+          +                     "Accept":"application/json","Accept-Encoding":"identity"})
+          +        with connection.getresponse() as response:
+          +            status=response.status
+          +            headers=dict(response.headers.items())
+          +            if accounts:
+          +                pools.throttle(status,headers,on_throttle)
+          +            if (response.getheader("Content-Type","").split(";")[0].strip()!="application/json"
+          +                    or response.getheader("Content-Encoding","identity").lower()!="identity"):
+          +                raise model.StepError("No confirmed embedding response.",uncertain=True)
+          +            raw=response.read(model.MAX_RESPONSE_BYTES+1)
+          +    counts=None
+          +    try:
+          +        if len(raw)>model.MAX_RESPONSE_BYTES:
+          +            raise ValueError
+          +        reply=json.loads(raw.decode(),object_pairs_hook=_unique)
+          +        if not isinstance(reply,dict):
+          +            raise ValueError
+          +        if accounts:
+          +            pools.check_openai(status,headers,reply)
+          +        usage=reply.get("usage")
+          +        if (isinstance(usage,dict) and type(usage.get("prompt_tokens")) is int
+          +                and type(usage.get("total_tokens")) is int
+          +                and usage["prompt_tokens"]==usage["total_tokens"]):
+          +            counts=model._usage(dict(input_tokens=usage["prompt_tokens"],output_tokens=0))
+          +        if (not counts or status!=200 or reply.get("error") is not None or reply.get("object")!="list"
+          +                or reply.get("model")!=name or type(reply.get("data")) is not list
+          +                or len(reply["data"])!=len(value["chunks"])+1):
+          +            raise ValueError
+          +        vectors={}
+          +        for item in reply["data"]:
+          +            if (type(item) is not dict or item.get("object")!="embedding"
+          +                    or type(item.get("index")) is not int or item["index"] in vectors
+          +                    or type(item.get("embedding")) is not list or len(item["embedding"])!=ROUTES[route]):
+          +                raise ValueError
+          +            vectors[item["index"]]=item["embedding"]
+          +        if set(vectors)!=set(range(len(value["chunks"])+1)):
+          +            raise ValueError
+          +        result=rank(value,[vectors[i] for i in range(len(vectors))])
+          +        return encode(result),counts
+          +    except (ValueError,KeyError,TypeError,RecursionError,OverflowError):
+          +        raise model.StepError("No usable embedding response. Check the receipt.",usage=counts,
+          +                              uncertain=not counts) from None
+          +
+          +
+          +class Tools:
+          +    """Optional worker-owned SDK; an explicit search uses the existing payer ledger."""
+          +    def __init__(self, agent):
+          +        self.agent=agent
+          +
+          +    def discover(self):
+          +        from . import agent_inference as ai
+          +        with self.agent.store() as db:
+          +            return [item for item in ai.discover(db,self.agent.actor)
+          +                    if "embedding" in item["modalities"] and item["private"]]
+          +
+          +    def search(self, *, ident, sha256, offset, query, route, operation, objective, before_send=None):
+          +        from . import agent_inference as ai, agent_local
+          +        from .client_json import contains_key
+          +        agent=self.agent
+          +        agent_store.identifier(operation)
+          +        agent_store.identifier(objective)
+          +        if route not in ROUTES:
+          +            raise ValueError("Choose the explicitly granted embedding route.")
+          +        with agent.store() as db:
+          +            epoch,paused=db.execute("SELECT epoch,paused FROM person").fetchone()
+          +            if paused:
+          +                return ai._hold(route,"Check the current actor.")
+          +            value=page(db,agent.actor,ident,sha256,offset,query)
+          +        def current(tx):
+          +            try:
+          +                identity,actor,now,paused=tx.execute("SELECT identity,actor,epoch,paused FROM person").fetchone()
+          +                return (identity==agent.identity and actor==agent.actor and now==epoch and not paused
+          +                        and (not before_send or before_send(tx))
+          +                        and page(tx,agent.actor,ident,sha256,offset,query)==value
+          +                        and not contains_key(value,ai._disclosure_keys(tx,None,(),actor=agent.actor)))
+          +            except (ValueError,OSError,TypeError):
+          +                return False
+          +        # Empty remaining file: no external request and no manufactured charge.
+          +        if not value["chunks"]:
+          +            return dict(state="empty",result=rank(value,[[1.0]]))
+          +        with agent_store.database(agent.path,detached=True) as db:
+          +            receipt=ai.infer(db,agent.actor,encode(value),objective=objective,request_id=operation,
+          +                now=agent_local.now(),route=route,effort="low",kind="helper",context="private",
+          +                modality="embedding",output_limit=16,before_send=current)
+          +        if receipt["state"]=="completed":
+          +            with agent.store() as db:
+          +                if not current(db):
+          +                    return dict(receipt,state="held",reason="The selected file changed. Search its current revision.",text="")
+          +            if not receipt["text"]:
+          +                return dict(receipt,state="held",reason="The original local search result is unavailable.")
+          +            return dict(receipt,result=json.loads(receipt["text"]))
+          +        return receipt
+          diff --git a/tests/test_agent_semantic.py b/tests/test_agent_semantic.py
+          new file mode 100644
+          --- /dev/null
+          +++ b/tests/test_agent_semantic.py
+          @@ -0,0 +1,214 @@
+          +"""Exact optional semantic file search, with no live provider calls."""
+          +import json
+          +import os
+          +from pathlib import Path
+          +from tempfile import TemporaryDirectory
+          +from unittest import TestCase
+          +from unittest.mock import patch
+          +
+          +from studio import agent_files,agent_inference as ai,agent_models,agent_semantic as semantic,agent_store
+          +from studio.agent import Agent
+          +
+          +ROUTE="openai:text-embedding-3-small"
+          +KEY="fixture-embedding-credential-001"
+          +
+          +
+          +class SemanticFiles(TestCase):
+          +    def setUp(self):
+          +        self.root=Path(self.enterContext(TemporaryDirectory()))
+          +        self.a=Agent.create(self.root/"one","One")
+          +        self.b=Agent.create(self.root/"two","Two")
+          +        self.enterContext(patch.dict(os.environ,{"OPENAI_API_KEY":KEY},clear=False))
+          +        self.posts=[]
+          +        self.on_connect=lambda:None
+          +        self.on_read=lambda:None
+          +        self.bad=""
+          +        self.enterContext(patch.object(semantic,"HTTPSConnection",self.connection))
+          +
+          +    def connection(self, host, timeout):
+          +        self.assertEqual((host,timeout),("api.openai.com",90))
+          +        case=self
+          +        class Response:
+          +            status=200
+          +            headers={"Content-Type":"application/json"}
+          +            def __enter__(self): return self
+          +            def __exit__(self,*args): pass
+          +            def getheader(self,key,default=""): return self.headers.get(key,default)
+          +            def read(self,limit):
+          +                case.on_read()
+          +                req=case.posts[-1]
+          +                dim=semantic.ROUTES[ROUTE]
+          +                # A deterministic synthetic embedding: semantic geometry,
+          +                # not lexical overlap. The query has no matching source terms.
+          +                data=[]
+          +                for i,text in enumerate(req["input"]):
+          +                    vector=[1.0,0.0] if i==0 or "ocean vessel" in text else [0.0,1.0]
+          +                    data.append(dict(object="embedding",index=i,embedding=vector+[0.0]*(dim-2)))
+          +                if case.bad=="duplicate":
+          +                    data[-1]["index"]=0
+          +                if case.bad=="wrong-model":
+          +                    req=dict(req,model="different")
+          +                reply=dict(object="list",model=req["model"],data=list(reversed(data)),
+          +                           usage=dict(prompt_tokens=73,total_tokens=73))
+          +                if case.bad=="unknown":
+          +                    reply.pop("usage")
+          +                result=json.dumps(reply,separators=(",",":")).encode()
+          +                case.assertLessEqual(len(result),limit)
+          +                return result
+          +        class Connection:
+          +            def set_debuglevel(self,n): case.assertEqual(n,0)
+          +            def connect(self): case.on_connect()
+          +            def close(self): pass
+          +            def request(self,method,path,*,body,headers):
+          +                case.assertEqual((method,path),("POST","/v1/embeddings"))
+          +                case.assertEqual(headers["Authorization"],"Bearer "+KEY)
+          +                value=json.loads(body)
+          +                case.assertEqual(set(value),{"model","input","encoding_format"})
+          +                case.assertEqual(value["model"],ROUTE.partition(":")[2])
+          +                case.assertNotIn(KEY,body.decode())
+          +                # The existing model reservation has already committed,
+          +                # and network callbacks can acquire the original writer.
+          +                with case.a.store(write=True) as db:
+          +                    selfrow=db.execute("SELECT state FROM agent_model_runs WHERE route=? ORDER BY rowid DESC LIMIT 1",(ROUTE,)).fetchone()
+          +                    case.assertEqual(selfrow["state"],"unknown")
+          +                case.posts.append(value)
+          +            def getresponse(self): return Response()
+          +        return Connection()
+          +
+          +    def grant(self,**kw):
+          +        terms=dict(route=ROUTE,key_env="OPENAI_API_KEY",private=True,
+          +                   payer="semantic-payer",calls=4,budget_micros=100000,input_rate=1000,output_rate=0)
+          +        terms.update(kw)
+          +        with self.a.store(write=True) as db:
+          +            return ai.grant(db,self.a.actor,**terms)
+          +
+          +    def file(self,text='tree branch '*350+'ocean vessel '*350):
+          +        return self.a.file("create",name="source.txt",text=text)
+          +
+          +    def search(self,item,operation="semantic-search",offset=0,query="transportation"):
+          +        return self.a.semantic_files.search(ident=item["id"],sha256=item["sha256"],
+          +            offset=offset,query=query,route=ROUTE,operation=operation,objective="semantic-file")
+          +
+          +    def test_paged_utf8_coverage_and_provider_neutral_exact_rank(self):
+          +        body=('forest "🚀"\\\n' * 9000)+'ocean vessel'
+          +        item=self.file(body)
+          +        seen=[]
+          +        offset=0
+          +        with self.a.store() as db:
+          +            while offset<item["bytes"]:
+          +                page=semantic.page(db,self.a.actor,item["id"],item["sha256"],offset,"transportation")
+          +                self.assertGreater(page["next_offset"],offset)
+          +                self.assertLessEqual(len(page["chunks"]),semantic.PAGE_CHUNKS)
+          +                seen.extend(part["text"] for part in page["chunks"])
+          +                vectors=[[1.,0.]]+[[1.,0.] if "ocean vessel" in part["text"] else [0.,1.] for part in page["chunks"]]
+          +                result=semantic.rank(page,vectors)
+          +                self.assertLessEqual(len(agent_store.encode(result).encode()),agent_files.READ_BYTES)
+          +                for match in result["matches"]:
+          +                    self.assertEqual(body.encode()[match["offset"]:match["end_offset"]].decode(),match["text"])
+          +                offset=page["next_offset"]
+          +            self.assertEqual("".join(seen),body)
+          +            self.assertFalse(result["complete"])
+          +            with self.assertRaises(ValueError):
+          +                semantic.rank(page,[[float("nan"),1.]]*len(vectors))
+          +        self.assertEqual(self.posts,[])
+          +
+          +    def test_explicit_sdk_grant_actual_http_and_immutable_receipt(self):
+          +        item=self.file()
+          +        self.grant()
+          +        self.assertEqual([r["route"] for r in self.a.semantic_files.discover()],[ROUTE])
+          +        result=self.search(item)
+          +        self.assertEqual(result["state"],"completed",result)
+          +        self.assertEqual(result["tokens"],dict(input_tokens=73,output_tokens=0))
+          +        self.assertEqual(len(self.posts),1)
+          +        self.assertEqual(self.posts[0]["input"][0],"transportation")
+          +        self.assertTrue(result["result"]["complete"])
+          +        first=result["result"]["matches"][0]
+          +        self.assertIn("ocean vessel",first["text"])
+          +        self.assertEqual(self.a.file("read",id=item["id"],sha256=item["sha256"],offset=first["offset"])["text"][:len(first["text"])],first["text"])
+          +        self.assertEqual(self.search(item),result)
+          +        self.assertEqual(len(self.posts),1)
+          +        with self.a.store() as db:
+          +            row=db.execute("SELECT kind,payer,dispatches,inputs,outputs,estimate FROM agent_model_runs WHERE request_id='semantic-search'").fetchone()
+          +            self.assertEqual(tuple(row),("helper","semantic-payer",1,73,0,73))
+          +            self.assertEqual(ai._window(db,"semantic-payer",int(__import__("time").time()))[0],1)
+          +            history=ai.export_state(db,self.a.actor)["agent_model_runs"]
+          +            self.assertEqual(history[0]["text"],"")  # no selected file bytes in portable history
+          +            self.assertEqual(history[0]["inputs"],73)
+          +        archive=self.root/"portable"
+          +        self.a.export(archive)
+          +        self.assertNotIn("ocean vessel",archive.read_text())
+          +
+          +    def test_unconfigured_denied_budget_and_not_a_conversation_route(self):
+          +        item=self.file()
+          +        self.assertEqual(self.search(item)["state"],"held")
+          +        self.assertEqual(self.posts,[])
+          +        self.grant(budget_micros=1)
+          +        self.assertEqual(self.search(item)["state"],"held")
+          +        self.assertEqual(self.posts,[])
+          +        with self.a.store(write=True) as db:
+          +            with self.assertRaises(ValueError):
+          +                ai.prefer(db,self.a.actor,route=ROUTE,now=1)
+          +        self.assertEqual(agent_models.capabilities(ROUTE)["modalities"],["embedding"])
+          +        with agent_store.database(self.a.path,detached=True) as db:
+          +            with self.assertRaises(ValueError):
+          +                ai.infer(db,self.a.actor,"Not embedding.",objective="ordinary",request_id="ordinary",
+          +                         now=1,route=ROUTE)
+          +        self.assertEqual(self.posts,[])
+          +
+          +    def test_grant_or_exact_file_changes_before_post_send_nothing(self):
+          +        self.grant()
+          +        item=self.file()
+          +        def changed():
+          +            self.a.file("append",id=item["id"],sha256=item["sha256"],offset=item["bytes"],text="Changed.")
+          +        self.on_connect=changed
+          +        result=self.search(item)
+          +        self.assertEqual(result["state"],"failed",result)
+          +        self.assertEqual(self.posts,[])
+          +        current=self.a.file("list")["files"][0]
+          +        def revoked():
+          +            with self.a.store(write=True) as db:
+          +                ai.revoke(db,self.a.actor,ROUTE)
+          +        self.on_connect=revoked
+          +        result=self.search(current,operation="revoked")
+          +        self.assertEqual(result["state"],"failed",result)
+          +        self.assertEqual(self.posts,[])
+          +
+          +    def test_stale_file_after_paid_response_preserves_charge_without_snippets(self):
+          +        self.grant()
+          +        item=self.file()
+          +        self.on_read=lambda:self.a.file("append",id=item["id"],sha256=item["sha256"],offset=item["bytes"],text="Changed.")
+          +        result=self.search(item)
+          +        self.assertEqual(result["state"],"held",result)
+          +        self.assertEqual(result["text"],"")
+          +        self.assertNotIn("result",result)
+          +        self.assertEqual(result["tokens"]["input_tokens"],73)
+          +        self.assertEqual(len(self.posts),1)
+          +        with self.a.store() as db:
+          +            receipt=ai.receipt(db,self.a.actor,"semantic-search")
+          +            self.assertEqual(receipt["state"],"completed")
+          +            self.assertEqual(receipt["tokens"]["input_tokens"],73)
+          +
+          +    def test_invalid_vectors_known_usage_and_unknown_receipt_not_retried(self):
+          +        self.grant()
+          +        item=self.file()
+          +        self.bad="duplicate"
+          +        failed=self.search(item)
+          +        self.assertEqual(failed["state"],"failed",failed)
+          +        self.assertEqual(failed["tokens"],dict(input_tokens=73,output_tokens=0))
+          +        self.assertEqual(self.search(item),failed)
+          +        self.bad="unknown"
+          +        unknown=self.search(item,operation="unknown-search")
+          +        self.assertEqual(unknown["state"],"unknown",unknown)
+          +        self.assertEqual(self.search(item,operation="unknown-search"),unknown)
+          +        self.assertEqual(len(self.posts),2)
+          +
+          +    def test_other_actor_empty_and_wrong_digest_never_dispatch(self):
+          +        item=self.file()
+          +        self.grant()
+          +        with self.assertRaises(ValueError):
+          +            self.b.semantic_files.search(ident=item["id"],sha256=item["sha256"],offset=0,
+          +                query="transportation",route=ROUTE,operation="other",objective="semantic-file")
+          +        self.assertEqual(self.search(item,offset=item["bytes"])["state"],"empty")
+          +        with self.assertRaises(ValueError):
+          +            self.search(dict(item,sha256="0"*64))
+          +        self.assertEqual(self.posts,[])
+          PATCH
+          test "$(git hash-object "$work/semantic.patch")" = 6f6382ae06ef119d58d9970b855fc909e327fca7
+          git -C source apply --check "$work/semantic.patch"
+          git -C source apply "$work/semantic.patch"
+          while read -r sha path; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'POSTIMAGES'
+          d30fc44871e06e9e351d5b645f4bc7e57f730b46 studio/agent_models.py
+          33f77e9709ea06927f083c948296ca7c3dd269f2 studio/agent_inference.py
+          7022e96aacf227def64bbc534adcd73ae131ef9a studio/agent.py
+          6a5e9452eee4ee8a9debcdbe259ad38497df1e32 studio/agent_semantic.py
+          05d9d8412f8894093fc814b59b78a6f5fc91cded tests/test_agent_semantic.py
+          POSTIMAGES
+          git -C source add studio/agent_models.py studio/agent_inference.py studio/agent.py studio/agent_semantic.py tests/test_agent_semantic.py
+          EXPECTED_TREE=$(git -C source write-tree)
+          echo "QUAL_OVERLAY_TREE $LANE $EXPECTED_TREE"
+          # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          import json
+          lanes={"semantic":[["tests.test_agent_semantic.SemanticFiles",7]],"inference":[["tests.test_agent_inference.Personal",22]],"pool":[["tests.test_agent_model_pool.ModelPool",17]],"files":[["tests.test_agent_files.Files",6]]}
+          cases=lanes[os.environ['LANE']]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          def flat(suite):
+              for test in suite:
+                  if isinstance(test,unittest.TestSuite): yield from flat(test)
+                  else: yield test.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids))==suite.countTestCases(),(name,ids,count)
+          assert all("_FailedTest" not in i for i in ids),ids
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_MODULE_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git status --porcelain | grep -vE '^[AM]  (studio/agent_models.py|studio/agent_inference.py|studio/agent.py|studio/agent_semantic.py|tests/test_agent_semantic.py)$' || true)"
+          echo "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD"
+          SH
+          bash -n "$work/run-local.sh"
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh" | tee "$RUNNER_TEMP/studio-qual-$LANE.log"
+          grep -Fx "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD" "$RUNNER_TEMP/studio-qual-$LANE.log"
+          case "$LANE" in semantic) total=7; groups=1;; inference) total=22; groups=1;; pool) total=17; groups=1;; files) total=6; groups=1;; *) exit 1;; esac
+          grep -Fx "QUAL_LANE_TOTAL $LANE $total 0" "$RUNNER_TEMP/studio-qual-$LANE.log"
+          test "$(grep -c '^QUAL_MODULE_PASS ' "$RUNNER_TEMP/studio-qual-$LANE.log")" = "$groups"
