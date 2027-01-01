@@ -1,0 +1,243 @@
+name: Studio actual Work submission source focus ink mounted paired
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1983-author-mounted-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium,webkit]
+        revision: [candidate,baseline]
+        lane: [mounted]
+        include:
+          - revision: candidate
+            head: a42f93f77bda62ca4ab1c2e35c94555fd573126f
+            tree: f91bcda9ef1a831e5ea964e02aa6a485bc3a7fc2
+            css: 6d8053cea39e8c057cb11ef2ce64600d203be46b
+          - revision: baseline
+            head: 16fc00a05de033824da4beb80e097eac49f28f39
+            tree: b2f8ecd68f1aaebad8b41f2eea807c8be5a805f7
+            css: 37eff7cd769d4e30fb7c731c16ce4b6cb5c42cf3
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '1983'
+      LANE: ${{ matrix.lane }}
+      REVISION: ${{ matrix.revision }}
+      CSS_PIN: ${{ matrix.css }}
+      STUDIO_QUAL_HEAD: ${{ matrix.head }}
+      STUDIO_QUAL_TREE: ${{ matrix.tree }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact isolated browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object portal/style.css)" = "$CSS_PIN"
+          test "$(git -C source hash-object 'portal/app.js')" = 'e8beca714b66102d9f2e05b23de5390211cb67be'
+          test "$(git -C source hash-object 'portal/worklog.js')" = 'd14903e65b69e3da78373d818ceac1056789c0cc'
+          test "$(git -C source hash-object 'portal/index.html')" = '11c5afc5236ab11af2fd4068ced1448d83e7831f'
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = 'f36d7e46249385d9a9bc030953dce3875a4801e9'
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object 'vercel.json')" = '973aae0c07c81889adc4e1235eed28a25384c69c'
+          test "$(git -C source hash-object 'portal/ui.js')" = '1e9d3a85c90ad9377ecaf25e341cf91d2017aeec'
+          cat > "$work/mounted.cjs" <<'JS'
+          
+          for(const [width,height,scale,dir,scheme,forcedColors] of [[390,760,1,"ltr","light","none"],[390,760,1,"ltr","dark","none"],[1180,800,1,"ltr","light","none"],[1180,800,1,"ltr","dark","none"],[320,760,1,"rtl","light","active"],[390,760,2,"rtl","dark","active"]])test("Mounted Work submission exact source focus ink "+[width,height,scale,dir,scheme,forcedColors].join(" "),async t=>{
+           const {p,open,handlers,posts,reads}=await chatDesk(t,width,{nativeClock:true,wheel:true,rasterScreenshot:true});
+           const members=handlers.snapshot().members,short=members.find(m=>m.id==="dev-1"),long=members.find(m=>m.id==="eng");
+           const outputs=[{id:62,actor:short.id,name:short.name,created:now-61,title:"Reading notes",version:1,body:"A short result.",source:"https://x.invalid/note62",checks:0,uses:0,contested:false,recommended:false},
+           {id:61,actor:long.id,name:long.name,created:now-62,title:"Reading notes",version:1,body:"A second result.",source:"https://long-source-reference.example.invalid/note61",checks:0,uses:0,contested:false,recommended:false}];
+           const base=handlers.worklog;handlers.worklog=(...args)=>{const data=base(...args);return data.card?{...data,outputs,outputs_before:0}:data;};
+           await p.setViewportSize({width,height});await p.emulateMedia({reducedMotion:"reduce",colorScheme:scheme,forcedColors});
+           await open();await p.evaluate(dir=>document.documentElement.dir=dir,dir);await p.click("#team-people");await p.fill("#find","Sam");
+           await p.click('#filters [data-group="engineering"]');const origin=p.locator("#people .task-jump");
+           await origin.press("Enter");await p.waitForSelector("#team-task .task-title:focus");
+           const dialog=p.locator("#team-task"),links=dialog.locator(".task-update > a.citation");await links.nth(1).waitFor();assert.equal(await links.count(),2);
+           assert.deepEqual(await links.evaluateAll(elements=>elements.map(e=>({href:e.href,key:e.dataset.workControl,name:e.ariaLabel,assessment:e.previousElementSibling.textContent,byline:e.closest("article").querySelector("small bdi").textContent,target:e.target,rel:e.rel}))),outputs.map(o=>({href:o.source,key:"detail:source:"+JSON.stringify([o.id,o.version,o.source]),name:"Submission #"+o.id+" · v1 · Open source · "+new URL(o.source).host,assessment:"Reported · Other operator groups: 0 checked · 0 used",byline:"Submission #"+o.id+" · v1",target:"_blank",rel:"noopener noreferrer"})));
+           if(scale!==1)await dialog.evaluate((root,scale)=>{const els=[root,...root.querySelectorAll("*")].filter(e=>e instanceof HTMLElement),orig=els.map(e=>parseFloat(getComputedStyle(e).fontSize)),sheet=[...document.styleSheets].find(s=>s.href?.endsWith("/style.css"));const path=e=>{if(e===root)return "#team-task";const x=[];for(let n=e;n!==root;n=n.parentElement)x.unshift(":nth-child("+(Array.from(n.parentElement.children).indexOf(n)+1)+")");return "#team-task > "+x.join(" > ");};for(const [i,e] of els.entries())sheet.insertRule(path(e)+"{font-size:"+orig[i]*scale+"px!important;line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}",sheet.cssRules.length);},scale);
+           await p.mouse.move(0,0);
+           const failures=[];
+           for(const [i,out] of outputs.entries()){
+            const target=links.nth(i);await target.focus();await p.keyboard.press("Shift+Tab");await p.keyboard.press("Tab");
+            assert.ok(await target.evaluate(e=>e===document.activeElement&&e.matches(":focus-visible")));
+            await p.waitForTimeout(100);
+            const landing=await target.boundingBox();
+            const aperture=await target.evaluate(e=>{let clip={top:0,left:0,right:innerWidth,bottom:innerHeight};for(let p=e.parentElement;p;p=p.parentElement){const b=p.getBoundingClientRect(),c=getComputedStyle(p),x=b.left+p.clientLeft,y=b.top+p.clientTop;if(c.overflowX!=="visible"){clip.left=Math.max(clip.left,x);clip.right=Math.min(clip.right,x+p.clientWidth);}if(c.overflowY!=="visible"){clip.top=Math.max(clip.top,y);clip.bottom=Math.min(clip.bottom,y+p.clientHeight);}}return clip;});
+            if(landing.y<aperture.top+6||landing.y+landing.height>aperture.bottom-6){
+              const position=await p.locator("#team-task-work").evaluate(el=>({top:el.scrollTop,max:el.scrollHeight-el.clientHeight}));
+              const delta=Math.round(landing.y+landing.height/2-(aperture.top+aperture.bottom)/2),wanted=Math.min(position.max,Math.max(0,position.top+delta));
+              if(wanted!==position.top){await p.mouse.move(Math.round((aperture.left+aperture.right)/2),Math.round((aperture.top+aperture.bottom)/2));await p.mouse.wheel(0,wanted-position.top);await p.waitForFunction(y=>Math.abs(document.getElementById("team-task-work").scrollTop-y)<=1,wanted,{timeout:3000});await p.mouse.move(0,0);}
+            }
+            assert.ok(await target.evaluate(e=>e===document.activeElement&&e.matches(":focus-visible")));
+            const state=await target.evaluate(e=>{
+             const root=e.closest("#team-task"),r=e.getBoundingClientRect(),style=getComputedStyle(e);
+             const rgb=v=>(v.match(/[\d.]+/g)||[]).map(Number),lum=x=>x.slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0),ratio=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+             function bg(el){const layers=[];for(let n=el;n;n=n.parentElement){const c=rgb(getComputedStyle(n).backgroundColor);if(c.length<3)continue;layers.push(c);if((c[3]??1)===1)break;}let b=[255,255,255];for(const c of layers.reverse()){const a=c[3]??1;b=b.map((v,i)=>Math.round(c[i]*a+v*(1-a)));}return b;}
+             const labels=[...root.querySelectorAll("#team-task-close,#team-task-list,.task-byline span,.task-byline time,.task-title,.task-kicker,.task-copy,.task-page h4,.task-caption,.task-update strong,.task-update small,.citation,[data-work-control^=\"outputs:older:\"]")].map(label=>{
+              const own=e.contains(label),q=new Range(),w=document.createTreeWalker(label,NodeFilter.SHOW_TEXT),glyphs=[];
+              const clip={top:0,left:0,right:innerWidth,bottom:innerHeight};for(let p=label.parentElement;p;p=p.parentElement){const b=p.getBoundingClientRect(),c=getComputedStyle(p),x=b.left+p.clientLeft,y=b.top+p.clientTop;if(c.overflowX!=="visible"){clip.left=Math.max(clip.left,x);clip.right=Math.min(clip.right,x+p.clientWidth);}if(c.overflowY!=="visible"){clip.top=Math.max(clip.top,y);clip.bottom=Math.min(clip.bottom,y+p.clientHeight);}}
+              for(let n=w.nextNode();n;n=w.nextNode())for(const m of n.data.matchAll(/\S/gu)){
+               q.setStart(n,m.index);q.setEnd(n,m.index+m[0].length);
+               const fragments=[...q.getClientRects()].filter(g=>g.width>0&&g.height>0).map(g=>({rect:g.toJSON(),hit:g.left>=clip.left-.5&&g.right<=clip.right+.5&&g.top>=clip.top-.5&&g.bottom<=clip.bottom+.5&&label.contains(document.elementFromPoint(g.x+g.width/2,g.y+g.height/2))}));
+               glyphs.push({char:m[0],fragments,contrast:ratio(rgb(getComputedStyle(n.parentElement).color),bg(n.parentElement))});
+              }
+              return {own,text:label.textContent,bg:bg(label),glyphs};
+             });
+             return {rect:r.toJSON(),style:[style.outlineStyle,style.outlineWidth,style.outlineOffset],horizontal:[document.documentElement.scrollWidth-innerWidth,root.scrollWidth-root.clientWidth],labels};
+            });
+          
+            assert.ok(state.style[0]!=="none"&&parseFloat(state.style[1])>=2);
+            assert.ok(state.horizontal.every(x=>x<=1),JSON.stringify(state.horizontal));
+            const own=state.labels.filter(l=>l.own);
+            assert.ok(own.length&&own.every(l=>l.glyphs.every(g=>g.fragments.length&&g.fragments.every(f=>f.hit))),JSON.stringify(own));
+            if(i===1&&scale===2){const lines=new Set(own.flatMap(l=>l.glyphs.flatMap(g=>g.fragments.map(f=>Math.round(f.rect.top*4)/4))));assert.ok(lines.size>1,"Actual enlarged long link wraps");}
+            const paint=await p.screenshot({scale:"css",animations:"disabled"}),prior=await target.evaluate(e=>{const s=e.style.cssText;e.style.setProperty("outline","none","important");return s});
+            let bare;try{
+             bare=await p.screenshot({scale:"css",animations:"disabled"});
+             assert.deepEqual(await target.evaluate(e=>e.getBoundingClientRect().toJSON()),state.rect);
+             assert.ok(await target.evaluate(e=>e===document.activeElement&&e.matches(":focus-visible")));
+            }finally{await target.evaluate((e,v)=>e.style.cssText=v,prior);}
+            const ink=await p.evaluate(async ({paint,bare,state})=>{
+             const decode=async bytes=>{const im=new Image(),parts=[];for(let i=0;i<bytes.length;i+=8192)parts.push(String.fromCharCode(...bytes.slice(i,i+8192)));im.src="data:image/png;base64,"+btoa(parts.join(""));await im.decode();const canvas=document.createElement("canvas");canvas.width=im.width;canvas.height=im.height;const ctx=canvas.getContext("2d");ctx.drawImage(im,0,0);return ctx.getImageData(0,0,canvas.width,canvas.height);};
+             const f=await decode(paint),b=await decode(bare),pix=(im,x,y)=>Array.from(im.data.slice((y*im.width+x)*4,(y*im.width+x)*4+3)),lum=x=>x.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0),ratio=(x,y)=>(Math.max(lum(x),lum(y))+.05)/(Math.min(lum(x),lum(y))+.05),delta=(x,y)=>Math.max(...x.map((v,i)=>Math.abs(v-y[i])));
+             const labels=state.labels.map(l=>({text:l.text,own:l.own,glyphs:l.glyphs.map(g=>{
+              let original=0,replaced=0;const seen=new Set();
+              for(const fragment of g.fragments.filter(x=>x.hit)){const r=fragment.rect;
+               for(let y=Math.max(0,Math.ceil(r.top-.5));y<Math.min(f.height,Math.ceil(r.bottom-.5));y++)for(let x=Math.max(0,Math.ceil(r.left-.5));x<Math.min(f.width,Math.ceil(r.right-.5));x++){
+                const pos=y*f.width+x;if(seen.has(pos))continue;seen.add(pos);
+                const q=pix(b,x,y),p=pix(f,x,y);if(ratio(q,l.bg)>=3){original++;if(delta(q,p)>40)replaced++;}
+               }
+              }return {char:g.char,original,replaced};
+             })}));
+             const ring={top:0,bottom:0,left:0,right:0},r=state.rect;
+             for(let y=Math.max(0,Math.floor(r.top-6));y<Math.min(f.height,Math.ceil(r.bottom+6));y++)for(let x=Math.max(0,Math.floor(r.left-6));x<Math.min(f.width,Math.ceil(r.right+6));x++){
+              const q=pix(b,x,y),p=pix(f,x,y);if(ratio(q,p)<3||delta(q,p)<40)continue;
+              if(x>=r.left+r.width*.25&&x<r.right-r.width*.25){if(Math.abs(y-r.top)<6)ring.top++;if(Math.abs(y-r.bottom)<6)ring.bottom++;}
+              if(y>=r.top+r.height*.25&&y<r.bottom-r.height*.25){if(Math.abs(x-r.left)<6)ring.left++;if(Math.abs(x-r.right)<6)ring.right++;}
+             }
+             return {labels,ring};
+            },{paint:[...paint],bare:[...bare],state});
+          
+            console.log("MOUNTED_WORK_SOURCE_RASTER",JSON.stringify({width,height,scale,dir,scheme,forcedColors,i,state,ink}));
+            assert.ok(Object.values(ink.ring).every(n=>n>0),JSON.stringify(ink.ring));
+            const lostOwn=ink.labels.filter(l=>l.own&&l.glyphs.some(g=>g.original<=0)),overlap=ink.labels.filter(l=>l.glyphs.some(g=>g.replaced>0));
+            if(lostOwn.length||overlap.length)failures.push({i,lostOwn,overlap});
+            assert.ok(state.labels.filter(l=>l.own).every(l=>l.glyphs.every(g=>g.contrast>=4.5)),JSON.stringify(state.labels.filter(l=>l.own)));
+           }
+           assert.deepEqual(posts,[]);assert.ok(!reads.includes("messages")&&!reads.includes("conversation")&&!reads.includes("media"));
+           assert.deepEqual(failures,[]);
+          });
+          JS
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          raw_group() {
+            local count="$1" pattern="$2" file="$3"
+            if [ "$REVISION" = candidate ]; then
+              run_group current "$count" "$pattern" "$file"
+            else
+              set +e
+              node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$WORK/baseline.tap"
+              rc=${PIPESTATUS[0]}
+              set -e
+              echo "BASELINE_ACTUAL_RC $rc"
+              test "$rc" = 0 || test "$rc" = 1
+              grep -Fx "# tests $count" "$WORK/baseline.tap"
+              grep -Fx '# cancelled 0' "$WORK/baseline.tap"
+              grep -Fx '# skipped 0' "$WORK/baseline.tap"
+              grep -Fx '# todo 0' "$WORK/baseline.tap"
+            fi
+          }
+          cat "$WORK/mounted.cjs" >> tests/cloud_portal.cjs
+          raw_group 6 '^Mounted Work submission exact source focus ink ' tests/cloud_portal.cjs
+          if [ "$REVISION" = candidate ]; then
+            run_group sourceIdentity4 4 '^Work submission source action identity ' tests/cloud_portal.cjs
+            run_group exactSource2 2 '^Work submissions · exact visible source identities ' tests/cloud_portal.cjs
+            run_group stableSibling2 2 '^Work submissions · stable selection and focus through sibling changes ' tests/cloud_portal.cjs
+            run_group task3 3 '^Team tasks · only the chosen discussion opens, then returns to the task and filtered person ' tests/cloud_portal.cjs
+          fi
+          git restore tests/cloud_portal.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" REVISION="$REVISION" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+

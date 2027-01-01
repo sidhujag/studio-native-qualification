@@ -1,0 +1,383 @@
+name: "Studio exact Pro roster scale and recipient parity"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-pro-roster-diagnostic.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 0b494d8ae765142cdf5f1bc34217c383535e5a79
+  STUDIO_QUAL_TREE: a1000abd4e92862304de85a1a21ca5f2445a02ca
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [scale,parity]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact public source and disposable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-local-reminder.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "0b494d8ae765142cdf5f1bc34217c383535e5a79"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "a1000abd4e92862304de85a1a21ca5f2445a02ca"
+          test -z "$(git -C source status --porcelain)"
+          EXPECTED_TREE="$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object studio/org_updates.py)" = ddecd5ac7c36a7ac52147f8baf36cb25a5f4974c
+          test "$(git -C source hash-object studio/org_arrival_mail.py)" = 9301e01512ae7e6f80acffc6a9a83f504bdfa0c6
+          test "$(git -C source hash-object tests/test_agent_chat.py)" = 44a59ca1ddeddde209034631289ab53d88c99dfe
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          cat > "$work/roster.patch" <<'PATCH'
+          diff --git a/studio/org_arrival_mail.py b/studio/org_arrival_mail.py
+          --- a/studio/org_arrival_mail.py
+          +++ b/studio/org_arrival_mail.py
+          @@ -133,6 +133,10 @@
+               return roster,readers,siblings,head
+           
+           
+          +def _contact_descriptor(row):
+          +    return {k:row[k] for k in ("id","name","role","rank","sector","joined_at") if k in row}
+          +
+          +
+           def _contact_view(snapshot, actor):
+               """Project the generic reporting, peer and lead relationship rules once."""
+               roster,readers,siblings,head=snapshot
+          @@ -166,7 +170,7 @@
+               for key,relation in contacts.items():
+                   row=roster[key]
+                   parent=row["parent_id"]
+          -        item={k:row[k] for k in ("id","name","role","rank","sector","joined_at") if k in row}
+          +        item=_contact_descriptor(row)
+                   item["relation"]=("manager" if key==who["parent_id"] else "direct report" if parent==actor
+                                     else "coordinator" if key==head else relation)
+                   if parent and (parent==actor or parent in contacts):
+          diff --git a/studio/org_updates.py b/studio/org_updates.py
+          --- a/studio/org_updates.py
+          +++ b/studio/org_updates.py
+          @@ -369,7 +369,26 @@
+                       old_grants[key]="prior placement"
+               old_snapshot=(old,readers,old_siblings,old_head)
+               current=(roster,readers,siblings,head)
+          -    for actor in placed.keys() & grants.keys() & old_grants.keys():
+          +    recipients=placed.keys() & grants.keys() & old_grants.keys()
+          +    # Independent colleagues all see the same eligible directory except
+          +    # themselves. When topology and membership are unchanged, relation and
+          +    # manager projections are identical for each reader. Only descriptors
+          +    # and seat pins can differ; compare those once instead of rebuilding
+          +    # two complete directories for every reader.
+          +    if (old.keys()==roster.keys() and old_head==head and old_siblings==siblings
+          +            and old_grants.keys()==grants.keys()
+          +            and all(row["parent_id"]!=key and
+          +                    all(row[field]==old[key][field] for field in ("parent_id","rank","sector"))
+          +                    for key,row in roster.items())):
+          +        different={key for key in grants.keys() & siblings - readers
+          +                   if (old_grants[key]!=grants[key] or
+          +                       mail._contact_descriptor(old[key])!=mail._contact_descriptor(roster[key]))}
+          +        if len(different)>1:
+          +            yield from recipients
+          +        elif different:
+          +            yield from recipients-different
+          +        return
+          +    for actor in recipients:
+                   old_items=mail._eligible_contacts(mail._contact_view(old_snapshot,actor),old_grants,actor)
+                   new_items=mail._eligible_contacts(mail._contact_view(current,actor),grants,actor)
+                   if old_items!=new_items:
+          PATCH
+          cat > "$work/source/tests/pro_contact_parity.py" <<'TEST'
+          """Exact old/new directory invalidation parity on disposable signed fixture."""
+          import time
+          from unittest.mock import patch
+          from tests.test_agent_chat import Channels
+          from studio import org_updates, org_arrival_mail, org_peer_access
+          from studio.org_updates import _lineage
+          import json
+          
+          def _former_contact_changes(db, changed, placed, arrivals):
+              """Compare only current placed readers of the exact old/new signed directory."""
+              from . import org_arrival_mail as mail, org_coord_events, org_founder, cloud_assembly
+              if not org_founder.independent(db):
+                  return
+              roster,readers,siblings,head=mail._contact_roster(db)
+              scope=org_peer_access.Scope(db,0,None,owner=True)
+              grants={actor:scope.seat(actor).grant for actor in org_coord_events.placements(db,roster,scope,capture=True)}
+              old={key:row for key,row in roster.items() if key not in changed}
+              seen=set()
+              for actor,prior in db.execute("""SELECT ref,prior FROM pg_temp.studio_changes
+                      WHERE source='members' ORDER BY seq"""):
+                  if actor in seen:
+                      continue
+                  seen.add(actor)
+                  if prior:
+                      parent,active,name,role,rank,sector=json.loads(prior)
+                      if active:
+                          old[actor]=dict(id=actor,parent_id=parent,name=name,role=role,rank=rank,sector=sector)
+              old_head=next((key for key,row in old.items() if row["rank"]=="coordinator"),None)
+              if old_head is None:
+                  return
+              old_siblings=set(siblings)
+              old_grants={key:grant for key,grant in grants.items() if key in old}
+              # Restore the original placement of a retiring member from its exact
+              # watched arrival transition. A new placement cannot enter the old view.
+              team=cloud_assembly.current(db)
+              seen=set()
+              for key,prior in db.execute("""SELECT ref,prior FROM pg_temp.studio_changes
+                      WHERE source='arrivals' ORDER BY seq"""):
+                  if key in seen:
+                      continue
+                  seen.add(key)
+                  row=arrivals.get(key)
+                  if row and row["member"] not in old:
+                      old_siblings.discard(row["member"])
+                  if prior:
+                      member,state,sponsor,batch,identity=json.loads(prior)
+                      if member in old and state=="placed" and not sponsor and identity and team and batch==team["batch"]:
+                          old_siblings.add(member)
+                          if member not in readers:
+                              old_grants.setdefault(member,"prior placement")
+              # Actual seat pins change through the same ancestry already checked by
+              # reporting invalidation. Use a distinct old marker only for affected
+              # contacts; unchanged descriptors retain their exact current pin.
+              old_parent={key:row["parent_id"] for key,row in old.items()}
+              parent={key:row["parent_id"] for key,row in roster.items()}
+              for key in old_grants:
+                  if _lineage(old_parent,key)&changed or _lineage(parent,key)&changed:
+                      old_grants[key]="prior placement"
+              old_snapshot=(old,readers,old_siblings,old_head)
+              current=(roster,readers,siblings,head)
+              for actor in placed.keys() & grants.keys() & old_grants.keys():
+                  old_items=mail._eligible_contacts(mail._contact_view(old_snapshot,actor),old_grants,actor)
+                  new_items=mail._eligible_contacts(mail._contact_view(current,actor),grants,actor)
+                  if old_items!=new_items:
+                      yield actor
+          
+          
+          class ContactParity(Channels):
+              def compare(self, operation):
+                  current=org_updates._contact_changes
+                  observed=[]
+                  errors=[]
+                  def matched(*args,**kwargs):
+                      try:
+                          old=set(_former_contact_changes(*args,**kwargs))
+                          actual=set(current(*args,**kwargs))
+                          observed.append(actual)
+                          self.assertEqual(actual,old)
+                          yield from actual
+                      except Exception as exc:
+                          import traceback
+                          errors.append(traceback.format_exc())
+                          raise
+                  with patch.object(org_updates,"_contact_changes",side_effect=matched):
+                      operation()
+                  self.assertFalse(errors,errors)
+                  self.assertTrue(observed)
+                  return observed
+          
+              def test_roster_descriptor_and_topology_parity(self):
+                  target=self.ids["Bob"]
+                  def update(sql,args):
+                      def change():
+                          with self.team.db() as db:
+                              db.execute(sql,args)
+                      return self.compare(change)
+                  changes=update("UPDATE org_members SET name=%s WHERE id=%s",("Bob renamed",target))
+                  self.assertIn(self.ids["Ada"],changes[-1])
+                  self.assertNotIn(target,changes[-1])
+                  update("UPDATE org_members SET role=%s WHERE id=%s",("New role",target))
+                  # A real final correction in one transaction retains the earlier
+                  # exact journal's original descriptor/seat semantics.
+                  def corrected():
+                      with self.team.db() as db:
+                          db.execute("UPDATE org_members SET name=%s WHERE id=%s",("Intermediate",target))
+                          db.execute("UPDATE org_members SET name=%s WHERE id=%s",("Bob renamed",target))
+                  self.compare(corrected)
+                  update("UPDATE org_members SET rank=%s WHERE id=%s",("manager",target))
+                  update("UPDATE org_members SET rank=%s WHERE id=%s",("staff",target))
+                  update("UPDATE org_members SET sector=%s WHERE id=%s",("community",target))
+                  update("UPDATE org_members SET sector=%s WHERE id=%s",("engineering",target))
+                  def retire():
+                      with self.team.db() as db:
+                          db.execute("UPDATE org_members SET active=0 WHERE id=%s",(target,))
+                  self.compare(retire)
+          
+              def test_roster_signed_relationship_parity(self):
+                  self.compare(self.test_current_sibling_contacts_can_coordinate_without_manager_relay)
+          
+              def test_roster_signed_membership_parity(self):
+                  self.compare(self.test_colleague_block_follows_signer_not_old_seat_or_display_name)
+          
+              def test_roster_signed_retired_corrections_parity(self):
+                  self.compare(self.test_retained_byline_is_not_a_contact_or_a_new_reply_target)
+          
+              def test_roster_exact_scale(self):
+                  previous=0
+                  for n in (64,128,256,512):
+                      self._group_history_add_roster(previous+1,n)
+                      previous=n
+                      lengths=[]
+                      original=org_arrival_mail._eligible_contacts
+                      def measured(*args,**kwargs):
+                          out=original(*args,**kwargs)
+                          lengths.append(len(out))
+                          return out
+                      start=time.monotonic()
+                      with patch.object(org_arrival_mail,"_eligible_contacts",measured):
+                          with self.team.db() as db:
+                              db.execute("UPDATE org_members SET name=%s WHERE id='history-group-scale-1'",(f"Name after adding {n}",))
+                      elapsed=time.monotonic()-start
+                      print("added seats",n,"calls",len(lengths),"contact rows",sum(lengths),"elapsed",round(elapsed,3),flush=True)
+                      self.assertEqual(lengths,[])
+                      # Independently compare original/candidate exact reader sets on
+                      # a second committed rename outside the measured interval.
+                      def rename():
+                          with self.team.db() as db:
+                              db.execute("UPDATE org_members SET name=%s WHERE id='history-group-scale-1'",(f"Related name {n}",))
+                      actors=self.compare(rename)[-1]
+                      self.assertNotIn("history-group-scale-1",actors)
+                      self.assertIn(self.ids["Ada"],actors)
+                      self.assertGreaterEqual(len(actors),n-1)
+                      print("ROSTER_EXACT_RECIPIENTS",n,len(actors),flush=True)
+          TEST
+          test "$(git hash-object "$work/roster.patch")" = 4cf281d4df3113b4123525377218c5a1673695b5
+          test "$(git -C source hash-object tests/pro_contact_parity.py)" = 3c0051872685e1e3577ccbf8b3c1e9362eb352ce
+          git -C source apply --check "$work/roster.patch"
+          git -C source apply "$work/roster.patch"
+          test "$(git -C source hash-object studio/org_updates.py)" = 8a7449ed96c039863f8eab1416bfcc0e6ab7bb9c
+          test "$(git -C source hash-object studio/org_arrival_mail.py)" = 2f185c5a6adfc5d9a184e583952aeb5d98f88d80
+          git -C source add studio/org_updates.py studio/org_arrival_mail.py tests/pro_contact_parity.py
+          EXPECTED_TREE=$(git -C source write-tree)
+          echo "QUAL_OVERLAY_TREE $LANE $EXPECTED_TREE"
+          # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          import json
+          lanes={"scale":[["tests.pro_contact_parity.ContactParity.test_roster_exact_scale",1]],"parity":[["tests.pro_contact_parity.ContactParity.test_roster_descriptor_and_topology_parity",1],["tests.pro_contact_parity.ContactParity.test_roster_signed_relationship_parity",1],["tests.pro_contact_parity.ContactParity.test_roster_signed_membership_parity",1],["tests.pro_contact_parity.ContactParity.test_roster_signed_retired_corrections_parity",1]],"adjacent":[["tests.test_agent_chat.Channels.test_exact_group_history_sparse_dense_and_retained_bylines",1],["tests.test_agent_chat.Channels.test_exact_signed_pair_pages_sparse_1000_4096_and_reference_parity",1],["tests.test_agent_chat.Channels.test_invitation_hints_only_for_exact_recipient_and_no_replay",1],["tests.test_agent_chat.Channels.test_interactive_callback_hints_only_recipient_and_no_owner_aggregation",1],["tests.test_agent_chat.Channels.test_card_response_hints_use_only_current_receiving_author_scope",1],["tests.test_agent_chat.Channels.test_native_prejoin_branch_never_hints_new_agent_or_human_stay",1],["tests.test_agent_chat.Channels.test_colleague_cannot_send_to_archived_reader_or_nonplaced_identity",1]]}
+          cases=lanes[os.environ['LANE']]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          def flat(suite):
+              for test in suite:
+                  if isinstance(test,unittest.TestSuite): yield from flat(test)
+                  else: yield test.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids))==suite.countTestCases(),(name,ids,count)
+          assert all("_FailedTest" not in i for i in ids),ids
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_MODULE_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git status --porcelain | grep -vE '^[AM]  (studio/org_updates.py|studio/org_arrival_mail.py|tests/pro_contact_parity.py)$' || true)"
+          echo "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD"
+          SH
+          bash -n "$work/run-local.sh"
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh" | tee "$RUNNER_TEMP/studio-qual-$LANE.log"
+          grep -Fx "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD" "$RUNNER_TEMP/studio-qual-$LANE.log"
+          case "$LANE" in scale) total=1; groups=1;; parity) total=4; groups=4;; adjacent) total=7; groups=7;; *) exit 1;; esac
+          grep -Fx "QUAL_LANE_TOTAL $LANE $total 0" "$RUNNER_TEMP/studio-qual-$LANE.log"
+          test "$(grep -c '^QUAL_MODULE_PASS ' "$RUNNER_TEMP/studio-qual-$LANE.log")" = "$groups"
