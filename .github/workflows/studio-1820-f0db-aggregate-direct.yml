@@ -1,0 +1,101 @@
+name: "Studio exact chronological group replay native pressure"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1820-f0db-aggregate-direct.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: f0dbb5d33382b4f12e9f71046f89d3f769cd5166
+  STUDIO_QUAL_TREE: 7ef3a165fb1f6e5f79618ae4d35b5032fe3e81b3
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [direct, dense-pressure, rejected-pressure]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-replay-route-pages.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          EXPECTED_TREE="$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'studio/org_replies.py')" = 1a121f51811993d21fbaf596e7518e45544bb987
+          test "$(git -C source hash-object 'studio/org_arrival_mail.py')" = 133f38dba0b47c21260fe9601edcef11a9490ff6
+          test "$(git -C source hash-object 'studio/org_agent_history.py')" = 1167166126faa3fa86219b77d24c91543c08266d
+          test "$(git -C source hash-object 'studio/org_coord_events.py')" = b708e23ac2fdf59150b6bbff998228f94d3a52ba
+          test "$(git -C source hash-object 'studio/org_chat.py')" = cc13d733d36d19a02d316c477b571ecdc41cfb5e
+          test "$(git -C source hash-object 'studio/org_chat_sources.py')" = 75e72ae75a47195e99b19709b3e2a64b4c3737e9
+          test "$(git -C source hash-object 'studio/org_peer_access.py')" = 7e5863ca7129aaa157b1b8fd2bf72274d08f8f32
+          test "$(git -C source hash-object 'tests/test_event_replay.py')" = 982d67bfaded123863a40d0f785cc196d7f27e33
+          test "$(git -C source hash-object 'tests/test_event_replay_scale.py')" = d5b6c851ca988ead0bc257541a54b239e907fd0a
+          test "$(git -C source hash-object 'tests/test_native_inbox_buffer.py')" = b92e55cb315bc55dafdf8ccb5fc930ef984d75cd
+          test "$(git -C source hash-object 'tests/test_explicit_communication_replay.py')" = 6e0f9726313f4dae99e599cfab1722a86736e9c2
+          test "$(git -C source hash-object 'tests/native_pg_metrics.py')" = adc0b575bd8906efa9782f8023256431e308cbdc
+          test "$(git -C source hash-object 'tests/native_signed_checks.py')" = eb9fc4b662eb22055dccfe2c7992be62737e2804
+          test "$(git -C source hash-object 'tests/test_agent_chat.py')" = 1ec5a9a26cd2fdf0cb34829310ee10d7060443f8
+          test "$(git -C source hash-object 'tests/test_sdk.py')" = e90091d956996e35eff88d6d3c2fd34edec47db1
+          test "$(git -C source hash-object tests/test_replay_route_pages.py)" = c2c6ff8ad28461852c515c84e01c78c07c93fcd2
+          test "$(git -C source hash-object 'tests/test_reference_events.py')" = bc7fffd98c9289dc6257f92f98351bcf195dc9c5
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          cp "$ci/studio-1820-aggregate-pressure.py" "$work/replay-pressure.py"
+          test "$(git hash-object "$work/replay-pressure.py")" = fc3e0da073c586261e86daf231d0e1a4307584d5
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cp "$ci/studio-1820-aggregate-run-local.sh" "$work/run-local.sh"
+          test "$(git hash-object "$work/run-local.sh")" = 857726dd64ca67f7209e09288da2945fb9aa1155
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh"
