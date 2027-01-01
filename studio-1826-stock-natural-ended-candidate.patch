@@ -1,0 +1,87 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -18115,8 +18115,8 @@
+   assert.equal(posts.length,1);
+ });
+ 
+-async function taskChat(t,width=1180,long=false,duplicate=false,{wheel=false,rasterScreenshot=false,streamed=false}={}){
+-  const shell=await (streamed?streamPortal(t,{width,wheel,rasterScreenshot}):portal(t,{width,wheel,rasterScreenshot}));
++async function taskChat(t,width=1180,long=false,duplicate=false,{wheel=false,rasterScreenshot=false,streamed=false,nativeClock=false}={}){
++  const shell=await (streamed?streamPortal(t,{width,wheel,rasterScreenshot,nativeClock}):portal(t,{width,wheel,rasterScreenshot,nativeClock}));
+   const {p,open,handlers}=shell;
+   const names={owner:"Owner",eng:"Sam","dev-1":"Alex Reed",coordinator:"Aster"};
+   const key="peer:31",title="Reproduce the wallet sync delay on Android";
+@@ -73473,3 +73473,72 @@
+    if(one.native){assert.equal(one.native.role,"status");assert.equal(one.native.live,"polite");}
+  }
+ }
++
++for(const width of [320,1180])test("Shared Media · natural ended stock recording preserves exact identity "+width,async t=>{
++ const {p,handlers,posts,kept}=await taskChat(t,width,false,false,{nativeClock:true});
++ const clip=await recordedChatFixture(p,160,90),ids=["fixture-recording-one","fixture-recording-two","fixture-recording-three"];
++ const media=ids.map(id=>({id,mime:"video/webm",size:clip.size}));
++ const first={id:81,member_id:"eng",created_at:now-120,media:media.slice(0,2)},other={id:80,member_id:"eng",created_at:now-120,media:media.slice(2)};
++ handlers.thread_files=thread=>({thread,category:"media",before:0,items:[first,other]});
++ let failed=false;
++ handlers.media=body=>{
++   assert.ok(ids.includes(body.id));assert.equal(body.event_id,body.id===ids[2]?80:81);
++   if(body.part===-1)return {data:clip.preview};
++   assert.equal(body.part,0);
++   if(body.id===ids[1]&&!failed){failed=true;return {status:503,error:"Fictional recording unavailable"};}
++   return {data:clip.data};
++ };
++ await p.click("#open-shared");const rows=p.locator("#side-shared .shelf-entry");await rows.nth(2).waitFor();
++ const files=["attachment-81-1.webm","attachment-81-2.webm","attachment-80-1.webm"],expected=files.map(f=>"Video recording · "+f);
++ const observed=[];
++ for(let i=0;i<3;i++){
++   const row=rows.nth(i),button=row.locator(".preview");
++   assert.ok((await button.getAttribute("aria-label")).includes(files[i]));
++   assert.ok((await row.locator(".shelf-save").getAttribute("aria-label")).includes(files[i]));
++   await button.focus();await p.keyboard.press("Enter");
++   if(i===1){await button.getByText("Try again",{exact:true}).waitFor();assert.ok((await button.getAttribute("aria-label")).includes(files[i]));
++     assert.ok(await button.evaluate(el=>el===document.activeElement));await p.keyboard.press("Enter");}
++   const player=row.locator("video");await player.waitFor();
++   const exact=await player.elementHandle();
++   await p.waitForFunction(e=>e.readyState>=2&&e.ended&&e.paused,exact);
++   const ended=await exact.evaluate(e=>({label:e.getAttribute("aria-label"),active:e===document.activeElement,controls:e.controls,
++     duration:e.duration,current:e.currentTime,ended:e.ended,paused:e.paused,loop:e.loop,played:Array.from({length:e.played.length},(_,j)=>[e.played.start(j),e.played.end(j)])}));
++   assert.ok(ended.active&&ended.controls&&ended.ended&&ended.paused&&!ended.loop&&ended.duration>0&&Math.abs(ended.current-ended.duration)<.1&&ended.played.some(([a,b])=>b>a),JSON.stringify(ended));
++   observed.push(ended);
++ }
++ const retained=await rows.nth(1).locator("video").elementHandle();await rows.nth(1).locator("video").focus();
++ const before=await retained.evaluate(e=>{
++   window.endedPlayerEvents=[];
++   for(const type of ["play","playing","pause","emptied","abort"])e.addEventListener(type,()=>endedPlayerEvents.push(type));
++   return {connected:e.isConnected,focus:e===document.activeElement,ended:e.ended,paused:e.paused,loop:e.loop,src:e.currentSrc||e.src,current:e.currentTime,duration:e.duration,events:[]};
++ });
++ assert.ok(before.connected&&before.focus&&before.ended&&before.paused&&!before.loop);
++ console.log("SHARED_STOCK_NATURAL_END",JSON.stringify({width,bytes:clip.size,observed,before}));
++ const beforeReads=posts.filter(r=>r.op==="media"&&r.body.part===0).length;
++ const accepted=(op,predicate)=>p.waitForResponse(async r=>new URL(r.url()).searchParams.get("op")===op&&r.ok()&&predicate(await r.json()),{timeout:24000});
++ const formerName="Samuel",roster=handlers.snapshot().members,oldMessages=handlers.messages,snapshot=handlers.snapshot;
++ const retiring=roster.find(m=>m.id==="eng");assert.ok(retiring);
++ const read=Promise.all([
++   accepted("snapshot",d=>Array.isArray(d.members)&&!d.members.some(m=>m.id==="eng")),
++   accepted("messages",d=>d.member==="eng"&&d.names?.eng===formerName),
++   accepted("thread_files",d=>d.category==="media"&&d.items?.length===2&&d.items.every(m=>m.byline===formerName))
++ ]);
++ const at=performance.now();roster.find(m=>m.id==="dev-1").manager_id="coordinator";roster.splice(roster.indexOf(retiring),1);
++ handlers.snapshot=()=>{const current=snapshot();return {...current,version:current.version+1};};
++ handlers.messages=(...args)=>{const current=oldMessages(...args);return current.member==="eng"?{...current,names:{eng:formerName}}:current;};
++ first.byline=other.byline=formerName;
++ const responses=await read;console.log("SHARED_STOCK_NATURAL_RETIREMENT",JSON.stringify({width,elapsedMs:Math.round(performance.now()-at),status:responses.map(r=>r.status())}));
++ await p.waitForFunction(()=>[...document.querySelectorAll("#side-shared .shelf-jump")].every(b=>b.ariaLabel.includes("Samuel"))&&document.querySelectorAll("#side-shared .shelf-jump").length===3);
++ await p.waitForFunction(()=>document.querySelector('#messages [data-message="81"] .message-byline strong')?.textContent==="Samuel");
++ const after=await retained.evaluate(e=>({connected:e.isConnected,focus:e===document.activeElement,ended:e.ended,paused:e.paused,loop:e.loop,src:e.currentSrc||e.src,current:e.currentTime,duration:e.duration,events:endedPlayerEvents.slice()}));
++ console.log("SHARED_STOCK_NATURAL_RETAINED",JSON.stringify({width,before,after,beforeReads}));
++ assert.deepEqual(after,before);
++ assert.equal(posts.filter(r=>r.op==="media"&&r.body.part===0).length,beforeReads);
++ const siblingRead=accepted("thread_files",d=>d.category==="media"&&d.items?.find(m=>m.id===81)?.media?.length===1);
++ first.media.shift();await siblingRead;await rows.nth(2).waitFor({state:"detached"});
++ assert.deepEqual(await retained.evaluate(e=>({connected:e.isConnected,focus:e===document.activeElement,ended:e.ended,paused:e.paused,loop:e.loop,src:e.currentSrc||e.src,current:e.currentTime,duration:e.duration,events:endedPlayerEvents.slice()})),before);
++ assert.deepEqual(await rows.locator("video").evaluateAll(es=>es.map(e=>e.getAttribute("aria-label"))),expected.slice(1));
++ assert.deepEqual(observed.map(e=>e.label),expected);
++ assert.deepEqual(posts.filter(r=>r.op==="media"&&r.body.part===0).map(r=>[r.body.event_id,r.body.id]),[[81,ids[0]],[81,ids[1]],[81,ids[1]],[80,ids[2]]]);
++ assert.ok(posts.every(r=>r.op==="media"));await kept();
++});
