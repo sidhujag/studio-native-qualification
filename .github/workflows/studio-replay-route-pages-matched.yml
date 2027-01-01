@@ -1,0 +1,198 @@
+name: "Studio chronological group replay paired native pressure"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-replay-route-pages-matched.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 4e3b26be08122f3ba4b0d2d7ea6fce62ecef0050
+  STUDIO_QUAL_TREE: be1ff58d278f590a3bf83256492f997f0b71750c
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [baseline, candidate]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-replay-route-pages.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          EXPECTED_TREE="$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'studio/org_replies.py')" = 9868229705629dd0c6a1df759155da3153edfa79
+          test "$(git -C source hash-object 'studio/org_arrival_mail.py')" = 4d3ccad1f6b521091bd160984ea89b3b0f760cc1
+          test "$(git -C source hash-object 'studio/org_agent_history.py')" = 1167166126faa3fa86219b77d24c91543c08266d
+          test "$(git -C source hash-object 'studio/org_coord_events.py')" = b708e23ac2fdf59150b6bbff998228f94d3a52ba
+          test "$(git -C source hash-object 'studio/org_chat.py')" = cc13d733d36d19a02d316c477b571ecdc41cfb5e
+          test "$(git -C source hash-object 'studio/org_chat_sources.py')" = 75e72ae75a47195e99b19709b3e2a64b4c3737e9
+          test "$(git -C source hash-object 'studio/org_peer_access.py')" = 7e5863ca7129aaa157b1b8fd2bf72274d08f8f32
+          test "$(git -C source hash-object 'tests/test_event_replay.py')" = 982d67bfaded123863a40d0f785cc196d7f27e33
+          test "$(git -C source hash-object 'tests/test_event_replay_scale.py')" = 64a83e64be5f9b72e9870d7dc014f2a1116f9444
+          test "$(git -C source hash-object 'tests/test_native_inbox_buffer.py')" = b92e55cb315bc55dafdf8ccb5fc930ef984d75cd
+          test "$(git -C source hash-object 'tests/test_explicit_communication_replay.py')" = 6e0f9726313f4dae99e599cfab1722a86736e9c2
+          test "$(git -C source hash-object 'tests/native_pg_metrics.py')" = adc0b575bd8906efa9782f8023256431e308cbdc
+          test "$(git -C source hash-object 'tests/native_signed_checks.py')" = eb9fc4b662eb22055dccfe2c7992be62737e2804
+          test "$(git -C source hash-object 'tests/test_agent_chat.py')" = 1ec5a9a26cd2fdf0cb34829310ee10d7060443f8
+          test "$(git -C source hash-object 'tests/test_sdk.py')" = e90091d956996e35eff88d6d3c2fd34edec47db1
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          cat > "$work/replay-packet.json" <<'PACKET'
+          {"files":[{"path":"studio/org_replies.py","pre":"9868229705629dd0c6a1df759155da3153edfa79","old":"def pending(db,now,*,owner_only=False,actor=None,include_waiting=False,group_status=False,rooms=None,after=None,incoming_groups=False,events=None,committed=False,page=None):","new":"def replay_routes(db, now, actor, after, limit, events=None):\n    \"\"\"Chronological group replay keeps the existing exact pending-route checks.\"\"\"\n    if events is not None:\n        yield from sorted(pending(db, now, actor=actor, after=after,\n            incoming_groups=True, events=events, committed=True), key=lambda r:r[\"event\"])\n        return\n    while True:\n        # Advance over the raw queue even if an entire batch fails current\n        # membership, ancestry, or replacement checks. Use the requested\n        # visible page size, and the existing open (member,event) index.\n        ids = [r[0] for r in db.execute(\"\"\"SELECT event FROM org_chat_routes\n            WHERE member=%s AND answer IS NULL AND room IS NOT NULL AND event>%s\n            ORDER BY event LIMIT %s\"\"\", (actor, after, limit))]\n        if not ids:\n            return\n        yield from sorted(pending(db, now, actor=actor, after=after,\n            incoming_groups=True, events=ids, committed=True), key=lambda r:r[\"event\"])\n        if len(ids) < limit:\n            return\n        after = ids[-1]\n\n\ndef pending(db,now,*,owner_only=False,actor=None,include_waiting=False,group_status=False,rooms=None,after=None,incoming_groups=False,events=None,committed=False,page=None):","post":"e43ed71807a0412d22f662ee865a035342b56b32"},{"path":"studio/org_arrival_mail.py","pre":"4d3ccad1f6b521091bd160984ea89b3b0f760cc1","old":"        routes = sorted(org_replies.pending(db, now, actor=actor, after=replay_after,\n            incoming_groups=True, events=candidates, committed=True),key=lambda r:r[\"event\"])","new":"        routes = org_replies.replay_routes(db, now, actor, replay_after, limit, candidates)","post":"133f38dba0b47c21260fe9601edcef11a9490ff6"}],"fixture":{"path":"tests/test_event_replay_scale.py","pre":"64a83e64be5f9b72e9870d7dc014f2a1116f9444","post":"d5b6c851ca988ead0bc257541a54b239e907fd0a","pairs":[["            def without_cursor(*args,**kwargs):\n                kwargs.pop(\"after\",None)\n                return pending(*args,**kwargs)\n            with patch.object(org_replies,\"pending\",side_effect=without_cursor):","            def without_cursor(db,now,actor,after,limit,events=None):\n                return sorted(pending(db,now,actor=actor,incoming_groups=True,events=events,\n                                      committed=True),key=lambda r:r[\"event\"])\n            with patch.object(org_replies,\"replay_routes\",side_effect=without_cursor):"],["            with patch.object(org_replies,\"pending\",side_effect=prior):\n                baseline=[instruction_count(db,reader) for reader in (replay,inbox)]","            def without_recipient(db,now,actor,after,limit,events=None):\n                return sorted(pending(db,now,actor=actor,after=after,events=events,\n                                      committed=True),key=lambda r:r[\"event\"])\n            with patch.object(org_replies,\"pending\",side_effect=prior), \\\n                 patch.object(org_replies,\"replay_routes\",side_effect=without_recipient):\n                baseline=[instruction_count(db,reader) for reader in (replay,inbox)]"]]},"add":{"path":"tests/test_replay_route_pages.py","post":"28140c4e88029a6682524467f741ecce11eabaa9","content":"\"\"\"Native signed chronological replay over one current recipient's open routes.\"\"\"\nfrom contextlib import nullcontext\nfrom statistics import median\nfrom time import perf_counter\nfrom unittest import TestCase\nfrom unittest.mock import patch\nfrom studio import org_arrival_mail, org_chat, org_chat_sources, org_peer_access, org_replies, org_shared_work, org_store\nfrom tests.borrowed_fixture import setup_fixture\nfrom tests.test_event_replay import Events\nfrom tests.native_pg_metrics import measure_reads\nfrom tests.native_signed_checks import advance_identity\n\n\ndef legacy(db, now, actor, after, limit, events=None):\n    return sorted(org_replies.pending(db, now, actor=actor, after=after,\n        incoming_groups=True, events=events, committed=True),key=lambda r:r[\"event\"])\n\n\ndef old_replay():\n    return patch.object(org_replies,\"replay_routes\",side_effect=legacy) if hasattr(org_replies,\"replay_routes\") else nullcontext()\n\n\ndef cte_rows(work):\n    def visit(plan):\n        if plan.get(\"Subplan Name\")==\"CTE open_routes\":\n            yield plan[\"Actual Rows\"]*plan[\"Actual Loops\"]\n        for child in plan.get(\"Plans\",()):\n            yield from visit(child)\n    return [n for plan in work.plans for n in visit(plan)]\n\n\nclass ChronologicalRoutes(TestCase):\n    def fixture(self):\n        return setup_fixture(self,Events())\n\n    def seed(self, db, f, room, count, *, sender=\"owner\"):\n        base=db.execute(\"SELECT max(id) FROM org_events\").fetchone()[0]\n        db.execute(\"\"\"INSERT INTO org_events(id,member_id,kind,title,body,created_at)\n            SELECT %s::bigint+i,%s,'group','Workshop','Synthetic current addressed group.',%s\n            FROM generate_series(1,%s::integer) n(i)\"\"\",(base,sender,f.team.now,count))\n        db.execute(\"\"\"INSERT INTO org_chat_log(event_id,thread)\n            SELECT %s::bigint+i,%s FROM generate_series(1,%s::integer) n(i) ORDER BY i\"\"\",\n            (base,\"group:\"+str(room),count))\n        db.execute(\"\"\"INSERT INTO org_chat_routes(event,member,room)\n            SELECT %s::bigint+i,%s,%s FROM generate_series(1,%s::integer) n(i)\"\"\",\n            (base,f.member,room,count))\n        advance_identity(db,\"org_events\")\n        return list(range(base+1,base+count+1))\n\n    def incoming(self, f, after, limit, *, candidates=None):\n        with org_store.database(f.team.path) as db:\n            who=org_store.member(db,f.member)\n            applicant=db.execute(\"SELECT * FROM org_arrivals WHERE member=%s AND state='placed'\",(f.member,)).fetchone()\n            scope=org_peer_access.Scope.current_actors(db,f.team.now,f.member,read_only=True)\n            return list(org_arrival_mail._incoming(db,f.team.now,who,applicant,org_shared_work.access(db),\n                replay_after=after,replay_limit=limit,scope=scope,candidates=candidates))\n\n    def test_chronological_replay_past_raw_rejections(self):\n        f=self.fixture()\n        room=f.room([\"coordinator\",f.member])\n        closed=f.act(\"group_message\",group_id=room,revision=1,body=\"A settled question.\",mentions=[f.member])[\"event_id\"]\n        msg=next(m for m in f.client.inbox()[\"result\"][\"messages\"] if m[\"id\"]==closed)\n        f.client.reply(closed,\"Acknowledged.\",source=msg[\"source\"])\n        with f.team.db() as db:\n            self.assertTrue(db.execute(\"SELECT answer IS NOT NULL FROM org_chat_routes WHERE event=%s AND member=%s\",(closed,f.member)).fetchone()[0])\n            stale=self.seed(db,f,room,6)\n        f.act(\"remove_group\",group_id=room,revision=1,members=[f.member])\n        f.act(\"add_group\",group_id=room,revision=2,members=[f.member])\n        with f.team.db() as db:\n            # Real source correction and its dependent question after the new\n            # stay; both remain historical routes, not current requests.\n            parent=org_chat.post(db,f.team.now,dict(group_id=room,revision=3,\n                body=\"Earlier request to replace.\",mentions=[f.member]),actor=\"coordinator\")[\"event_id\"]\n            child=org_chat.post(db,f.team.now,dict(group_id=room,revision=3,\n                body=\"Question relying on that request.\",mentions=[f.member]),actor=\"coordinator\",\n                question=dict(event=parent))[\"event_id\"]\n            revision=org_chat.post(db,f.team.now,dict(group_id=room,revision=3,\n                body=\"Revised request.\",supersedes=parent),actor=\"coordinator\",passive=True)[\"event_id\"]\n            ordinary=org_chat.post(db,f.team.now,dict(group_id=room,revision=3,\n                body=\"Earlier current peer request.\",mentions=[f.member]),actor=\"coordinator\")[\"event_id\"]\n        owner=f.act(\"group_message\",group_id=room,revision=3,body=\"Later current owner request.\",mentions=[f.member])[\"event_id\"]\n        after=closed-1\n        valid=[ordinary,owner]\n        with old_replay():\n            expected=self.incoming(f,after,2)\n            exact=self.incoming(f,after,2,candidates=[closed,*stale,parent,child,*valid])\n            signed=f.client.events(after=after,limit=20)\n            stamps=f.client.event_stamps([closed,*stale,parent,child,revision,*valid])\n            inbox=f.client.inbox()[\"result\"]\n        self.assertEqual([r[\"id\"] for r in expected],valid)\n        self.assertEqual([r[\"id\"] for r in exact],valid)\n        self.assertNotIn(stale[0],stamps)\n        self.assertTrue(set(valid)<=set(stamps))\n        with measure_reads() as work:\n            actual=self.incoming(f,after,2)\n        self.assertEqual(actual,expected)\n        self.assertEqual(self.incoming(f,after,2,candidates=[closed,*stale,parent,child,*valid]),exact)\n        self.assertEqual(f.client.events(after=after,limit=20),signed)\n        self.assertEqual(f.client.event_stamps([closed,*stale,parent,child,revision,*valid]),stamps)\n        current=f.client.inbox()[\"result\"]\n        self.assertEqual(current,inbox)\n        # Ordinary inbox priority is deliberately distinct from chronological replay.\n        seen=[r[\"id\"] for r in current[\"messages\"] if r[\"id\"] in valid]\n        self.assertEqual(seen,[owner,ordinary])\n        rows=cte_rows(work)\n        print(\"REPLAY_ROUTE_REJECTED_PREFIX\",rows,work.blocks,valid,flush=True)\n        self.assertTrue(rows)\n        self.assertLessEqual(max(rows),2,\"Chronological replay materialized the full open route queue\")\n\n"},"pressure":{"path":"tests/_qual_replay_route_pressure.py","post":"59a781b52e3c59b442c01aaf3e6f6197bc473891","content":"from tests.test_replay_route_pages import ChronologicalRoutes, cte_rows, old_replay, measure_reads, perf_counter, median\nfrom studio import org_replies\n\n\nclass ReplayRoutePressure(ChronologicalRoutes):\n    def test_pressure(self):\n        f=self.fixture()\n        room=f.room([\"coordinator\",f.member])\n        f.post(room,\"Initial current group.\")\n        with f.team.db() as db:\n            base=db.execute(\"SELECT max(id) FROM org_events\").fetchone()[0]\n        seeded=0\n        for n in (10,100,1000,10000):\n            with f.team.db() as db:\n                self.seed(db,f,room,n-seeded)\n                db.execute(\"ANALYZE org_chat_routes\")\n                db.execute(\"ANALYZE org_events\")\n                db.execute(\"ANALYZE org_chat_log\")\n            seeded=n\n            read=lambda:f.client.events(after=base,limit=20)\n            def sample():\n                read()\n                with measure_reads() as work:\n                    page=read()\n                timings=[]\n                for _ in range(3):\n                    start=perf_counter();again=read();timings.append((perf_counter()-start)*1000)\n                    self.assertEqual(again,page)\n                return page,cte_rows(work),work.blocks,len(work.statements),round(median(timings),3)\n            with old_replay():\n                old=sample()\n            new=sample()\n            self.assertEqual(new[0],old[0])\n            self.assertEqual([r[\"id\"] for r in new[0][\"events\"]],list(range(base+1,base+min(n,20)+1)))\n            self.assertEqual(new[0][\"more\"],n>20)\n            self.assertTrue(old[1] and new[1])\n            self.assertEqual(sum(old[1]),n)\n            print(\"REPLAY_ROUTE_PRESSURE\",n,{\"old_cte\":old[1],\"old_blocks\":old[2],\"old_statements\":old[3],\"old_ms\":old[4],\n                \"new_cte\":new[1],\"new_blocks\":new[2],\"new_statements\":new[3],\"new_ms\":new[4]},flush=True)\n            if hasattr(org_replies,\"replay_routes\"):\n                self.assertLessEqual(max(new[1]),21)\n                self.assertLessEqual(sum(new[1]),min(n,21))\n\n"}}
+          PACKET
+          python3 - "$work/source" "$work/replay-packet.json" "$LANE" <<'EDIT'
+          import json,sys,pathlib,subprocess
+          root=pathlib.Path(sys.argv[1]);packet=json.load(open(sys.argv[2]));mode=sys.argv[3]
+          def sha(path):
+              return subprocess.check_output(["git","hash-object",str(root/path)],text=True).strip()
+          def replace(path,pairs,pre,post):
+              assert sha(path)==pre
+              f=root/path;s=f.read_text()
+              for old,new in pairs:
+                  assert s.count(old)==1,(path,old[:100])
+                  s=s.replace(old,new)
+              f.write_text(s)
+              assert sha(path)==post,(path,sha(path),post)
+          if mode=="candidate":
+              for part in packet["files"]:
+                  replace(part["path"],[(part["old"],part["new"])],part["pre"],part["post"])
+              part=packet["fixture"]
+              replace(part["path"],part["pairs"],part["pre"],part["post"])
+          for part in (packet["add"],packet["pressure"]):
+              f=root/part["path"];assert not f.exists();f.write_text(part["content"]);assert sha(part["path"])==part["post"]
+          EDIT
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases=[["tests.test_replay_route_pages.ChronologicalRoutes.test_chronological_replay_past_raw_rejections",1],["tests._qual_replay_route_pressure.ReplayRoutePressure.test_pressure",1]]
+          if os.environ["LANE"]=="candidate":
+              cases.extend([["tests.test_event_replay.Events",10],["tests.test_event_replay_scale.PostgresReplayScope",11],["tests.test_native_inbox_buffer.NativeInboxBuffer",1],["tests.test_explicit_communication_replay.ExplicitCommunication.test_explicit_native_group_title_and_body_survive_later_event_and_cold_cursor",1],["tests.test_explicit_communication_replay.ExplicitCommunication.test_proven_authorship_never_reopens_removed_simulated_private_or_inferred_sources",1]])
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          def ids(tests):
+              for test in tests:
+                  if isinstance(test,unittest.TestSuite):
+                      yield from ids(test)
+                  else:
+                      yield test.id()
+          actual=list(ids(suite))
+          assert len(actual)==count==len(set(actual))==suite.countTestCases(),(name,actual,count)
+          assert all("_FailedTest" not in i for i in actual),actual
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          if os.environ["LANE"]=="baseline" and name.endswith("test_chronological_replay_past_raw_rejections"):
+              assert len(result.failures)==1 and not result.errors,(result.failures,result.errors)
+              assert "Chronological replay materialized the full open route queue" in result.failures[0][1],result.failures
+              print("BASELINE_EXPECTED_REPLAY_WASTE",name,flush=True)
+          else:
+              assert result.wasSuccessful(),(result.failures,result.errors)
+              print("QUAL_CONTROL_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=1800)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print("QUAL_REPLAY_TOTAL",os.environ["LANE"],sum(x[1] for x in cases),0,flush=True)
+          PY
+          git restore --worktree studio/org_replies.py studio/org_arrival_mail.py tests/test_event_replay_scale.py
+          rm tests/test_replay_route_pages.py tests/_qual_replay_route_pressure.py
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh"
