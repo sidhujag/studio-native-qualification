@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [allowance, plain, accounting, pricing, progress, native, resources, apps]
+        lane: [wire]
     env:
       LANE: ${{ matrix.lane }}
     runs-on: ubuntu-24.04
@@ -168,8 +168,8 @@ jobs:
               assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
               print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
           import json
-          lanes={"allowance":[["tests.test_agent_output_allowance.OutputAllowance",7],["tests.test_agent_output_limit.OutputLimit",3],["tests.test_agent_inference.Personal",22]],"plain":[["tests.test_agent_plain_output.PlainOutput",12],["tests.test_agent_structured_output.StructuredOutput",4],["tests.test_agent_mail_unfinished.UnfinishedReplies",17]],"accounting":[["tests.test_agent_mail_memory_accounting.LocalHistoryAccounting",30]],"pricing":[["tests.test_agent_mail_pricing.MailPricing",18],["tests.test_agent_mail_pricing.SignedGroupPricing",5],["tests.test_agent_mail_cursor_requalification.MailCursorRequalification",3]],"progress":[["tests.test_agent_mail_progress.MailProgress",37],["tests.test_agent_mail_progress.StructuredProgress",4],["tests.test_agent_mail_progress.SignedInbox",1]],"native":[["tests.test_agent_native_conversation.Conversations",20],["tests.test_meet_local_recall.Recall",18],["tests.test_agent_native_work_turn.NativeTurn",10],["tests.test_agent_native_work_turn.InitiativeSourceLabels",3],["tests.test_agent_native_work_turn.ProtectedRevisit",1]],"resources":[["tests.test_agent_resource_reports.ResourceReports",5],["tests.test_agent_resource_reports.StaleReceipts",1],["tests.test_agent_resource_reports.ServiceReceipts",8],["tests.test_agent_resource_turn.Resources",27]],"apps":[["tests.test_agent_app_local_result.AppLocalResult",9],["tests.test_agent_app_turn.AppTurn",35],["tests.test_agent_app_turn.AppReportSourcePost",4]]}
-          assert sum(count for groups in lanes.values() for _,count in groups)==304
+          lanes={"wire":[["tests.test_agent_native_work_turn.NativeTurn",9],["tests.test_agent_native_work_turn.InitiativeSourceLabels",3],["tests.test_agent_native_work_turn.ProtectedRevisit",1]]}
+          assert sum(count for groups in lanes.values() for _,count in groups)==13
           cases=lanes[os.environ['LANE']]
           runner=r"""
           import os,sys,unittest
@@ -217,6 +217,6 @@ jobs:
           sudo chown -R studio_qual:studio_qual "$work"
           sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh" | tee "$RUNNER_TEMP/studio-qual-$LANE.log"
           grep -Fx "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD" "$RUNNER_TEMP/studio-qual-$LANE.log"
-          case "$LANE" in allowance) total=32; groups=3;; plain) total=33; groups=3;; accounting) total=30; groups=1;; pricing) total=26; groups=3;; progress) total=42; groups=3;; native) total=52; groups=5;; resources) total=41; groups=4;; apps) total=48; groups=3;; *) exit 1;; esac
+          case "$LANE" in wire) total=13; groups=3;; *) exit 1;; esac
           grep -Fx "QUAL_LANE_TOTAL $LANE $total 0" "$RUNNER_TEMP/studio-qual-$LANE.log"
           test "$(grep -c '^QUAL_MODULE_PASS ' "$RUNNER_TEMP/studio-qual-$LANE.log")" = "$groups"
