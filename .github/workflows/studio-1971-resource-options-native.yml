@@ -1,0 +1,217 @@
+name: Studio Resources real native option identity paired
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1971-resource-options-native.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium,webkit]
+        lane: [baseline,candidate]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '1971'
+      LANE: ${{ matrix.lane }}
+      STUDIO_QUAL_HEAD: ${{ matrix.lane == 'baseline' && '44108816484525ee1b86701a2c89243b973f15bc' || '395be60a75641d16787870ed572885e8f33869d4' }}
+      STUDIO_QUAL_TREE: ${{ matrix.lane == 'baseline' && '7b1afded578b6ef623cbf0434e1e5a1d30a66ea4' || 'df83b15a77c623b03398157dd793c66c13d396a9' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          if [ "$LANE" = baseline ]; then test "$(git -C source hash-object 'portal/resources.js')" = '1912415c36fdcae66fd07ca6fa8648f59241f300'; else test "$(git -C source hash-object 'portal/resources.js')" = 'b5ff4d8b8eef06a1867826e51e6ca1d589a343f4'; fi
+          test "$(git -C source hash-object 'portal/app.js')" = 'e5f6124fbb37e33082e6f31f88dc2facedfc5867'
+          test "$(git -C source hash-object 'portal/index.html')" = '11c5afc5236ab11af2fd4068ced1448d83e7831f'
+          test "$(git -C source hash-object 'portal/ui.js')" = '1e9d3a85c90ad9377ecaf25e341cf91d2017aeec'
+          test "$(git -C source hash-object 'portal/style.css')" = '8b16f3507ebdc377b0b71a4aae968a450ba8d7bc'
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = '5b22fee90c6883ecd882b76b6c1a85cce982afcf'
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test "$(git -C source hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
+          test "$(git -C source hash-object 'vercel.json')" = '973aae0c07c81889adc4e1235eed28a25384c69c'
+          if [ "$LANE" = candidate ]; then
+            test "$(git -C source hash-object tests/resource_option_native_static.cjs)" = 7dea36c2923ee356e7596690bfa3b5b6fc26285b
+            test "$(git -C source hash-object tests/resource_option_projection_static.cjs)" = 7a33c111082be74b68f60c31e844f18d5516a90b
+          fi
+          cat > "$work/mounted-options.cjs" <<'OPTIONS'
+          
+          for(const [width,count] of [[320,100],[1180,300]])test("Mounted Resources exact same-order option allocation and trusted selection "+width,async t=>{
+           const {p,open,handlers,posts,reads}=await portal(t,{width,wheel:true});
+           const ids=Array.from({length:count},(_,i)=>"server-"+i.toString(16).padStart(16,"0"));
+           const servers=Object.fromEntries(ids.map((id,i)=>[id,{revision:1,configured:true,mode:"reporter",label:"Fictional station "+i,online:true,last_seen:now,metrics:{cores:4}}]));
+           const info={revision:0,configured:false},inventory={servers,providers:{clore:{...info},runpod:{...info}}};
+           handlers.resources=()=>inventory;handlers.resource=()=>{throw Error("Never mutate synthetic inventory");};
+           await open("/#settings");await p.click("#resources summary");await p.waitForSelector("#resource-body");
+           const control=p.locator("#server"),index=Math.floor(count/2),initial=ids[index],selected=ids[index+1];
+           await control.selectOption(initial);
+           await control.evaluate(e=>{
+            e.scrollIntoView({block:"center",behavior:"instant"});e.focus({preventScroll:true});
+            window.optionEvents=[];
+            for(const kind of ["input","change"])e.addEventListener(kind,ev=>optionEvents.push({kind,trusted:ev.isTrusted,value:e.value}));
+           });
+           await p.keyboard.press("ArrowDown");
+           const moved=await control.evaluate(e=>({value:e.value,active:document.activeElement===e,events:optionEvents.slice()}));
+           assert.equal(moved.value,selected,JSON.stringify(moved));assert.ok(moved.active);
+           assert.ok(moved.events.some(e=>e.kind==="change"&&e.trusted&&e.value===selected),JSON.stringify(moved));
+           assert.match(await p.textContent("#server-state"),new RegExp("Fictional station "+(index+1)));
+           const labels=()=>control.locator("option").evaluateAll(es=>es.map(e=>[e.value,e.textContent,e.disabled,e.defaultSelected]));
+           const before=await labels();assert.equal(before.length,count+1);assert.equal(before[index+1][0],selected);
+           const start=reads.filter(op=>op==="resources").length;
+           await control.evaluate(e=>{
+            const native=window.Option;let allocations=0;const seen=[];
+            window.Option=function(...args){allocations++;return new native(...args);};
+            const observer=new MutationObserver(rows=>seen.push(...rows));observer.observe(e,{childList:true});
+            window.optionProbe={old:[...e.options],read(){
+             seen.push(...observer.takeRecords());const now=[...e.options],result={allocated:allocations,
+                added:seen.reduce((n,r)=>n+r.addedNodes.length,0),removed:seen.reduce((n,r)=>n+r.removedNodes.length,0),
+                retained:this.old.filter((o,i)=>o===now[i]&&o.isConnected).length,active:document.activeElement===e,
+                selected:e.value,selectedRetained:this.old[e.selectedIndex]===e.selectedOptions[0],events:optionEvents.slice()};
+             this.old=now;seen.length=0;allocations=0;return result;
+            },close(){observer.disconnect();window.Option=native;}};
+           });
+           async function pulse(){
+            const prior=reads.filter(op=>op==="resources").length;
+            await p.clock.fastForward(31000);await p.waitForSelector("#resource-refresh:enabled");
+            assert.equal(reads.filter(op=>op==="resources").length,prior+1);
+            return control.evaluate(()=>optionProbe.read());
+           }
+           const changed=ids[0];
+           servers[changed]={...servers[changed],revision:2,label:"Fictional revised station"};
+           const unrelated=await pulse(),renamed=await labels();
+           assert.equal(renamed[0][1],"Fictional revised station");assert.deepEqual(renamed.slice(1),before.slice(1));
+           assert.equal(unrelated.selected,selected);assert.ok(unrelated.active);
+           assert.deepEqual(unrelated.events,moved.events);
+           assert.match(await p.textContent("#server-state"),new RegExp("Fictional station "+(index+1)));
+           servers[selected]={...servers[selected],revision:2,label:"Fictional current station"};
+           const owned=await pulse(),labels2=await labels();
+           assert.equal(labels2[index+1][1],"Fictional current station");assert.equal(owned.selected,selected);
+           assert.ok(owned.active);assert.deepEqual(owned.events,moved.events);
+           assert.match(await p.textContent("#server-state"),/Fictional current station/);
+           assert.deepEqual(labels2.filter(r=>r[0]!==selected),renamed.filter(r=>r[0]!==selected));
+           servers[selected].metrics={cores:9};
+           const unchanged=await pulse();
+           await p.waitForFunction(()=>document.getElementById("server-state").textContent.includes("9 CPUs"));
+           assert.deepEqual(await labels(),labels2);assert.deepEqual(unchanged.events,moved.events);
+           await control.evaluate(()=>optionProbe.close());
+           const costs=x=>[x.allocated,x.added,x.removed,x.retained];
+           console.log("MOUNTED_RESOURCE_OPTION",JSON.stringify({width,count,moved,unrelated:costs(unrelated),owned:costs(owned),unchanged:costs(unchanged),selectedRetained:unrelated.selectedRetained,selectedChanged:!owned.selectedRetained}));
+           assert.deepEqual(costs(unchanged),[0,0,0,count+1]);assert.ok(unchanged.active&&unchanged.selectedRetained);
+           assert.equal(owned.selectedRetained,false);assert.equal(reads.filter(op=>op==="resources").length,start+3);
+           const candidate=process.env.LANE==="candidate";
+           assert.deepEqual(costs(unrelated),candidate?[1,1,1,count]:[count+1,count+1,count+1,0]);
+           assert.deepEqual(costs(owned),candidate?[1,1,1,count]:[count+1,count+1,count+1,0]);
+           assert.equal(unrelated.selectedRetained,candidate);
+           // A second genuinely trusted keyboard change still moves to the next exact server.
+           await p.keyboard.press("ArrowDown");
+           assert.equal(await control.inputValue(),ids[index+2]);
+           assert.ok(await control.evaluate(e=>optionEvents.some(ev=>ev.trusted&&ev.kind==="change"&&ev.value===e.value)));
+           assert.deepEqual(posts,[]);
+          });
+          OPTIONS
+          test "$(git hash-object "$work/mounted-options.cjs")" = 2b701f4ccdb425202676bbc8b38bee899cab1e23
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$LANE" = candidate ]; then
+            run_group staticnative2 2 '.*' tests/resource_option_native_static.cjs
+            run_group pure3 3 '.*' tests/resource_option_projection_static.cjs
+          fi
+          test "$(git hash-object tests/cloud_portal.cjs)" = '5b22fee90c6883ecd882b76b6c1a85cce982afcf'
+          cat "$WORK/mounted-options.cjs" >> tests/cloud_portal.cjs
+          run_group mounted2 2 '^Mounted Resources exact same-order option allocation and trusted selection ' tests/cloud_portal.cjs
+          run_group existing2 2 '^Resources · exact native server options survive unchanged reports ' tests/cloud_portal.cjs
+          run_group adjacent14 14 '^Resources · passive (report keeps the same selected keyboard control|selector read respects newer focus and deliberate scroll|selector (failed|removed|moved) report returns only the owned safe control) ' tests/cloud_portal.cjs
+          git restore --worktree tests/cloud_portal.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
