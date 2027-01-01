@@ -1,0 +1,163 @@
+name: Studio exact 1823 participant portrait denial and profile selection
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1823-90564-native-overlay.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium,webkit]
+        lane: [portrait,static,reports,standing,baseline]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '1823'
+      LANE: ${{ matrix.lane }}
+      STUDIO_QUAL_HEAD: 90564d6930670e2f457ef6dd6001874c295271ab
+      STUDIO_QUAL_TREE: 497c8dd438b5953225eae10e8029ea5f771ebb56
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Temporary exact author hunk overlay on pinned current main; all unique literal preimages checked.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object 'portal/app.js')" = '5ea8542b5c912b9ce9eac81442ee34e2e9740628'
+          test "$(git -C source hash-object 'portal/participants.js')" = '34a8a76efb139dde5ed116d15cf01938955d171e'
+          test "$(git -C source hash-object 'portal/portraits.js')" = 'cf73413d307ee7ebf2374aa32ed1c3df319c8721'
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = '5c385bfad17dfa0285d498afcf9c6ea8fdd07691'
+          test "$(git -C source hash-object 'tests/participants.cjs')" = 'efd3d4c9230c62fec56af8d43db4029e22812248'
+          test "$(git -C source hash-object 'tests/profile_label_selection_static.cjs')" = '52e61601df17a3d560fceda1af6ce1fde29552b2'
+          test "$(git -C source hash-object 'portal/ui.js')" = 'd569b2397c1309279138f4bdf4473077711b7f5a'
+          test "$(git -C source hash-object 'portal/style.css')" = '686e2eb3d893ee337d9b4575a7ae7a9d4354d6db'
+          test "$(git -C source hash-object 'portal/index.html')" = 'c8b31276ee47fe71132b7a27a435086a2ffc05e3'
+          test "$(git -C source hash-object 'portal/participants.css')" = '4287fce40d5c09a24dd54c6e6307f8e4ca10ace8'
+          test "$(git -C source hash-object 'portal/portraits.css')" = '66f660023eb869adb2e914c38f162a2f4ca92682'
+          test "$(git -C source hash-object 'portal/chat.js')" = '756ef0b81e731e55a19b3dbb25accc3a19ecca6f'
+          test "$(git -C source hash-object 'portal/chat-nav.js')" = '60b3c51b5b0f1e351bc32c1d28db5c498d1180e0'
+          test "$(git -C source hash-object 'portal/worklog.js')" = 'f99f2d52f1d9b1f7d7fb2dbb7fa0e0b6fc5ede3d'
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test "$(git -C source hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          node <<'NODE'
+          const fs=require("node:fs"),patches={"portal/app.js":[["  return selection?.rangeCount===1&&!selection.isCollapsed&&reader.contains(selection.anchorNode)&&\n    reader.contains(selection.focusNode)?selection:null;\n}\nfunction drawMemberDescription(person){\n  const box=$(\"description\"),manager=roster.get(person.manager_id);\n  const same=profileDescriptionMember===person.id&&box.lastChild===profileActivity;","  return selection?.rangeCount===1&&!selection.isCollapsed&&reader.contains(selection.anchorNode)&&\n    reader.contains(selection.focusNode)?selection:null;\n}\n// Detaching a selected report can leave only the preceding fields ready to copy.\nfunction retireProfileSelection(field){\n  const selection=profileSelection(field),range=selection?.getRangeAt(0);\n  if(!range?.intersectsNode(field))return;\n  // A boundary inside the field can still select only its neighbour.\n  const part=range.cloneRange();\n  if(!field.contains(part.startContainer))part.setStartBefore(field);\n  if(!field.contains(part.endContainer))part.setEndAfter(field);\n  if(part.toString())selection.removeAllRanges();\n  else if(field.contains(range.startContainer))range.setStartAfter(field);\n}\nfunction drawMemberDescription(person){\n  const box=$(\"description\"),manager=roster.get(person.manager_id);\n  const same=profileDescriptionMember===person.id&&box.lastChild===profileActivity;"],["  const owned=existing.get(focused?.dataset.report)===focused;\n  const reveal=owned&&focused.matches(\":focus-visible\")&&elementPlacement(focused)?.full&&!channelMotion.focused();\n  const desired=reports.length?[box.querySelector(\"h3\")||node(\"h3\",\"\",\"Direct reports\"),...reports.map(person=>{\n    let b=existing.get(person.id);\n    if(!b){\n      b=node(\"button\",\"sub\");b.type=\"button\";b.dataset.report=person.id;b.dataset.from=id;\n    }\n    setMemberName(b,rosterContact(person));\n    b.onclick=e=>openRelatedMember(id,person.id,person.name,false,!e.detail);\n    return b;\n  })]:[];\n  const keep=new Set(desired);\n  for(const child of [...box.children])if(!keep.has(child))child.remove();\n  // Reorder around keyboard focus rather than detaching its exact contact.\n  let anchor=null;\n  for(let i=desired.length-1;i>=0;i--){","  const owned=existing.get(focused?.dataset.report)===focused;\n  const reveal=owned&&focused.matches(\":focus-visible\")&&elementPlacement(focused)?.full&&!channelMotion.focused();\n  const desired=reports.length?[box.querySelector(\"h3\")||node(\"h3\",\"\",\"Direct reports\"),...reports.map(person=>{\n    const label=rosterContact(person);\n    let b=existing.get(person.id);\n    if(!b){\n      b=node(\"button\",\"sub\");b.type=\"button\";b.dataset.report=person.id;b.dataset.from=id;\n    }else if(b.textContent!==memberDisplayName(label))retireProfileSelection(b);\n    setMemberName(b,label);\n    b.onclick=e=>openRelatedMember(id,person.id,person.name,false,!e.detail);\n    return b;\n  })]:[];\n  const keep=new Set(desired);\n  for(const child of [...box.children])if(!keep.has(child)){\n    retireProfileSelection(child);\n    child.remove();\n  }\n  // Reorder around keyboard focus rather than detaching its exact contact.\n  let anchor=null;\n  for(let i=desired.length-1;i>=0;i--){"],["  // exact current title attached while unrelated reads update the history.\n  const reportKey=owner()&&!thread&&last?.id!=null?\n    JSON.stringify([session.email,selected,last.id,last.title,last.kind,last.created_at]):null;\n  if(reportKey&&recentReportKeys.get(title)===reportKey)\n    statusText(title.previousElementSibling,\"Latest report · \"+elapsed(last.created_at));\n  else{\n    recent.replaceChildren();\n    if(last){\n      const heading=node(\"h3\",\"\",\"Latest report · \"+elapsed(last.created_at)),body=node(\"p\",\"\",last.title);","  // exact current title attached while unrelated reads update the history.\n  const reportKey=owner()&&!thread&&last?.id!=null?\n    JSON.stringify([session.email,selected,last.id,last.title,last.kind,last.created_at]):null;\n  if(reportKey&&recentReportKeys.get(title)===reportKey){\n    const heading=title.previousElementSibling,label=\"Latest report · \"+elapsed(last.created_at);\n    if(heading.textContent!==label)retireProfileSelection(heading.firstChild);\n    statusText(heading,label);\n  }else{\n    if(title)retireProfileSelection(recent);\n    recent.replaceChildren();\n    if(last){\n      const heading=node(\"h3\",\"\",\"Latest report · \"+elapsed(last.created_at)),body=node(\"p\",\"\",last.title);"]],"portal/participants.js":[["      next=cursor?await api(\"channel-list\",null,\"&before=\"+encodeURIComponent(cursor)):await api(\"channel-list\");\n    }catch(error){\n      if(serial!==readNumber||!isCurrent(visit))return;\n      const active=document.activeElement,owned=root.contains(active),reveal=owned&&elementPlacement(active)?.full;\n      closePreview();\n      if([401,403].includes(error.status)){\n        retryPane=null;","      next=cursor?await api(\"channel-list\",null,\"&before=\"+encodeURIComponent(cursor)):await api(\"channel-list\");\n    }catch(error){\n      if(serial!==readNumber||!isCurrent(visit))return;\n      const active=document.activeElement,owned=root.contains(active)||portraits.contains(active);\n      const reveal=owned&&elementPlacement(active)?.full;\n      closePreview();\n      if([401,403].includes(error.status)){\n        retryPane=null;"]],"portal/portraits.js":[["      reader?.close();holding=null;\n    }\n  }\n  return {open,close,update:()=>choiceNote?.()};\n}\n\n// Owner side only. Reuse the same editor from setup, Settings and a profile.","      reader?.close();holding=null;\n    }\n  }\n  return {open,close,contains:el=>!!active?.contains(el),update:()=>choiceNote?.()};\n}\n\n// Owner side only. Reuse the same editor from setup, Settings and a profile."],["    if(name.textContent!==p.name)name.textContent=p.name;\n    const label=p.appearance_managed?(p.appearance_status||(p.portrait?\"Agent-managed appearance\":\"Awaiting reviewed appearance\")):\"AI agent · \"+p.id;\n    if(agent.textContent!==label)agent.textContent=label;\n    avatar.textContent=avatarInitials(p.name);\n    paintPortrait(avatar,p.portrait);\n    change.hidden=!owner()||!!p.appearance_managed;\n    if(change.hidden)retire();","    if(name.textContent!==p.name)name.textContent=p.name;\n    const label=p.appearance_managed?(p.appearance_status||(p.portrait?\"Agent-managed appearance\":\"Awaiting reviewed appearance\")):\"AI agent · \"+p.id;\n    if(agent.textContent!==label)agent.textContent=label;\n    const initials=avatarInitials(p.name);\n    if(avatar.textContent!==initials)avatar.textContent=initials;\n    paintPortrait(avatar,p.portrait);\n    change.hidden=!owner()||!!p.appearance_managed;\n    if(change.hidden)retire();"]],"tests/cloud_portal.cjs":[["  assert.equal(await p.evaluate(()=>document.activeElement.id),exit);assert.deepEqual(posts,[]);\n});\n\nfor(const width of [320,1180])test(\"Viewer profile fits its public content and scrolls long reports at \"+width,async t=>{\n  const {p,open,handlers,reads,posts}=await portal(t,{role:\"viewer\",width});\n  const roster=handlers.snapshot().members;","  assert.equal(await p.evaluate(()=>document.activeElement.id),exit);assert.deepEqual(posts,[]);\n});\n\nfor(const [role,width] of [[\"viewer\",320],[\"owner\",1180]])for(const backward of [false,true])\ntest(\"Profile selection across fields on report change · \"+role+\" \"+(backward?\"backward\":\"forward\"),async t=>{\n  const {p,open,handlers,reads,posts}=await portal(t,{role,width});\n  const owner=role===\"owner\",exit=owner?\"side-close\":\"close\";\n  const snapshot=handlers.snapshot(),members=snapshot.members;\n  const person=members.find(m=>m.id===\"eng\"),report=members.find(m=>m.manager_id===person.id);\n  person.working=false;handlers.snapshot=()=>snapshot;\n  const latest={id:90,title:\"Review record one\",created_at:now-75,kind:\"progress\"};\n  if(owner)handlers.messages=member=>({member,items:[{id:78,member_id:member,body:\"Private message\",created_at:now-20}],reports:[latest]});\n  await open();await p.locator(\"#team-people\").press(\"Enter\");\n  await p.locator('#people [data-member=\"eng\"]').press(\"Enter\");\n  if(owner){\n    await p.waitForSelector(\"#messages article\");await p.fill(\"#draft\",\"Private unsaved reply\");\n    await p.locator(\"#profile-toggle\").press(\"Enter\");\n  }\n  const end=owner?\"#recent > p\":\"#reports h3\";\n  await p.locator(end).waitFor();await p.locator(\"#\"+exit).focus();\n  const refresh=async()=>{\n    const response=p.waitForResponse(r=>new URL(r.url()).searchParams.get(\"op\")===(owner?\"messages\":\"snapshot\")&&r.ok());\n    await p.clock.fastForward(5300);await (await response).finished();await p.clock.runFor(75);\n  };\n  const select=target=>p.evaluate(({target,backward})=>{\n    const first=document.querySelector(\"#description\").firstChild,last=document.querySelector(target).firstChild,s=getSelection();\n    if(backward)s.setBaseAndExtent(last,last.length-1,first,1);\n    else s.setBaseAndExtent(first,1,last,last.length-1);\n    window.reportPassage=[s.anchorNode,s.anchorOffset,s.focusNode,s.focusOffset,s.toString()];\n    return !s.isCollapsed&&s.getRangeAt(0).intersectsNode(last);\n  },{target,backward});\n  const same=()=>p.evaluate(()=>{\n    const s=getSelection();\n    return [s.anchorNode,s.anchorOffset,s.focusNode,s.focusOffset,s.toString()].every((v,i)=>v===window.reportPassage[i]);\n  });\n  assert.ok(await select(end));await refresh();assert.ok(await same());\n  if(owner){latest.id++;latest.title=\"Review record two\";}\n  else members.splice(members.indexOf(report),1);\n  await refresh();\n  if(owner)await p.locator(end).filter({hasText:latest.title}).waitFor();\n  else await p.locator(end).waitFor({state:\"detached\"});\n  assert.ok(await p.evaluate(()=>getSelection().isCollapsed&&!getSelection().toString()));\n  assert.ok(await select(\"#description\"));\n  if(owner)latest.id++;else members.push(report);\n  await refresh();assert.ok(await same());\n  if(owner){\n    // Ending before the first report child selects none of the report text.\n    assert.ok(await p.evaluate(backward=>{\n      const start=document.querySelector(\"#reports h3\").firstChild,end=document.querySelector(\"#recent\"),s=getSelection();\n      if(backward)s.setBaseAndExtent(end,0,start,1);\n      else s.setBaseAndExtent(start,1,end,0);\n      window.reportPassage=[s.anchorNode,s.anchorOffset,s.focusNode,s.focusOffset,s.toString()];\n      return !!s.toString()&&[...end.children].every(child=>!s.getRangeAt(0).intersectsNode(child));\n    },backward));\n    latest.kind=\"update\";await refresh();assert.ok(await same());\n  }\n  assert.equal(await p.evaluate(()=>document.activeElement.id),exit);\n  if(owner)assert.equal(await p.inputValue(\"#draft\"),\"Private unsaved reply\");\n  assert.ok(!reads.includes(\"worklog\"));assert.deepEqual(posts,[]);\n});\n\nfor(const width of [320,1180])test(\"Viewer profile fits its public content and scrolls long reports at \"+width,async t=>{\n  const {p,open,handlers,reads,posts}=await portal(t,{role:\"viewer\",width});\n  const roster=handlers.snapshot().members;"]],"tests/participants.cjs":[[" await dialog.waitFor({state:\"detached\"});await noParticipantWrites(p);\n});\n\nfor(const [width,dir] of [[320,\"rtl\"],[1280,\"ltr\"]])\ntest(\"Participant preview · equivalent mixed-direction captions within one minute \"+dir,async t=>{\n const p=await mount(t,width,\"UTC\");"," await dialog.waitFor({state:\"detached\"});await noParticipantWrites(p);\n});\n\nfor(const width of [320,1180])for(const role of [\"participant\",\"viewer\"])\ntest(\"Participant portrait denial returns focus to terminal workspace notice \"+width+\" \"+role,async t=>{\n const p=await mount(t,width,\"UTC\");\n await p.evaluate(async role=>{\n   Object.assign(fixture.auth,{role,channels:true});\n   fixture.info.portrait=\"p01\";await home.refresh();fixture.calls.length=0;\n },role);\n await menu(p,width);\n await button(p,\"Change your portrait\").press(\"Enter\");\n const dialog=p.locator(\".portrait-picker[open]\");\n await dialog.locator('input[value=\"p01\"]').press(\"ArrowRight\");\n assert.ok(await dialog.locator('input[value=\"p02\"]').evaluate(e=>e.checked&&e===document.activeElement));\n await p.evaluate(async()=>{fixture.directoryError=403;await home.refresh();});\n await dialog.waitFor({state:\"detached\"});\n const notice=p.locator(\"#participant-home > .ph-notice\");\n assert.equal(await notice.innerText(),\"This workspace is unavailable.\");\n await noParticipantWrites(p);\n const target=await notice.evaluate(e=>e===document.activeElement?\"notice\":document.activeElement.tagName);\n await p.evaluate(async()=>{delete fixture.directoryError;fixture.info.portrait=\"p03\";await home.refresh();});\n await menu(p,width);\n await button(p,\"Change your portrait\").press(\"Enter\");\n assert.ok(await dialog.locator('input[value=\"p03\"]').isChecked());\n await p.keyboard.press(\"Escape\");await noParticipantWrites(p);\n assert.equal(target,\"notice\");\n});\n\nfor(const [width,dir] of [[320,\"rtl\"],[1280,\"ltr\"]])\ntest(\"Participant preview · equivalent mixed-direction captions within one minute \"+dir,async t=>{\n const p=await mount(t,width,\"UTC\");"]],"tests/profile_label_selection_static.cjs":[["  assert.equal(result.changed.name,\"Other reader\");assert.equal(result.changed.agent,\"AI agent · fictional-agent-18\");\n});\n\ntest(\"Changed names, managed appearance and hidden reset retain exact prior display\",async t=>{\n  const page=await setup(t);\n  const results=await page.evaluate(()=>{","  assert.equal(result.changed.name,\"Other reader\");assert.equal(result.changed.agent,\"AI agent · fictional-agent-18\");\n});\n\ntest(\"A managed profile awaiting a portrait keeps selected initials across refresh\",async t=>{\n  const page=await setup(t);\n  assert.ok(await page.evaluate(()=>{\n    const person={id:\"fictional-agent\",name:\"Fictional reader\",portrait:null,appearance_managed:true};\n    render(person);\n    const text=document.querySelector(\".portrait-profile .avatar\").firstChild,s=getSelection();\n    s.setBaseAndExtent(text,text.length,text,0);\n    render({...person});\n    return text.isConnected&&s.anchorNode===text&&s.focusNode===text&&s.toString()===text.data;\n  }));\n});\n\ntest(\"Changed names, managed appearance and hidden reset retain exact prior display\",async t=>{\n  const page=await setup(t);\n  const results=await page.evaluate(()=>{"]]};const selected=process.env.LANE==="baseline"?["tests/cloud_portal.cjs"]:Object.keys(patches);for(const path of selected){let s=fs.readFileSync(path,"utf8");for(const [a,b] of patches[path]){if(s.split(a).length!==2)throw Error("exact hunk "+path);s=s.replace(a,()=>b);}fs.writeFileSync(path,s);}
+          NODE
+          case "$LANE" in
+            portrait)
+              run_group portrait_denial 4 '^Participant portrait denial returns focus to terminal workspace notice ' tests/participants.cjs
+              run_group portrait_sharing 4 '^Participant portrait choice passive roster sharing is current ' tests/participants.cjs
+              run_group portrait_editor 4 '^Participant portrait · rename and loss of editing ' tests/participants.cjs
+              run_group terminal_focus 8 '^Participant terminal workspace · passive focus ' tests/participants.cjs
+              run_group terminal_retry 20 '^Participant terminal workspace · retry focus ' tests/participants.cjs ;;
+            static)
+              if [ "$ENGINE" = webkit ]; then unset NODE_OPTIONS; export STUDIO_STATIC_WEBKIT=1; fi
+              run_group profile_selection 5 '.*' tests/profile_label_selection_static.cjs ;;
+            reports|baseline)
+              if [ "$ENGINE" = webkit ]; then export NODE_OPTIONS="--require=$WORK/wheel-engine.cjs"; fi
+              run_group report4 4 '^Profile selection across fields on report change · ' tests/cloud_portal.cjs
+              if [ "$LANE" = reports ]; then
+                run_group manager4 4 '^Profile selection across fields on manager rename and withdrawal · ' tests/cloud_portal.cjs
+                run_group renamed4 4 '^Viewer profile retires a selection spanning a renamed manager ' tests/cloud_portal.cjs
+                run_group viewer2 2 '^Viewer profile keeps the unchanged public activity selection ' tests/cloud_portal.cjs
+                run_group latest4 4 '^Profile latest report · authored direction and retained selection ' tests/cloud_portal.cjs
+                run_group caption4 4 '^Viewer profile exact caption range retires changed activity ' tests/cloud_portal.cjs
+              fi ;;
+            standing)
+              if [ "$ENGINE" = webkit ]; then export NODE_OPTIONS="--require=$WORK/wheel-engine.cjs"; fi
+              run_group standing12 12 '^Profile standing · native consecutive passive selection ' tests/cloud_portal.cjs ;;
+            *) exit 2 ;;
+          esac
+          git restore --worktree portal/app.js portal/participants.js portal/portraits.js tests/cloud_portal.cjs tests/participants.cjs tests/profile_label_selection_static.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
