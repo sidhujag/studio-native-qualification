@@ -1,0 +1,66 @@
+diff --git a/tests/cloud_portal.cjs b/tests/cloud_portal.cjs
+--- a/tests/cloud_portal.cjs
++++ b/tests/cloud_portal.cjs
+@@ -71794,8 +71794,18 @@
+  const tabs=p.locator(".shelf-tabs"),links=tabs.locator('[data-category="links"]'),media=tabs.locator('[data-category="media"]');
+  const selector=".shelf-status[role=status]";
+  const sample=async()=>{
+-  const rows=await exactPassiveLiveRoots(p,selector);
+-  const cdp=await p.context().newCDPSession(p),{root:doc}=await cdp.send("DOM.getDocument");
++  const rows=await exactPassiveLiveRoots(p,selector);
++  const focus=await p.evaluate(()=>({document:document.hasFocus(),active:document.activeElement?.dataset.category,
++    selected:document.activeElement?.getAttribute("aria-selected")}));
++  console.log("SHARED_COMPLETION_FOCUS",JSON.stringify(focus));
++  if(p.context().browser().browserType().name()!=="chromium"){
++   const facts=await p.locator(selector).evaluateAll(els=>els.map(e=>({role:e.getAttribute("role"),live:e.getAttribute("aria-live"),
++     hidden:!!e.closest('[hidden],[aria-hidden="true"]'),display:getComputedStyle(e).display})));
++   const exposed=await p.locator(selector).and(p.getByRole("status")).count();
++   for(let i=0;i<rows.length;i++)rows[i].dom={...facts[i],exposed:exposed===rows.length};
++   return rows;
++  }
++  const cdp=await p.context().newCDPSession(p),{root:doc}=await cdp.send("DOM.getDocument");
+   const {nodeIds}=await cdp.send("DOM.querySelectorAll",{nodeId:doc.nodeId,selector});
+   for(let i=0;i<nodeIds.length;i++){
+    const {nodes}=await cdp.send("Accessibility.getPartialAXTree",{nodeId:nodeIds[i],fetchRelatives:false});
+@@ -71818,7 +71828,9 @@
+  assert.equal(reads.filter(op=>op==="media"||op==="briefing").length,0);assert.deepEqual(posts,[]);
+  if(mode==="nonempty"){assert.match(done[0].text,/1 link/,"explicit selected metadata category should announce successful page-local result");}
+  else assert.match(done[0].text,mode==="failed"?/Couldn’t load links/:/No links/);
+- assert.ok([initial,older,pending,done,late].flat().every(x=>!x.ignored&&x.native.role==="status"&&x.native.live==="polite"));
++ assert.ok([initial,older,pending,done,late].flat().every(x=>x.native?
++   !x.ignored&&x.native.role==="status"&&x.native.live==="polite":
++   x.dom.exposed&&x.dom.role==="status"&&(x.dom.live===null||x.dom.live==="polite")&&!x.dom.hidden&&x.dom.display!=="none"));
+ });
+ 
+ for(const width of [320,1180])for(const mode of ["pointer","departed"])test("Pass291 Shared explicit tab ownership and passive refresh "+width+" "+mode,async t=>{
+@@ -71896,3 +71908,30 @@
+  assert.deepEqual(await exactPassiveLiveRoots(p,selector),done);
+  assert.equal(reads.filter(op=>op==="media"||op==="briefing").length,0);assert.deepEqual(posts,[]);
+ });
++
++
++for(const width of [320,1180])test("Pass291 Shared earlier scope settles while newer selection remains pending "+width,async t=>{
++ const {p,handlers,posts,reads,item,page}=await keyboardLinkIndex(t,width,"empty");
++ const old=Promise.withResolvers(),oldEntered=Promise.withResolvers(),current=Promise.withResolvers(),currentEntered=Promise.withResolvers();
++ handlers.thread_files=(thread,_prior,_job,q)=>{
++  if(q.get("category")==="media"){oldEntered.resolve();return old.promise;}
++  currentEntered.resolve();return current.promise;
++ };
++ t.after(()=>{old.resolve({status:503,error:"Obsolete media read"});current.resolve(page("dm:eng",[]));});
++ const links=p.locator('.shelf-tab[data-category="links"]'),media=p.locator('.shelf-tab[data-category="media"]'),status=p.locator('.shelf-status');
++ await links.press("ArrowLeft");await oldEntered.promise;
++ await media.press("ArrowRight");await currentEntered.promise;
++ old.resolve({status:503,error:"Obsolete media read"});
++ // Give the obsolete request and its finally a genuine event-loop chance
++ // to settle while the current response is still withheld.
++ await p.waitForTimeout(100);
++ assert.equal(await p.locator(".shelf-panel").getAttribute("aria-busy"),"true");
++ assert.match(await status.textContent(),/Loading/);
++ assert.ok(await links.evaluate(e=>document.activeElement===e&&e.ariaSelected==="true"));
++ current.resolve(page("dm:eng",[item(81)]));await p.waitForSelector('.shelf-panel[aria-busy="false"]');
++ assert.equal(await status.textContent(),"1 link on this page.");
++ assert.equal(await p.locator(".shelf-entry").count(),1);
++ assert.ok(await links.evaluate(e=>document.activeElement===e&&e.ariaSelected==="true"));
++ assert.ok(await status.evaluate(e=>e.classList.contains("sr")&&e.getAttribute("role")==="status"));
++ assert.equal(reads.filter(op=>op==="media"||op==="briefing").length,0);assert.deepEqual(posts,[]);
++});
