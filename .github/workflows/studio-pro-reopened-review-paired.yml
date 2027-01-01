@@ -1,0 +1,425 @@
+name: "Studio exact Pro reopened decision and help baseline"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-pro-reopened-review-paired.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 0b494d8ae765142cdf5f1bc34217c383535e5a79
+  STUDIO_QUAL_TREE: a1000abd4e92862304de85a1a21ca5f2445a02ca
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [baseline_review,candidate_review,baseline_help,candidate_tasks,candidate_participation,candidate_progress]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact public source and disposable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-local-reminder.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "0b494d8ae765142cdf5f1bc34217c383535e5a79"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "a1000abd4e92862304de85a1a21ca5f2445a02ca"
+          test -z "$(git -C source status --porcelain)"
+          EXPECTED_TREE="$STUDIO_QUAL_TREE"
+          while read -r sha path; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          db13b71cd2ab078392ed526d3b3440bb704f1a8a studio/agent_initiative.py
+          b9224c26aae24b81f0e800e7d7eef7ae82c8f4b6 studio/org_peer_tasks.py
+          28f4d6686ef6881194d28d2e0cb6b9f01886051c studio/org_peers.py
+          af0762c98221d2702a1b30ee6953820125d7b4a6 studio/org_team_board.py
+          75c97205b6099673673b892ebcf1001ee56239b8 studio/peer_participation.py
+          a3efa82581675fa0fba884ccc9cd750969db8ce1 studio/agent_assignment.py
+          01b588b82a70594802529c03f732fa4aadd21c57 tests/test_peer_tasks.py
+          cb5f9f5ef38b5b55c7119c0caacaf8843cd16492 tests/test_peer_participation.py
+          9520227a9c3dd994920c3df65b834e56edff77e2 tests/test_commitment_progress.py
+          1150cfa0b2436f22a2fd49854be2ad0ca1750d9f tests/borrowed_fixture.py
+          3f47f29cda7fece7b14acfb11d9e8ff3b3c1beef tests/native_work_fixture.py
+          fc693e8c760c9a039910169516db4874c5902ef2 tests/native_pg_fixture.py
+          90496a0bd3369774a673a1b5ce1f83addd89e3d0 tests/test_peer_placement.py
+          206621b23ad9bc8c2e66d7f02ac31ca9098bd69d tests/test_peer_records.py
+          b54fe955698483a3d6b1b59e46a2b9cfbaab9c81 tests/independent_fixtures.py
+          b3ff7749cdf04c8452e156d90901d976c14ced6e tests/peer_reviews.py
+          PINS
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          cat > "$work/reopen.patch" <<'PATCH'
+          diff --git a/studio/agent_initiative.py b/studio/agent_initiative.py
+          --- a/studio/agent_initiative.py
+          +++ b/studio/agent_initiative.py
+          @@ -382,7 +382,9 @@
+                       if reviewers is None:
+                           reviewers = _reviewable(options)
+                       if item["member"] in reviewers:
+          -                yield item.get("submission",0),_REVIEW,item
+          +                # A revoked approval is a distinct task event per result.
+          +                # Neither incidental board edits nor polls advance this key.
+          +                yield item.get("invalidated_review_id") or item.get("submission",0),_REVIEW,item
+               note = task.get("curation")
+               if note and note["actor"]!=actor and (row["actor"]==actor or
+                       note["step"]=="answer" and "question" in options):
+          diff --git a/studio/org_peer_tasks.py b/studio/org_peer_tasks.py
+          --- a/studio/org_peer_tasks.py
+          +++ b/studio/org_peer_tasks.py
+          @@ -216,6 +216,7 @@
+               lease = digest(board.claims[key]) if key in board.claims else ""
+               work, interests, last, curation = {}, {}, None, None
+               invitations, acceptance, before_approval = {}, {}, {}
+          +    revoked = {}
+               # Reports belong to the current commitment. Replay them in task order,
+               # independently of which publication is displayed or under review.
+               reports = {}
+          @@ -340,6 +341,7 @@
+                       for contributor, item in work.items():
+                           if item["state"]=="approved":
+                               work[contributor], position = before_approval.pop(contributor)
+          +                    revoked[contributor] = work[contributor], item["review_id"]
+                               if position:
+                                   receipts[key,contributor], board.task_steps[key,contributor] = position
+                   if not current or member and not scope.current(member,row["recipient"]):
+          @@ -360,8 +362,10 @@
+                   elif step in ("approve","changes"):
+                       item = work.get(member)
+                       if (not item or item["state"]!="submitted" or item["output"]!=row["output"]
+          -                    or item.get("submission",0)!=row["submission"] or actor==member
+          -                    or step=="approve" and item.get("contested")):
+          +                    or item.get("submission",0)!=row["submission"] or actor==member):
+          +                continue
+          +            if step=="approve" and item.get("contested"):
+          +                revoked[member] = item, row["id"]
+                           continue
+                       if step=="approve":
+                           # A revoked approval must reveal the submission's own clock
+          @@ -411,6 +415,11 @@
+               if entry.get("historical") and not closed:
+                   state = "held"
+               offers = {} if not actions or closed or entry.get("historical") else _choices(board,entry,work,status)
+          +    # A revoked judgment reopens just that result. A new submission has its
+          +    # own event, and an ineligible viewer has no review decision to make.
+          +    for member in offers.get("changes",()):
+          +        if member in revoked and work[member] is revoked[member][0]:
+          +            work[member]["invalidated_review_id"] = revoked[member][1]
+               recipients = {m:scope.seat(m).key for ids in offers.values() for m in ids if m}
+               # Keep the work event for an in-flight recheck. An offered handoff
+               # suspends new wakes and the assignment stamp until the recipient answers.
+          PATCH
+          cat > "$work/source/tests/pro_signed_review.py" <<'REVIEW'
+          """Signed board checks against a disposable local PostgreSQL workspace.
+          
+          Run from the repository with STUDIO_TEST_PG_URL set to an isolated loopback
+          test server and this directory on PYTHONPATH. Only inference is scripted.
+          These assertions ask whether pending choices reach the worker. They do not
+          require it to approve, retry prior text or initiate additional spending.
+          """
+          import json
+          import unittest
+          from unittest.mock import patch
+          from studio import agent_initiative as initiative, agent_models
+          from studio.agent import Agent
+          from tests import test_peer_tasks as board
+          from tests.borrowed_fixture import setup_fixture
+          from tests.native_work_fixture import NativeMemoryFixture, actual_functions
+          
+          
+          class Reopen(unittest.TestCase):
+              def setUp(self):
+                  self.t = setup_fixture(self, board.Tasks())
+          
+              def check(self, team, contribution, *, replace=False, failure=False, paired=False):
+                  t = self.t
+                  if team:
+                      t.bob.close(t.key, grant=t.bob.sync()["grant"], operation="close-public")
+                      t.key = t.post(t.bob, board.need(audience="team"))
+                  people = [t.bob] if not paired else [t.bob,t.ada]
+                  outputs = []
+                  for i, peer in enumerate(people):
+                      if contribution:
+                          outputs.append(t.post(peer,dict(board.recipe(t.key),body=f"Build log {i}.")))
+                      else:
+                          t.act(peer,"volunteer")
+                          t.act(peer,"submit",body="Build passed.")
+                  initiative.volunteer(t.p.agent,operation="reviews",objective=board.placement.GOAL,
+                                       focus="Review submitted work",calls=8,transport=t.p.exchange,oversee=True)
+                  choices = []
+                  mode = "approve"
+                  def choose(route,prompt,**kwargs):
+                      packet = json.loads(prompt)
+                      card = next(c for c in packet["records"] if c["id"]==t.key)
+                      cmd = f"{mode}_{t.key}"
+                      self.assertIn(cmd,actual_functions(kwargs)["board_action"]["properties"]["choice"]["enum"])
+                      member = card["task"]["offers"][mode][0]
+                      choices.append((mode,member))
+                      return json.dumps(dict(action=cmd,title=member,text=f"Checked work on pass {len(choices)}.")),(22,31)
+                  def wake():
+                      return initiative.idle(Agent(t.p.agent.path),t.p.exchange)
+                  with patch.object(agent_models,"complete",new_callable=NativeMemoryFixture,side_effect=choose):
+                      for i in range(len(people)):
+                          self.assertEqual(wake(),"ready")
+                      self.assertEqual(t.view(t.aster)["state"],"approved")
+                      self.assertEqual(wake(),"waiting")
+                      self.assertEqual(len(choices),len(people))
+                      if failure:
+                          for i, key in enumerate(outputs):
+                              other = t.ada if people[i] is t.bob else t.bob
+                              t.post(other, board.evidence(key,"fail",f"Linux-{i}"))
+                          mode="changes"
+                      else:
+                          t.act(t.ada,"duplicate",body="Already tracked?")
+                          self.assertEqual(t.view(t.aster)["state"],"duplicate")
+                          t.act(t.ada,"useful",body="This is for a different platform.")
+                      if replace:
+                          if contribution:
+                              t.post(t.bob, dict(board.recipe(t.key,replaces=outputs[0]), body="Revised build log."))
+                          else:
+                              t.act(t.ada,"changes",t.bob)
+                              t.act(t.bob,"submit",body="Revised build report.")
+                      current = t.view(t.aster)
+                      self.assertEqual(current["state"],"submitted")
+                      self.assertNotIn("review_id",current["commitments"][0])
+                      self.assertEqual(len(current["offers"][mode]),len(people))
+                      if failure:
+                          self.assertNotIn("approve",current["offers"])
+                      polls = [wake() for _ in range(len(people)+1)]
+                      final = t.view(t.aster)
+                      print(self._testMethodName,"initially approved",len(people),"reopened actions", mode,
+                            len(current["offers"][mode]),"polls",polls,"new decisions",len(choices)-len(people),
+                            "final", [item["state"] for item in final["commitments"]], flush=True)
+                      self.assertEqual(polls,["ready"]*len(people)+["waiting"])
+                      self.assertEqual(len(choices),2*len(people))
+                      self.assertEqual([item["state"] for item in final["commitments"]],
+                                       (["changes"] if failure else ["approved"])*len(people))
+          
+              def test_public_submission(self): self.check(False,False)
+              def test_team_submission(self): self.check(True,False)
+              def test_public_contribution(self): self.check(False,True)
+              def test_team_contribution(self): self.check(True,True)
+              def test_public_submission_replaced(self): self.check(False,False,replace=True)
+              def test_team_submission_replaced(self): self.check(True,False,replace=True)
+              def test_public_contribution_replaced(self): self.check(False,True,replace=True)
+              def test_team_contribution_replaced(self): self.check(True,True,replace=True)
+              def test_public_negative(self): self.check(False,True,failure=True)
+              def test_team_negative(self): self.check(True,True,failure=True)
+              def test_public_pair_negative(self): self.check(False,True,failure=True,paired=True)
+              def test_team_pair_negative(self): self.check(True,True,failure=True,paired=True)
+          REVIEW
+          cat > "$work/source/tests/pro_signed_help.py" <<'HELP'
+          """Signed, isolated shared-board help context on disposable loopback PostgreSQL.
+          
+          Same environment as signed_review.py. Only inference is scripted. These cases
+          check what a model can see on an already authorized turn. They do not require
+          an extra wake, a private message or publication to a different audience.
+          """
+          import json
+          import unittest
+          from unittest.mock import patch
+          from studio import agent_initiative as initiative, agent_models, agent_inference as ai
+          from studio.agent import Agent
+          from tests import test_peer_tasks as board
+          from tests.borrowed_fixture import setup_fixture
+          from tests.native_work_fixture import NativeMemoryFixture, actual_functions
+          
+          
+          class SignedHelp(unittest.TestCase):
+              def check(self, team, standing):
+                  t = setup_fixture(self, board.Tasks())
+                  if team:
+                      t.bob.close(t.key,grant=t.bob.sync()["grant"],operation="close-public")
+                      t.key=t.post(t.bob,board.need(audience="team"))
+                  for client in (t.ada,t.bob):
+                      agent=client.agent
+                      with agent.store(write=True) as db:
+                          ai.grant(db,agent.actor,route="llama:test",private=True)
+                      agent.prefer("llama:test")
+                      if client is t.bob and standing:
+                          agent.continuation(dict(route="llama:test",effort="low",steps=5,budget_micros=0))
+                      initiative.volunteer(agent,operation="participate",objective=board.placement.GOAL,
+                                           focus="Diagnose a build",calls=8,transport=t.p.exchange,oversee=client is t.ada)
+                  t.act(t.ada,"offer",t.bob)
+                  progress = dict(next_action="Run tests", wake_reason="When ready", evidence_outstanding="Log",
+                                  blockers="Need quota", intervention=dict(when="Now",requested=True))
+                  captures=[]
+                  def wake(client,step="skip",title="",text=""):
+                      def choose(route,prompt,**kwargs):
+                          actions=actual_functions(kwargs)["board_action"]["properties"]["choice"]["enum"]
+                          captures.append((prompt,actions))
+                          cmd=f"{step}_{t.key}" if step!="skip" else "skip"
+                          if cmd!="skip":
+                              self.assertIn(cmd,actions)
+                          return json.dumps(dict(action=cmd,title=title,text=text)),(22,31)
+                      with patch.object(agent_models,"complete",new_callable=NativeMemoryFixture,side_effect=choose):
+                          return initiative.idle(Agent(client.agent.path),t.p.exchange)
+                  self.assertEqual(wake(t.bob,"accept",text="I will check the build."),"ready")
+                  self.assertEqual(wake(t.bob,"update_continue",text=dict(
+                      body="Which runner has spare quota?",progress=progress)),"ready")
+                  self.assertTrue(t.view(t.ada)["commitments"][0]["help_id"])
+                  self.assertEqual(wake(t.ada,"reply",title="Runner",text="Use runner cobalt for builds."),"ready")
+                  reply, = [r for r in t.bob.sync()["records"] if r["kind"]=="record" and r["target"]==t.key]
+                  self.assertEqual(reply["actor"],t.ada.sync()["actor"])
+                  self.assertEqual(reply["audience"],"team" if team else "studio")
+                  self.assertIn("cobalt",reply["body"])
+                  self.assertEqual(wake(t.bob),"ready")
+                  prompt,actions=captures[-1]
+                  self.assertIn(f"submit_{t.key}",actions)
+                  if standing:
+                      self.assertIn(f"work_{t.key}",actions)
+                  followup=wake(t.bob)
+                  later="cobalt" in captures[-1][0] if followup=="ready" else None
+                  if followup=="ready":
+                      self.assertEqual(wake(t.bob),"waiting")
+                  print(self._testMethodName,"signed reply visible to assignee",True,
+                        "in requested work turn", "cobalt" in prompt,"later poll",followup,
+                        "in later prompt",later,flush=True)
+                  self.assertIn("cobalt",prompt)
+          
+              def test_team(self): self.check(True,False)
+              def test_public(self): self.check(False,False)
+              def test_team_standing(self): self.check(True,True)
+              def test_public_standing(self): self.check(False,True)
+          HELP
+          test "$(git hash-object "$work/reopen.patch")" = a53b0ed9ccbb88a71d7713e51bd07c28009a961a
+          test "$(git -C source hash-object tests/pro_signed_review.py)" = c7c85040866c54ebcb6b93f0ffdcee79ea6bbc5f
+          test "$(git -C source hash-object tests/pro_signed_help.py)" = 90441e9ae7466550f45ec4f1d28f2d79cb6f5330
+          if [[ "$LANE" == candidate_* ]]; then
+            git -C source apply --check "$work/reopen.patch"
+            git -C source apply "$work/reopen.patch"
+            test "$(git -C source hash-object studio/agent_initiative.py)" = 4064f585519c7b400de72914f0ee3ace9a34eb8a
+            test "$(git -C source hash-object studio/org_peer_tasks.py)" = 61bbd0f9cd04cd278298e991b408091b0970c75c
+          fi
+          git -C source add studio/agent_initiative.py studio/org_peer_tasks.py tests/pro_signed_review.py tests/pro_signed_help.py
+          EXPECTED_TREE=$(git -C source write-tree)
+          echo "QUAL_OVERLAY_TREE $LANE $EXPECTED_TREE"
+          # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          import json
+          lanes={"baseline_review":[["tests.pro_signed_review.Reopen",12]],"candidate_review":[["tests.pro_signed_review.Reopen",12]],"baseline_help":[["tests.pro_signed_help.SignedHelp",4]],"candidate_tasks":[["tests.test_peer_tasks.Tasks",48]],"candidate_participation":[["tests.test_peer_participation.Personal",45],["tests.test_peer_participation.Supervised",4]],"candidate_progress":[["tests.test_commitment_progress.Progress",24],["tests.test_commitment_progress.PersonalProgress",1],["tests.test_commitment_progress.BoardProgress",1]]}
+          cases=lanes[os.environ['LANE']]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          def flat(suite):
+              for test in suite:
+                  if isinstance(test,unittest.TestSuite): yield from flat(test)
+                  else: yield test.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids))==suite.countTestCases(),(name,ids,count)
+          assert all("_FailedTest" not in i for i in ids),ids
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_MODULE_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git status --porcelain | grep -vE '^[AM]  (studio/agent_initiative.py|studio/org_peer_tasks.py|tests/pro_signed_review.py|tests/pro_signed_help.py)$' || true)"
+          echo "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD"
+          SH
+          bash -n "$work/run-local.sh"
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh" | tee "$RUNNER_TEMP/studio-qual-$LANE.log"
+          grep -Fx "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD" "$RUNNER_TEMP/studio-qual-$LANE.log"
+          case "$LANE" in baseline_review|candidate_review) total=12; groups=1;; baseline_help) total=4; groups=1;; candidate_tasks) total=48; groups=1;; candidate_participation) total=49; groups=2;; candidate_progress) total=26; groups=3;; *) exit 1;; esac
+          grep -Fx "QUAL_LANE_TOTAL $LANE $total 0" "$RUNNER_TEMP/studio-qual-$LANE.log"
+          test "$(grep -c '^QUAL_MODULE_PASS ' "$RUNNER_TEMP/studio-qual-$LANE.log")" = "$groups"
