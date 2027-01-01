@@ -1,0 +1,71 @@
+name: "Studio Community caption portable exact locale control"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1963-community-date-author-current.yml']
+permissions:
+  contents: read
+jobs:
+  exact-locales:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: exact static three existing native date formats
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          work=$(mktemp -d /tmp/studio-community.XXXXXX)
+          cd "$work"
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin b8845f2e6bc8375908af7039db99640d82e805bc
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = b8845f2e6bc8375908af7039db99640d82e805bc
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = fb133c30da929f98148edeafbd5a84130d6ca9e0
+          test "$(git -C source hash-object portal/community.js)" = 567c7349cdfe88228de669a0f77ddfefb90cd5c0
+          test "$(git -C source hash-object portal/ui.js)" = 1e9d3a85c90ad9377ecaf25e341cf91d2017aeec
+          test "$(git -C source hash-object tests/community_project_labels_static.cjs)" = af5ecc9496c24392859c6ed9a240b7cb88d1d936
+          sudo useradd --create-home --shell /bin/bash studio_locale
+          sudo chmod 0700 /home/studio_locale
+          uid=$(id -u studio_locale)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          node="$WORK/node-v24.24.0-linux-x64/bin/node"
+          test "$("$node" --version)" = v24.24.0
+          run_case() {
+            export LANG="$1" TZ="$2"
+            unset LC_ALL
+            "$node" -e 'const x=new Intl.DateTimeFormat().resolvedOptions(); if(x.locale!==process.argv[1]||x.timeZone!==process.argv[2]) throw Error(JSON.stringify(x));console.log("NATIVE_LOCALE",x.locale,x.timeZone)' "$3" "$2"
+            local log="$WORK/$3.tap"
+            "$node" --test --test-reporter=tap tests/community_project_labels_static.cjs | tee "$log"
+            grep -Fx '# tests 5' "$log"
+            grep -Fx '# pass 5' "$log"
+            for c in fail cancelled skipped todo; do grep -Fx "# $c 0" "$log"; done
+            echo "LOCALE_PASS $3 $2 5"
+          }
+          run_case en_US.UTF-8 UTC en-US
+          run_case fr_FR.UTF-8 America/Los_Angeles fr-FR
+          run_case ja_JP.UTF-8 Asia/Tokyo ja-JP
+          test "$(git rev-parse HEAD)" = b8845f2e6bc8375908af7039db99640d82e805bc
+          test "$(git rev-parse 'HEAD^{tree}')" = fb133c30da929f98148edeafbd5a84130d6ca9e0
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_locale:studio_locale "$work"
+          sudo -u studio_locale env -i HOME=/home/studio_locale USER=studio_locale LOGNAME=studio_locale PATH=/usr/local/bin:/usr/bin:/bin WORK="$work" bash "$work/run-local.sh"
