@@ -1,0 +1,258 @@
+name: "Studio cumulative caption replay and clock cost paired"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-1957-caption-replay-cost-r2-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [baseline,candidate]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          if [ "$LANE" = baseline ]; then
+            STUDIO_QUAL_HEAD=2474ceaef54d586a6a947b0d14ac91b5c5f86948
+            STUDIO_QUAL_TREE=9cceac45af33529cdc31685dbb529a6c31f19714
+          else
+            STUDIO_QUAL_HEAD=01edd7098eb1840f20d24debb70b56bfa08cecea
+            STUDIO_QUAL_TREE=2b8e588c81e4420b6b391e13b932be57aad132c8
+          fi
+          expected="$STUDIO_QUAL_TREE"
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          while read -r path baseline candidate; do
+            if [ "$LANE" = baseline ]; then sha="$baseline"; else sha="$candidate"; fi
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          studio/agent.py 12446b9ce48141e4b2fb293f3b1b64a653b67630 0dce047f5500d299b5c84b62675e3a17651a238a
+          studio/agent_store.py 62b60f5294611b34fb7eff1fa35f26a98fc2cdd5 0c3c3243d221c54e65a3aec4d69d017fd6c5ef19
+          studio/agent_live_sdk.py 6b846cf46c980582a2cab2a98500407aa45c97c3 316e27c7bb67798cb84570885e439a63bba5d85b
+          studio/agent_live.py e5ca818528851d8a519442cc88a2a39bdedc80e3 ed68b8635c06ad76b99dbada0e5df699a9c55909
+          studio/agent_call_memory.py 78f4f454c3fc88d4dcc8b98581fa0693134296cd d78124b6041863c6a6e58895ee09bfd3a71de0a3
+          studio/agent_recall.py 26275f11ddca633b7f5c78d8352a8911d9d32da3 ac66eee1e8cc082a49853cbf26e1ad7dc7886ec3
+          studio/agent_context.py bc72b5050e0e47de11bc120be3fe3a3afc8c262f 64ed04ed9f79168b56c8dccd8abc485bf657d9b5
+          studio/agent_memory.py 4bff1332364fb60f2eb3c8a52521818e39186a61 2c864bae0e5c48f112f6fd370aa8531514fca91f
+          studio/agent_inference.py 195c67a8efc65132440029d7a7ac71dfd6382c02 4647cbdb1b22c1998fd8dff941e1977076fff8d8
+          studio/agent_messages.py 915b78a5d97dbf21e47a23442227f66bd7a530e7 15c7f590020ebd41d83f5f0f1ecedef8ce61417d
+          tests/test_agent_call_memory.py a07453be3f2c28d622b113eecc33ec6bfde37bc0 a07453be3f2c28d622b113eecc33ec6bfde37bc0
+          tests/test_agent_live.py 5127ed11091d0367a27618aca8f7008299b9df24 5127ed11091d0367a27618aca8f7008299b9df24
+          tests/test_agent_hiring.py bb375d2e28245a1064e9426c4db4536483d061a5 bb375d2e28245a1064e9426c4db4536483d061a5
+          tests/test_agent_anam_account.py 54fd3b236251ea4b139c80b592863e8ff0277748 54fd3b236251ea4b139c80b592863e8ff0277748
+          tests/borrowed_fixture.py 1150cfa0b2436f22a2fd49854be2ad0ca1750d9f 1150cfa0b2436f22a2fd49854be2ad0ca1750d9f
+          tests/native_pg_fixture.py fc693e8c760c9a039910169516db4874c5902ef2 fc693e8c760c9a039910169516db4874c5902ef2
+          PINS
+          test "$(git -C source write-tree)" = "$expected"
+          test -z "$(git -C source status --porcelain)"
+          cat > "$work/source/tests/test_caption_replay_cost_scratch.py" <<'PYFIX'
+          """Synthetic rendered captions, exact cumulative updates and real local writer contention."""
+          import asyncio
+          import json
+          import os
+          import time
+          from unittest.mock import patch
+          
+          from studio import agent_call_memory, agent_live_sdk, agent_local, agent_messages
+          from studio import agent_recall, agent_store, org_store
+          from tests.test_agent_call_memory import CallMemory
+          
+          LANE=os.environ["LANE"]
+          assert LANE in ("baseline","candidate")
+          
+          
+          class CaptionOrderCost(CallMemory):
+              async def test_partial_complete_replay_with_intervening_signed_sources(self):
+                  self.agent.memory(enabled=True)
+                  grant=self.open()
+                  sid="caption-order-cost"
+                  grant.dispatch()
+                  grant.settle({"session_id":sid},final=False)
+                  grant.begin_observer(sid)
+                  relay=agent_live_sdk._Relay(grant,None,None,set(),sid,worker=object())
+                  partial=dict(type=agent_call_memory.INPUT_PARTIAL,event_id="synthetic-cumulative",start_ms=0,end_ms=0,
+                               delta="Maple initial fragment.")
+                  complete=dict(partial,type=agent_call_memory.INPUT_COMPLETE,delta=partial["delta"]+" Completed words.")
+                  exact_clock=self.f.now
+                  original=agent_store._open
+                  opens=[]
+                  def observed(*args,**kwargs):
+                      opens.append(bool(kwargs["write"]))
+                      return original(*args,**kwargs)
+                  async def enqueue(event):
+                      before=len(opens)
+                      start=time.perf_counter()
+                      with patch.object(agent_store,"_open",side_effect=observed):
+                          await relay._caption(event)
+                      return dict(writes=sum(opens[before:]),ms=round((time.perf_counter()-start)*1000,3))
+                  with patch.object(agent_local,"now",return_value=exact_clock),patch.object(agent_live_sdk.time,"time",return_value=exact_clock):
+                      first=await enqueue(partial)
+                      note=self.agent.remember("Juniper note interleaved.")
+                      with self.f.f.db() as db:
+                          dm=org_store.event(db,exact_clock,"owner","message","Current update","Cedar signed message.",peer="coordinator",notify=True)
+                      self.assertEqual(agent_messages.catch_up(self.agent,self.f.f.send),"caught_up")
+                      repeated=await enqueue(partial)
+                      # A second actual ordinary writer competes with the complete
+                      # admission; the database, not the fixture, chooses serialization.
+                      before=len(opens)
+                      start=time.perf_counter()
+                      with patch.object(agent_store,"_open",side_effect=observed):
+                          _,competing=await asyncio.gather(relay._caption(complete),
+                               asyncio.to_thread(self.agent.remember,"Spruce competing local note."))
+                      concurrent=dict(writes=sum(opens[before:]),ms=round((time.perf_counter()-start)*1000,3))
+                      replay=await enqueue(complete)
+                      before=len(opens)
+                      start=time.perf_counter()
+                      with patch.object(agent_store,"_open",side_effect=observed):
+                          await relay.captions.put(None)
+                          await relay._remember()
+                      batch=dict(writes=sum(opens[before:]),ms=round((time.perf_counter()-start)*1000,3))
+                  n=1 if LANE=="candidate" else 0
+                  self.assertEqual([first["writes"],repeated["writes"],concurrent["writes"],replay["writes"],batch["writes"]],
+                                   [n,n,n+1,n,1])
+                  with self.agent.store() as db:
+                      row,=db.execute("SELECT * FROM agent_private_captions WHERE event=?",(partial["event_id"],)).fetchall()
+                      self.assertEqual((row["body"],row["role"],row["observed"]),(complete["delta"],"user_complete",exact_clock))
+                      self.assertEqual(db.execute("SELECT count(*) FROM arrival_observations WHERE event=?",(dm,)).fetchone()[0],1)
+                      page=agent_recall.page(db,"",limit=20,agent=self.agent,current_work=True)
+                      selected=[r for r in page["items"] if r["id"] in (note,competing)
+                                or "Cedar signed message." in r["text"] or complete["delta"] in r["text"]]
+                      self.assertEqual(len(selected),4)
+                      if LANE=="candidate":
+                          a=db.execute("SELECT position FROM memories WHERE id=?",(note,)).fetchone()[0]
+                          b=db.execute("SELECT position FROM arrival_observations WHERE event=?",(dm,)).fetchone()[0]
+                          c=db.execute("SELECT position FROM memories WHERE id=?",(competing,)).fetchone()[0]
+                          self.assertLess(row["position"],a)
+                          self.assertLess(a,b)
+                          self.assertLess(b,c)
+                          self.assertEqual([r["source"] for r in selected],["note","studio_chat","note","studio_calls"])
+                      self.assertEqual(len({r["id"] for r in selected}),4)
+                  print("CAPTION_REPLAY_COST",json.dumps(dict(lane=LANE,first=first,repeated=repeated,
+                      concurrent=concurrent,replay=replay,batch=batch,distinct_caption_rows=1,
+                      cumulative_body_updates=1,exact_replays=2,source_order=[r["source"] for r in selected])),flush=True)
+                  self.assertTrue(grant.current())
+          PYFIX
+          test "$(git -C source hash-object tests/test_caption_replay_cost_scratch.py)" = 5a65c7a6cda403723519b8385b55859f10d27498
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo create_main_cluster = false | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases=[["tests.test_caption_replay_cost_scratch.CaptionOrderCost.test_partial_complete_replay_with_intervening_signed_sources",1],["tests.test_agent_call_memory.CallMemory.test_capture_arrival_times_survive_delayed_batch_and_duplicate",1],["tests.test_agent_call_memory.CallMemory.test_literal_recall_pins_private_partial_until_same_source_completes",1],["tests.test_agent_call_memory.CallMemory.test_renderer_cache_rechecks_exact_stamp_before_fresh_provider_request",1]]
+          assert sum(n for _,n in cases)==4 and len({name for name,_ in cases})==len(cases)
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          assert suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          def flat(suite):
+              for case in suite:
+                  if isinstance(case,unittest.TestSuite): yield from flat(case)
+                  else: yield case.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids)),(name,ids)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git hash-object tests/test_caption_replay_cost_scratch.py)" = 5a65c7a6cda403723519b8385b55859f10d27498
+          rm tests/test_caption_replay_cost_scratch.py
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$expected" bash "$work/run-local.sh"
