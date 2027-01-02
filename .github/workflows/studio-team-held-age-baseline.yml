@@ -212,49 +212,8 @@ jobs:
             test "$(grep -c "$reason" "$log")" = "$count"
             echo "BROWSER_EXPECTED_FAILURE $ENGINE $LANE $label $count"
           }
-          run_group stationary 8 '^Team Work held age · .* stationary tests/cloud_portal.cjs
-          expected_failure minute 8 '^Team Work held age · .* minute
-          git restore -- tests/cloud_portal.cjs
-          test "$failed" = 0
-          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
-          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
-          git diff --quiet
-          test -z "$(git status --porcelain)"
-          echo "BROWSER_EXACT_DONE $ENGINE $LANE"
-          SH
-          sudo chown -R studio_webkit:studio_webkit "$work"
-          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
-
- tests/cloud_portal.cjs
-          expected_failure sibling 8 '^Team Work held card · .* sibling$' 'Unchanged exact Team card must retain native held identity' TEAM_CARD_HELD
-          git restore -- tests/cloud_portal.cjs
-          test "$failed" = 0
-          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
-          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
-          git diff --quiet
-          test -z "$(git status --porcelain)"
-          echo "BROWSER_EXACT_DONE $ENGINE $LANE"
-          SH
-          sudo chown -R studio_webkit:studio_webkit "$work"
-          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
-
- 'Unchanged exact Team timestamp must retain native held identity' TEAM_AGE_HELD
-          git restore -- tests/cloud_portal.cjs
-          test "$failed" = 0
-          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
-          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
-          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
-          git diff --quiet
-          test -z "$(git status --porcelain)"
-          echo "BROWSER_EXACT_DONE $ENGINE $LANE"
-          SH
-          sudo chown -R studio_webkit:studio_webkit "$work"
-          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
-
- tests/cloud_portal.cjs
-          expected_failure sibling 8 '^Team Work held card · .* sibling$' 'Unchanged exact Team card must retain native held identity' TEAM_CARD_HELD
+          run_group stationary 8 '^Team Work held age · .* stationary$' tests/cloud_portal.cjs
+          expected_failure minute 8 '^Team Work held age · .* minute$' 'Unchanged exact Team timestamp must retain native held identity' TEAM_AGE_HELD
           git restore -- tests/cloud_portal.cjs
           test "$failed" = 0
           test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
