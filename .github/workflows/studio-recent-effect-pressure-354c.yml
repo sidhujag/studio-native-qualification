@@ -1,0 +1,103 @@
+name: Studio local recent effect pressure exact 354c
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-recent-effect-pressure-354c.yml']
+permissions:
+  contents: read
+jobs:
+  actual-export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      STUDIO_QUAL_HEAD: '354cd38d34b3036a047fd92fe0dc785aa5035006'
+      STUDIO_QUAL_TREE: '8ae7f114700d01948d55cd78262ccd52a2d0af21'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact current actor-local effect recall pressure, no provider
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-worker-export.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          while read -r sha path; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          ca481da98e04ecf4bb5b5ea4ade536aea7aaaf23 studio/agent_recall.py
+          ef1bef0fb7982d9f0627dac2eaf4104f39490229 studio/agent_local_effects.py
+          f845b99174c247f2feaea121fb3cf6fb9f222149 studio/agent_inference.py
+          5b99f48a302f9c7d6769163a7066b3f321a28ee2 studio/agent_store.py
+          1b1267f4a7674fe0fa68516fbb74acb534a843a2 studio/agent_memory.py
+          9408eda612f6cbce3d213517a59708172cab6dfd studio/agent_context.py
+          7022e96aacf227def64bbc534adcd73ae131ef9a studio/agent.py
+          cb127abee5fe5e74eafe747f4ce789db38ee874d tests/test_agent_recent_own_text_index.py
+          f548b4a82f40fd7f6f9b330f722eacce8215deca tests/test_agent_reminders.py
+          PINS
+          test "$(git hash-object "$ci/studio-recent-effect-pressure.py")" = 71811c43a55ac8b04a036bdd928a3fa5bda2b4ae
+          cp "$ci/studio-recent-effect-pressure.py" "$work/recent-effect-pressure.py"
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-export.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          export PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import unittest,importlib.util,os
+          spec=importlib.util.spec_from_file_location("recent_effect_pressure",os.path.join(os.environ["CI_WORK"],"recent-effect-pressure.py"))
+          fixture=importlib.util.module_from_spec(spec);spec.loader.exec_module(fixture)
+          suite=unittest.defaultTestLoader.loadTestsFromModule(fixture)
+          assert suite.countTestCases()==1
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==1 and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.errors,result.failures)
+          print("QUAL_EFFECT_PRESSURE_PASS",result.testsRun,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          echo "QUAL_EFFECT_PRESSURE_DONE $STUDIO_QUAL_HEAD"
+          SH
+          bash -n "$work/run-export.sh"
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-export.sh" | tee "$RUNNER_TEMP/studio-export.log"
+          grep -Fx 'QUAL_EFFECT_PRESSURE_PASS 1' "$RUNNER_TEMP/studio-export.log"
+          grep -Fx "QUAL_EFFECT_PRESSURE_DONE $STUDIO_QUAL_HEAD" "$RUNNER_TEMP/studio-export.log"
+          test "$(grep -c '^RECENT_EFFECT_PRESSURE ' "$RUNNER_TEMP/studio-export.log")" = 4
