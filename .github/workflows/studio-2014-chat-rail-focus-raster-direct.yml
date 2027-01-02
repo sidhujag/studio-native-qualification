@@ -33,8 +33,8 @@ jobs:
       SIZE_PIN: f8ae28ddd2e897a1087449286495eb8109b1bc8b
       CLOUD_PIN: 34d68ed9144ba4c589f3821d876e7ff36af59f5e
       UI_PIN: 78ff76bc3ea4727a26531eaaade2c168827eecda
-      STUDIO_QUAL_HEAD: d394f3a2e94d2d247c703f31f4d96554cb6f39f1
-      STUDIO_QUAL_TREE: 5063c7c32c4a7c8f2c50a880e1584cb8ff584077
+      STUDIO_QUAL_HEAD: 57620a00594517ae61be11bdd13fabe1ff99bdfb
+      STUDIO_QUAL_TREE: e6f14fb329e9b11f6bcf31b06e9eba4b10ae4c6d
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  STUDIO_QUAL_HEAD: eee8dacc31f45e6112984960c37cd788785cfbaa
-  STUDIO_QUAL_TREE: fef04f0f7836559b5cdfd8e92cf688324a4516c0
+  STUDIO_QUAL_HEAD: 57620a00594517ae61be11bdd13fabe1ff99bdfb
+  STUDIO_QUAL_TREE: e6f14fb329e9b11f6bcf31b06e9eba4b10ae4c6d
 jobs:
   exact-native:
     strategy:
@@ -39,10 +39,10 @@ jobs:
           git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
-          test "$(git -C source rev-parse HEAD)" = "eee8dacc31f45e6112984960c37cd788785cfbaa"
-          test "$(git -C source rev-parse 'HEAD^{tree}')" = "fef04f0f7836559b5cdfd8e92cf688324a4516c0"
+          test "$(git -C source rev-parse HEAD)" = "57620a00594517ae61be11bdd13fabe1ff99bdfb"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "e6f14fb329e9b11f6bcf31b06e9eba4b10ae4c6d"
           test -z "$(git -C source status --porcelain)"
-          EXPECTED_TREE=fef04f0f7836559b5cdfd8e92cf688324a4516c0
+          EXPECTED_TREE=e6f14fb329e9b11f6bcf31b06e9eba4b10ae4c6d
           while read -r sha path; do
             test "$(git -C source hash-object "$path")" = "$sha"
           done <<'PINS'
