@@ -1,0 +1,291 @@
+name: Studio Find Knowledge exact native round-trip candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-find-knowledge-return-candidate-3b1.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_BASE_HEAD: 3b1b13c0057cba9dca5276963f6118cc1bd23c80
+  STUDIO_BASE_TREE: 8a8bf4b5e6ea46d183a009de6310ecc55da9b0fd
+  STUDIO_CANDIDATE_HEAD: 3279199f2fdb69c191ee380b3a9423519372211a
+  STUDIO_CANDIDATE_TREE: 66f9c48bf94f2795fa78f5467d5250d55cdb2a0f
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            lane: candidate
+          - engine: webkit
+            lane: baseline
+          - engine: webkit
+            lane: candidate
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. This overlay is test-only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          if [ "$LANE" = baseline ]; then
+            export STUDIO_QUAL_HEAD="$STUDIO_BASE_HEAD" STUDIO_QUAL_TREE="$STUDIO_BASE_TREE"
+          else
+            export STUDIO_QUAL_HEAD="$STUDIO_CANDIDATE_HEAD" STUDIO_QUAL_TREE="$STUDIO_CANDIDATE_TREE"
+          fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          if [ "$LANE" = baseline ]; then
+            test "$(git -C "$work/source" hash-object 'portal/app.js')" = '35af9b44057d7222422fb2181729df989ea767a7'
+          else
+            test "$(git -C "$work/source" hash-object 'portal/app.js')" = 'd5cdba4fb5e8f6ace810af41ef76695a310c25b8'
+          fi
+          test "$(git -C "$work/source" hash-object 'portal/chat-nav.js')" = '342b9bf41cb9c561b126c21d37714aeeee5a3d4c'
+          test "$(git -C "$work/source" hash-object 'portal/style.css')" = '8c8fb50c6ca1158f546c839093a6aa2daa676e85'
+          test "$(git -C "$work/source" hash-object 'portal/index.html')" = '15a0fa1149787002509d4e132d6914cb9cf16d55'
+          test "$(git -C "$work/source" hash-object 'portal/ui.js')" = '15597468df0d78721c56a3a8613bf742bf739acd'
+          test "$(git -C "$work/source" hash-object 'portal/chat-size.js')" = '6e4e271b12ea8e35e5d73cf73d4c32b989dfecc3'
+          test "$(git -C "$work/source" hash-object 'portal/chat.js')" = '2ac5a667c1d704a08d153aa156b3b673a9f842c5'
+          test "$(git -C "$work/source" hash-object 'portal/inbox.js')" = 'cb25506a2c34f59fdf1a73660a0c7f5c19d5c33c'
+          test "$(git -C "$work/source" hash-object 'portal/worklog.js')" = '3a63c4c2f5df6c9ff2dc3c183bd546d6fb39fec4'
+          if [ "$LANE" = baseline ]; then
+            test "$(git -C "$work/source" hash-object 'portal/knowledge.js')" = '70d08242f46ca3971481d9a0afb3d66f5b4c00e1'
+          else
+            test "$(git -C "$work/source" hash-object 'portal/knowledge.js')" = '2579d35bb75a48b3dfd510a7e7e4b605c7191059'
+          fi
+          test "$(git -C "$work/source" hash-object 'portal/participants.js')" = 'fc703c0048770b3c87048e43ad517c4657986411'
+          test "$(git -C "$work/source" hash-object 'portal/groups.js')" = '6b4659a3f1be53c5b6cb535674783b3805996a40'
+          test "$(git -C "$work/source" hash-object 'portal/team-board.js')" = 'fb07edf527611eb869d7a79e26a1f6486cb18526'
+          test "$(git -C "$work/source" hash-object 'portal/community.js')" = '567c7349cdfe88228de669a0f77ddfefb90cd5c0'
+          if [ "$LANE" = baseline ]; then
+            test "$(git -C "$work/source" hash-object 'portal/apps.js')" = '8add0a9b5550b344d1c08c5276b59d76336c1db7'
+          else
+            test "$(git -C "$work/source" hash-object 'portal/apps.js')" = '7ae93fad09e88f167668396b93f436c7f3176248'
+          fi
+          test "$(git -C "$work/source" hash-object 'portal/apps.css')" = '8773c95ec15d5da3d5698c8abfafea57a35e2bd7'
+          test "$(git -C "$work/source" hash-object 'tests/cloud_portal.cjs')" = '554086a1f23827b4822993bc049f4f10e338345c'
+          test "$(git -C "$work/source" hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
+          test "$(git -C "$work/source" hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test "$(git -C "$work/source" hash-object 'portal/portraits.css')" = '66f660023eb869adb2e914c38f162a2f4ca92682'
+          test "$(git -C "$work/source" hash-object 'studio/org_roster.py')" = '688f18c44e4a72523b43075a9f0a51f6403f5566'
+          test "$(git -C "$work/source" hash-object 'studio/client_roster.py')" = '33dec408fe16630303bbc839f47a92c6df8f31df'
+          test "$(git -C "$work/source" hash-object 'tests/apps_find.cjs')" = '44f88bad3f4cf44514da67efc3c4b73c6abda0bb'
+          if [ "$LANE" = baseline ]; then
+            test "$(git -C "$work/source" hash-object 'portal/apps-shell.js')" = '158513a5072830cdc175417145a0307c8250dbbd'
+          else
+            test "$(git -C "$work/source" hash-object 'portal/apps-shell.js')" = 'd6a510d325934566e5e204f90dd6cf84d934c350'
+          fi
+          test "$(git -C "$work/source" hash-object 'portal/knowledge.css')" = 'da1d54bbfda36b8008b8a6b2e3700e78a750a074'
+          test "$(git -C "$work/source" hash-object 'portal/media.js')" = '0c2a13d828d3f00534d1851b162d9c541e963a39'
+          test "$(git -C "$work/source" hash-object 'portal/thread-files.js')" = 'ec313f31585da4471ff6acfd8c3bad2556ac5623'
+          cat > "$work/suffix.cjs" <<'VIEWER_FIXTURE'
+          
+          for(const width of [320,1180])for(const origin of ["workspace","chat"])for(const close of ["close","back then close"])
+          test("Find Knowledge handoff · exact current reader round trip "+width+" "+origin+" "+close,async t=>{
+           const {p,panel,directory,find,pick,button,search,calls,state}=await mount(t,width,width===320?760:856,false,false,10000);
+           const draft=p.locator("#draft"),text="Keep this private fictional draft.";
+           if(origin==="chat"){
+             await p.locator('#root [data-member="coordinator"]').click();
+             await draft.fill(text);await p.locator("#send .apps-add").click();await p.locator(".apps-browse").click();
+           }else await directory();
+           await panel.getByLabel("Filter results").selectOption({label:"Tools & skills"});
+           await find();const hit=pick("Release helper");await hit.waitFor();await hit.scrollIntoViewIfNeeded();
+           await hit.press("Enter");await panel.getByText("Current text for tool:1",{exact:true}).waitFor();
+           const open=button("Open in Knowledge");await open.press("Enter");
+           const knowledge=p.locator("#knowledge");await p.locator("#knowledge-detail").getByText("Current text for tool:1",{exact:true}).waitFor();
+           if(close==="back then close"){await p.locator("#knowledge-back").press("Enter");await p.locator("#knowledge-detail").waitFor({state:"hidden"});}
+           await p.locator("#knowledge-close").press("Enter");await knowledge.waitFor({state:"hidden"});
+           const restored=await panel.getByText("Current text for tool:1",{exact:true}).waitFor({timeout:3000}).then(()=>true,()=>false);
+           const after=await p.evaluate(()=>({apps:document.querySelector(".apps-host")?.open,active:document.activeElement.id||document.activeElement.className,knowledge:document.querySelector("#knowledge").open,draft:document.querySelector("#draft").value}));
+           let fresh;
+           if(!restored){
+             if(origin==="chat"){await p.locator("#send .apps-add").click();await p.locator(".apps-browse").click();}
+             else await directory();
+             await search.waitFor();fresh=await search.inputValue();
+           }
+           console.log("FIND_KNOWLEDGE_RETURN",JSON.stringify({width,origin,close,restored,after,fresh,calls}));
+           assert.ok(restored,"Closing Knowledge must return to the exact Find reference rather than restarting discovery");
+           assert.ok(await open.evaluate(e=>e===document.activeElement));
+           await button("Back").press("Enter");await hit.waitFor();
+           assert.equal(await search.inputValue(),"release");
+           assert.equal(await panel.getByLabel("Filter results").inputValue(),"tools");
+           assert.ok(await hit.evaluate(e=>e===document.activeElement));
+           if(origin==="chat")assert.equal(await draft.inputValue(),text);
+           assert.ok(calls.every(x=>["catalog","discover","knowledge"].includes(x.action)));
+          });
+          
+          for(const width of [320,1180])test("Find Knowledge handoff · explicit citation moves to current composer "+width,async t=>{
+           const {p,panel,find,pick,button,calls,state}=await mount(t,width,width===320?760:856,false,false,10000);
+           const draft=p.locator("#draft"),text="Keep the current fictional draft.";
+           await p.locator('#root [data-member="coordinator"]').click();await draft.fill(text);
+           await p.locator("#send .apps-add").click();await p.locator(".apps-browse").click();await find();
+           await pick("Release helper").press("Enter");await panel.getByText("Current text for tool:1",{exact:true}).waitFor();
+           await button("Open in Knowledge").press("Enter");
+           await p.locator("#knowledge-detail").getByText("Current text for tool:1",{exact:true}).waitFor();
+           await p.locator("#knowledge-detail").getByRole("button",{name:"Cite in draft",exact:true}).press("Enter");
+           await p.locator("#knowledge").waitFor({state:"hidden"});await panel.waitFor({state:"hidden"});
+           const value=await draft.inputValue();console.log("FIND_KNOWLEDGE_CITE",JSON.stringify({width,value,calls}));
+           assert.ok(value.startsWith(text+"\n")&&value.includes("tool:1")&&value.includes("Release helper"));
+           assert.ok(await draft.evaluate(e=>e===document.activeElement));
+           assert.ok(calls.every(x=>["catalog","discover","knowledge"].includes(x.action)));
+          });
+          
+          for(const width of [320,1180])test("Find Knowledge handoff · current withdrawal on return "+width,async t=>{
+           const {p,panel,directory,find,pick,button,rows,calls}=await mount(t,width,760,false,false,10000);
+           await directory();await find();await pick("Release helper").press("Enter");
+           await panel.getByText("Current text for tool:1",{exact:true}).waitFor();
+           await button("Open in Knowledge").press("Enter");
+           await p.locator("#knowledge-detail").getByText("Current text for tool:1",{exact:true}).waitFor();
+           rows.splice(rows.findIndex(r=>r.id==="tool:1"),1);
+           const start=calls.length;
+           await p.locator("#knowledge-close").press("Enter");
+           await panel.getByText("This result changed or is no longer available.",{exact:true}).waitFor();
+           assert.equal(await button("Open in Knowledge").count(),0);
+           assert.equal(await panel.getByText("Current text for tool:1",{exact:true}).count(),0);
+           assert.deepEqual(calls.slice(start),[{action:"knowledge",key:"tool:1"}]);
+          });
+          test("Find Knowledge handoff · newer chat navigation retires return",async t=>{
+           const {p,panel,find,pick,button,calls}=await mount(t,1180,856,false,false,10000);
+           await p.locator('#root [data-member="coordinator"]').click();
+           await p.locator("#send .apps-add").click();await p.locator(".apps-browse").click();await find();
+           await pick("Release helper").press("Enter");await panel.getByText("Current text for tool:1",{exact:true}).waitFor();
+           await button("Open in Knowledge").press("Enter");
+           await p.locator("#knowledge-detail").getByText("Current text for tool:1",{exact:true}).waitFor();
+           assert.ok(await p.locator("#knowledge").evaluate(el=>!el.matches(":modal")));
+           const start=calls.length;
+           await p.locator("#close").press("Enter");
+           await p.locator("#detail").waitFor({state:"hidden"});await p.locator("#knowledge").waitFor({state:"hidden"});
+           await panel.waitFor({state:"hidden"});
+           await p.locator('#root [data-member="sam"]').click();
+           await p.waitForSelector("#messages article");assert.equal(await p.locator("#person").innerText(),"Sam Ray");
+           assert.ok(await panel.isHidden());
+           assert.ok(!calls.slice(start).some(x=>x.action==="knowledge"||x.action==="discover"));
+          });
+          VIEWER_FIXTURE
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          cat "$WORK/suffix.cjs" >> tests/apps_find.cjs
+          test "$(git diff --name-only)" = tests/apps_find.cjs
+          expected_failure() {
+            local label="$1" count="$2" pattern="$3" reason="$4" marker="$5" log="$WORK/$1.tap"
+            set +e
+            node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" tests/apps_find.cjs | tee "$log"
+            rc=${PIPESTATUS[0]}
+            set -e
+            test "$rc" != 0
+            grep -Fx "# tests $count" "$log"
+            grep -Fx '# pass 0' "$log"
+            grep -Fx "# fail $count" "$log"
+            grep -Fx '# cancelled 0' "$log"
+            grep -Fx '# skipped 0' "$log"
+            grep -Fx '# todo 0' "$log"
+            test "$(grep -c "^# $marker " "$log")" = "$count"
+            test "$(grep -c "$reason" "$log")" = "$count"
+            echo "BROWSER_EXPECTED_FAILURE $ENGINE $LANE $label $count"
+          }
+          run_group explicit-cite 2 '^Find Knowledge handoff · explicit citation ' tests/apps_find.cjs
+          if [ "$LANE" = baseline ]; then
+            expected_failure round-trip 8 '^Find Knowledge handoff · exact current reader round trip ' 'Closing Knowledge must return to the exact Find reference rather than restarting discovery' FIND_KNOWLEDGE_RETURN
+          else
+            run_group round-trip 8 '^Find Knowledge handoff · exact current reader round trip ' tests/apps_find.cjs
+            run_group withdrawal 2 '^Find Knowledge handoff · current withdrawal ' tests/apps_find.cjs
+            run_group newer 1 '^Find Knowledge handoff · newer chat navigation ' tests/apps_find.cjs
+            run_group contacts 10 '^Independent Find contact returns exact route ' tests/apps_find.cjs
+            run_group contact-authority 6 '^Independent Find restored contact respects current authority ' tests/apps_find.cjs
+            run_group one-find 5 '^One Find outside chat, all source types and exact Back ' tests/apps_find.cjs
+          fi
+          git restore -- tests/apps_find.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git status --porcelain)"
+          echo "BROWSER_EXACT_DONE $ENGINE $LANE"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
