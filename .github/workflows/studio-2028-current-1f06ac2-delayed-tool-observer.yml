@@ -1,0 +1,254 @@
+name: "Studio delayed signed tool observer diagnostic"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-2028-current-1f06ac2-delayed-tool-observer.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 1f06ac2d221d532202522e3d0052537b816f7e0f
+  STUDIO_QUAL_TREE: b39edc174dc25b41bc9f6b805d917af8b699fd4c
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [cross]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact permanent source and native tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-local-reminder.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "1f06ac2d221d532202522e3d0052537b816f7e0f"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "b39edc174dc25b41bc9f6b805d917af8b699fd4c"
+          test -z "$(git -C source status --porcelain)"
+          EXPECTED_TREE=b39edc174dc25b41bc9f6b805d917af8b699fd4c
+          while read -r sha path; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          1c4a2d2324aebefc0fe829aa6eea3083c0606f5e tests/test_agent_recent_private.py
+          a07453be3f2c28d622b113eecc33ec6bfde37bc0 tests/test_agent_call_memory.py
+          e33be4345f1cf05348e594d62ff7fc4a780b4453 tests/test_meet_local_recall.py
+          4c28444bfbad1389e32286b6219f9cfa47790e83 tests/test_agent_live_sdk.py
+          565b5695f713390cc340c65bf6080e5227f5d806 tests/test_agent_live.py
+          9c27d13a00994b7463f6e7878046a130e3c002e2 tests/test_agent_practice_history_provenance.py
+          99fb7dffba4ccb5589334d1d22b363b18d8e8831 studio/agent_live_sdk.py
+          0d300950361d16f0be5c6b4bf0aae9c2c354afae studio/agent_call_memory.py
+          c19d1638d6023bf8fe9223dd550e36363af9b29c studio/agent_live.py
+          9408eda612f6cbce3d213517a59708172cab6dfd studio/agent_context.py
+          03061fb2b15b12284ddaaaff73fe3e42460013bf studio/agent_studio_turn.py
+          22d7345277c2af9a161b4625c2bdab63f43fd1b7 tests/received_speech_fixture.py
+          5af5638f37c6b241a2e13248a50869fa4535348b studio/agent_semantic.py
+          f845b99174c247f2feaea121fb3cf6fb9f222149 studio/agent_inference.py
+          19ec009af9fdb7be485d9c24237c22f058f805f8 studio/agent_files.py
+          PINS
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          echo "QUAL_PREPARED_SPOKEN_TREE $EXPECTED_TREE"
+          cat > source/tests/_delayed_tool_observer.py <<'DIAG'
+          """Actual signed observer ordering before actor-local effects."""
+          from concurrent.futures import ThreadPoolExecutor
+          import json
+          from threading import Event
+          from types import SimpleNamespace
+          from unittest import TestCase
+          from unittest.mock import patch
+          
+          from studio import agent_arrival as wire, agent_files, agent_inference as ai
+          from studio import agent_live_sdk, agent_notepad
+          from tests.borrowed_fixture import setup_fixture
+          from tests.test_agent_live import Live
+          
+          
+          class ObserverFence(TestCase):
+              def probe(self,channel,tool):
+                  f=setup_fixture(self,Live())
+                  a=f.agent
+                  route="llama:local-reminder"
+                  with a.store(write=True) as db:
+                      ai.grant(db,a.actor,route=route,private=True,payer="own",calls=12)
+                  a.continuation(dict(route=route,effort="low",steps=3,budget_micros=0))
+                  a.memory(enabled=True)
+                  call=f.open(channel)
+                  f.outside(call.ticket,state="live",seconds=0,channel=channel)
+                  relay=agent_live_sdk._Relay(call,SimpleNamespace(),None,{tool},"observer-fence")
+                  grant=relay.grant
+                  read=type(call).observer_current
+                  arrived,release=Event(),Event()
+                  def delayed(own):
+                      current=read(own)
+                      if current:
+                          arrived.set()
+                          if not release.wait(10):
+                              raise TimeoutError("Diagnostic release did not arrive.")
+                      return current
+                  args=(dict(text="Fictional stale observer edit") if tool==agent_notepad.NAME else
+                        dict(action="create",id="",sha256="",offset=0,name="stale-observer.txt",text="Fictional stale observer edit"))
+                  with patch.object(wire,"https",return_value=f.f.send):
+                      self.assertTrue(grant.current())
+                      self.assertTrue(read(grant))
+                      with a.store() as db:
+                          request,=db.execute("SELECT request FROM agent_live_calls WHERE ticket=?",(grant.ticket,)).fetchone()
+                      if tool==agent_files.NAME:
+                          self.assertIn(tool,{t["name"] for t in grant.file_tools()})
+                      with patch.object(type(call),"observer_current",new=delayed),ThreadPoolExecutor(max_workers=1) as pool:
+                          work=pool.submit(grant.live_tool,tool,"older-positive",json.dumps(args))
+                          try:
+                              self.assertTrue(arrived.wait(10))
+                              with f.f.db() as db:
+                                  db.execute("UPDATE org_calls SET status='ended' WHERE ticket=%s",(grant.ticket,))
+                              self.assertTrue(grant.current())
+                              self.assertFalse(relay._check_visit(grant.observer_current))
+                          finally:
+                              release.set()
+                          actual=work.result(timeout=10)
+                      with a.store() as db:
+                          proposed=json.loads(db.execute("SELECT proposed FROM agent_model_runs WHERE request_id=?",(request,)).fetchone()[0] or "{}")
+                          note=db.execute("SELECT text FROM memories WHERE id=?",(agent_notepad.ID,)).fetchone()
+                          effects=proposed.get("own_effects",[])
+                      files=a.file("list")["files"]
+                      print("STALE_SIGNED_TOOL",channel,tool,repr(actual),len(effects),bool(note),len(files),flush=True)
+                      self.assertIsNone(actual)
+                      self.assertEqual(effects,[])
+                      self.assertIsNone(note)
+                      self.assertEqual(files,[])
+          
+              def test_private_notepad(self):self.probe("Studio call","write_notepad")
+              def test_meet_notepad(self):self.probe("Meet","write_notepad")
+              def test_private_file(self):self.probe("Studio call","local_file")
+              def test_meet_file(self):self.probe("Meet","local_file")
+          DIAG
+          test "$(git -C source hash-object tests/_delayed_tool_observer.py)" = 793c628c3e12bbb1103a5b0c154ee1c560fc45be
+          # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          import json
+          cases={"cross":[["tests._delayed_tool_observer.ObserverFence",4]]}[os.environ["LANE"]]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          def flat(suite):
+              for test in suite:
+                  if isinstance(test,unittest.TestSuite): yield from flat(test)
+                  else: yield test.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids))==suite.countTestCases(),(name,ids,count)
+          assert all("_FailedTest" not in i for i in ids),ids
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_MODULE_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          rm tests/_delayed_tool_observer.py
+          test -z "$(git ls-files --others --exclude-standard)"
+          echo "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD"
+          SH
+          bash -n "$work/run-local.sh"
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh" | tee "$RUNNER_TEMP/studio-qual-$LANE.log"
+          grep -Fx "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD" "$RUNNER_TEMP/studio-qual-$LANE.log"
+          case "$LANE" in cross) total=4; groups=1;; *) exit 1;; esac
+          grep -Fx "QUAL_LANE_TOTAL $LANE $total 0" "$RUNNER_TEMP/studio-qual-$LANE.log"
+          test "$(grep -c '^QUAL_MODULE_PASS ' "$RUNNER_TEMP/studio-qual-$LANE.log")" = "$groups"
