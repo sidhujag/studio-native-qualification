@@ -1,0 +1,296 @@
+name: "Studio R6 exact current directed reply continuation paired"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-r6-p1-direct-r2-native.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [baseline, candidate, existing1, existing2]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          if [ "$LANE" = baseline ]; then
+            STUDIO_QUAL_HEAD=e31512139b45e89ae6c9eb1e3710ad1ecdf9c1c1
+            STUDIO_QUAL_TREE=76a8673770945b7caa6ed651566aaf69d22699b0
+          else
+            STUDIO_QUAL_HEAD=cede1b2fa6b1452445f3a2d5815f51d44a312cd0
+            STUDIO_QUAL_TREE=d9e32a27a06f1b0bbbd42fc64208f10bee43be63
+          fi
+          expected="$STUDIO_QUAL_TREE"
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          pins=$(mktemp)
+          cat > "$pins" <<'PINS'
+          studio/agent_peers.py 357db0a5f9a1274f221701f1c199e74882090551
+          studio/org_peers.py 5d7cc9568ff31327f0886ffcbb2f9f322f7b18f5
+          studio/org_peer_tasks.py fe34e65caef7c1f844932db01c8316d6b92cd7f3
+          studio/org_peer_access.py 7e5863ca7129aaa157b1b8fd2bf72274d08f8f32
+          studio/agent_inference.py f845b99174c247f2feaea121fb3cf6fb9f222149
+          studio/agent_assignment.py 9fda6df6651d71722a9aca48b835d38f647b4934
+          studio/agent_local.py 2e006bdfa99dbc2a07d6a7e4cfc1d7bb14e60e4d
+          studio/agent_models.py 6b15265e7fdfa6f793e222b029b382d7014ac9df
+          studio/agent_semantic.py db1785f48ef59ec168d78acaeb7b87785897ebfc
+          studio/model.py 679ccecdf36a4f18d258cee3dd35cf3ffa344470
+          studio/agent_supervision.py 5aaee871870c4025c4cf3abad35361060738f1d1
+          tests/test_peer_tasks.py 01b588b82a70594802529c03f732fa4aadd21c57
+          tests/test_peer_records.py 206621b23ad9bc8c2e66d7f02ac31ca9098bd69d
+          tests/test_peer_placement.py 90496a0bd3369774a673a1b5ce1f83addd89e3d0
+          tests/borrowed_fixture.py 1150cfa0b2436f22a2fd49854be2ad0ca1750d9f
+          tests/native_work_fixture.py 3f47f29cda7fece7b14acfb11d9e8ff3b3c1beef
+          tests/native_pg_fixture.py fc693e8c760c9a039910169516db4874c5902ef2
+          tests/independent_fixtures.py b54fe955698483a3d6b1b59e46a2b9cfbaab9c81
+          tests/agent_fixture.py 53b94b710e4234cd0bbebbfc6b191533617e6279
+          tests/native_mail_fixture.py 1c935977ec7954abac99e56102e8f3a0edb0e53d
+          PINS
+          if [ "$LANE" = baseline ]; then
+            printf '%s\n' 'studio/agent_initiative.py 370001837fe7ec0099e97548b6645cd927c5bde9' 'tests/test_task_help_context.py 57eba58c41958cea8a0688b04461204b17d216eb' >> "$pins"
+          else
+            printf '%s\n' 'studio/agent_initiative.py d83fbbfc72c4f3cda04182f1c90b0d80db62ca69' 'tests/test_task_help_context.py c99fac34c7b25eae3f3932e48a544fa874c5cfea' >> "$pins"
+          fi
+          while read -r path sha; do actual=$(git -C source hash-object "$path"); echo "SOURCE_PIN $path expected=$sha actual=$actual"; test "$actual" = "$sha"; done < "$pins"
+          test "$(git -C source write-tree)" = "$expected"
+          test -z "$(git -C source status --porcelain)"
+          if [ "$LANE" = baseline ]; then
+          cat >> source/tests/test_task_help_context.py <<'FIXTURE'
+          
+          
+          class ConcurrentOrdinaryReplies(ConcurrentHelpBase):
+              """Current public replies survive unrelated work and bounded decisions."""
+              def crowded(self, *, calls=25, count=8):
+                  t=self.launch(False)
+                  self.join(t.bob,calls=calls)
+                  questions=[t.post(t.bob,dict(kind="record",title=f"Question {i}",body=f"Check packaging decision {i}."))
+                             for i in range(3)]
+                  t.key=t.post(t.ada,dict(board.need(),title="Linux build"))
+                  t.act(t.ada,"offer",t.bob,body="Please check the build.")
+                  self.wake(t.bob,"accept",text="I will inspect the build.")
+                  self.ask("Need a runner")
+                  help_id=t.worker(t.bob)["own_help_id"]
+                  self.wake(t.bob)
+                  self.wake(t.bob,expect="waiting")
+                  for i in range(count):
+                      t.post(t.ada,dict(kind="record",target=t.key,reply_to_help=help_id,
+                                       title=f"Runner {i}",body=f"Current build answer {i}."))
+                  directed={t.post(t.ada,dict(kind="record",target=key,title=f"Packaging answer {i}",
+                                             body=f"Current packaging evidence {i}.")):key
+                            for i,key in enumerate(questions)}
+                  return t,directed
+          
+              def paired(self, packet, menu, directed, retired=()):
+                  rows=packet["records"]
+                  visible={r["id"] for r in rows}
+                  self.assertLessEqual(len(rows),9)
+                  self.assertLessEqual(len(initiative.encode(packet).encode()),64000)
+                  self.assertFalse(visible.intersection(retired),"Withdrawn reply became current again")
+                  for ident in visible.intersection(directed):
+                      self.assertIn(directed[ident],visible,"A directed reply was shown without its exact parent")
+                      self.assertIn(f"reply_{ident}",menu)
+                  return visible.intersection(directed)
+          
+              def check(self, *, count=8, pass_only=False, replace=False):
+                  t,directed=self.crowded(count=count)
+                  self.wake(t.bob,"submit",text="Linux build passed.")
+                  self.assertEqual(t.worker(t.bob)["state"],"submitted")
+                  self.paired(*self.prompts[-1],directed)
+                  retired=set()
+                  if replace:
+                      old=next(iter(directed))
+                      parent=directed.pop(old);retired.add(old)
+                      t.ada.withdraw(old,grant=t.ada.sync()["grant"],operation="withdraw-direct",reason="Evidence changed.")
+                      replacement=t.post(t.ada,dict(kind="record",target=parent,title="Replacement answer",body="New current packaging evidence."))
+                      directed[replacement]=parent
+                  seen=set();answered=set();turns=[]
+                  def choose(route,prompt,**kwargs):
+                      packet=json.loads(prompt)
+                      menu=actual_functions(kwargs)["board_action"]["properties"]["choice"]["enum"]
+                      try:
+                          available=self.paired(packet,menu,directed,retired)
+                      except Exception as exc:
+                          print("DIRECT_PAIR_CALLBACK",str(exc),[(r["id"],r.get("target")) for r in packet["records"]],menu,flush=True)
+                          raise
+                      seen.update(available)
+                      fresh=sorted(available-answered)
+                      action="skip" if pass_only or not fresh else f"reply_{fresh[0]}"
+                      if action!="skip":answered.add(fresh[0])
+                      turns.append((action,sorted(available)))
+                      return json.dumps(dict(action=action,title="Follow-up" if fresh and not pass_only else "",
+                          text=f"Checked exact evidence {fresh[0]}." if fresh and not pass_only else "")),(22,31)
+                  with patch.object(agent_models,"complete",new_callable=NativeMemoryFixture,side_effect=choose):
+                      for _ in range(10):
+                          state=initiative.idle(Agent(t.bob.agent.path),t.p.exchange)
+                          if state=="waiting":break
+                          self.assertEqual(state,"ready")
+                      self.assertEqual(state,"waiting")
+                      self.assertEqual(initiative.idle(Agent(t.bob.agent.path),t.p.exchange),"waiting")
+                  actor=t.bob.sync()["actor"]
+                  posted=[r["target"] for p in t.bob.pages() for r in p["records"]
+                          if r["actor"]==actor and r.get("target") in directed]
+                  print("ORDINARY_DIRECT_WINDOW",count,pass_only,replace,turns,posted,flush=True)
+                  self.assertEqual(seen,set(directed),"Unrelated submission consumed an unseen direct reply")
+                  self.assertEqual(sorted(posted),[] if pass_only else sorted(directed))
+                  self.assertEqual(answered,set() if pass_only else set(directed))
+          
+              def test_dense_unrelated_submission(self):self.check(count=8)
+              def test_parent_at_card_boundary(self):self.check(count=7)
+              def test_explicit_pass_only_shown_pairs(self):self.check(pass_only=True)
+              def test_withdrawn_and_replacement_reply(self):self.check(replace=True)
+          
+              def test_last_call_does_not_consume_direct_replies(self):
+                  t,directed=self.crowded(calls=4)
+                  self.wake(t.bob,"submit",text="Linux build passed.",expect="completed")
+                  self.assertEqual(t.worker(t.bob)["state"],"submitted")
+                  actor=t.bob.sync()["actor"]
+                  rows=[r for page in t.bob.pages() for r in page["records"] if r["id"] in directed]
+                  keys=("id","actor","name","kind","title","body","target","state","exclusive","expected",
+                        "source","format","result","checks","uses","reason","reply_to_help")
+                  with t.bob.agent.store() as db:
+                      marks={r[0] for r in db.execute("SELECT stamp FROM peer_supervision WHERE operation='participate'")}
+                      for row in rows:
+                          self.assertNotIn(initiative.digest(["discussion",{k:row[k] for k in keys if row.get(k)}]),marks)
+                  with patch.object(agent_models,"complete",side_effect=AssertionError("No extra paid decision")) as model:
+                      self.assertEqual(initiative.idle(Agent(t.bob.agent.path),t.p.exchange),"idle")
+                      model.assert_not_called()
+          FIXTURE
+            test "$(git -C source hash-object tests/test_task_help_context.py)" = c99fac34c7b25eae3f3932e48a544fa874c5cfea
+            test "$(git -C source diff --name-only)" = tests/test_task_help_context.py
+          fi
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo create_main_cluster = false | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          lanes={"baseline":[["tests.test_task_help_context.ConcurrentOrdinaryReplies.test_dense_unrelated_submission",1],["tests.test_task_help_context.ConcurrentOrdinaryReplies.test_parent_at_card_boundary",1],["tests.test_task_help_context.ConcurrentOrdinaryReplies.test_explicit_pass_only_shown_pairs",1]],"candidate":[["tests.test_task_help_context.ConcurrentOrdinaryReplies",5]],"existing1":[["tests.test_task_help_context.SignedHelp",6],["tests.test_task_help_context.MultipleSignedHelp",23]],"existing2":[["tests.test_task_help_context.ConcurrentPublicHelp",10],["tests.test_task_help_context.ConcurrentManagerHelp",2],["tests.test_task_help_context.ConcurrentTeamQueue",2],["tests.test_task_help_context.ConcurrentExactSettlement",2],["tests.test_task_help_context.ConcurrentLargePublicHelp",1]]}
+          expected={"baseline":3,"candidate":5,"existing1":29,"existing2":17}
+          cases=lanes[os.environ["LANE"]]
+          assert sum(n for _,n in cases)==expected[os.environ["LANE"]]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          assert suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          def flat(suite):
+              for case in suite:
+                  if isinstance(case,unittest.TestSuite): yield from flat(case)
+                  else: yield case.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids)),(name,ids)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          if os.environ["LANE"]=="baseline":
+              assert not result.errors and result.failures,(result.errors,result.failures)
+              markers=("A directed reply was shown without its exact parent","Unrelated submission consumed an unseen direct reply")
+              assert all(any(marker in detail for marker in markers) for _,detail in result.failures),result.failures
+              print("DIAGNOSTIC_BASELINE",name,"pass",count-len(result.failures),"expected_fail",len(result.failures),flush=True)
+          else:
+              assert result.wasSuccessful(),(result.failures,result.errors)
+              print("QUAL_PASS",name,count,flush=True)
+          """
+          failures=[]
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  result=subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=False,timeout=900)
+                  if result.returncode: failures.append((name,result.returncode))
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          assert not failures,failures
+          print('DIAGNOSTIC_LANE_TOTAL' if os.environ["LANE"]=="baseline" else 'QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          if [ "$LANE" = baseline ]; then
+            test "$(git diff --name-only)" = tests/test_task_help_context.py
+            test "$(git hash-object tests/test_task_help_context.py)" = c99fac34c7b25eae3f3932e48a544fa874c5cfea
+          else
+            git diff --quiet
+          fi
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$expected" bash "$work/run-local.sh"
