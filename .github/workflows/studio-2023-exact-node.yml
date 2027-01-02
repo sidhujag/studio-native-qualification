@@ -1,0 +1,91 @@
+name: Studio exact workspace activity fixture boundary
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-2023-exact-node.yml']
+permissions:
+  contents: read
+jobs:
+  exact-node:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - revision: baseline
+            head: eefea2f52310f1cfb6b2f4d72edc4e7b63603ba2
+            tree: 4efe9611b4020eb7aeed6d9828c07d308398c40f
+            fixture: fd53e7512e7f1b747fe41b97dca3059a6ad37edc
+          - revision: candidate
+            head: 17f09a6f8c75f87878b4061f20b2346a6d22ff2e
+            tree: 99a5abac91e8f471fc35b047621f320d67ec7778
+            fixture: ffddc976f5d147ea3dd5d2e48b79b446077e6516
+    env:
+      REVISION: ${{ matrix.revision }}
+      HEAD_PIN: ${{ matrix.head }}
+      TREE_PIN: ${{ matrix.tree }}
+      FIXTURE_PIN: ${{ matrix.fixture }}
+    steps:
+      - name: exact source and isolated Node
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          work=$(mktemp -d /tmp/studio-2023.XXXXXX)
+          cd "$work"
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$HEAD_PIN"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$HEAD_PIN"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$TREE_PIN"
+          test "$(git -C source hash-object tests/workspace_activity_unavailable_static.cjs)" = "$FIXTURE_PIN"
+          test "$(git -C source hash-object portal/app.js)" = '35af9b44057d7222422fb2181729df989ea767a7'
+          test -z "$(git -C source status --porcelain)"
+          sudo useradd --create-home --shell /bin/bash studio_node
+          uid=$(id -u studio_node)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo chown -R studio_node:studio_node "$work"
+          cd source
+          echo "NODE_EXACT $HEAD_PIN $TREE_PIN $(node --version) $REVISION"
+          set +e
+          sudo -u studio_node env -i HOME=/home/studio_node LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" node --test --test-reporter=tap tests/workspace_activity_unavailable_static.cjs | tee "$work/tap"
+          rc=${PIPESTATUS[0]}
+          set -e
+          grep -Fx '# tests 5' "$work/tap"
+          grep -Fx '# skipped 0' "$work/tap"
+          grep -Fx '# cancelled 0' "$work/tap"
+          grep -Fx '# todo 0' "$work/tap"
+          if [ "$REVISION" = baseline ]; then
+            test "$rc" = 1
+            grep -Fx '# pass 4' "$work/tap"
+            grep -Fx '# fail 1' "$work/tap"
+            grep -Fx 'not ok 5 - Offline workspace with no current activity signals still updates its visible header' "$work/tap"
+            grep -F 'prior is not defined' "$work/tap"
+            grep -F "name: 'ReferenceError'" "$work/tap"
+            echo 'NODE_BASELINE_EXPECTED_TEST_FAILURE 4/5 ReferenceError prior'
+          else
+            test "$rc" = 0
+            grep -Fx '# pass 5' "$work/tap"
+            grep -Fx '# fail 0' "$work/tap"
+            echo 'NODE_CANDIDATE_PASS 5/5'
+          fi
+          sudo -u studio_node git status --porcelain | tee "$work/status"
+          test ! -s "$work/status"
