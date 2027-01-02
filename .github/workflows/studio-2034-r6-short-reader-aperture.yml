@@ -1,0 +1,188 @@
+name: Studio exact R6 short enlarged file reader aperture
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-2034-r6-short-reader-aperture.yml']
+permissions:
+  contents: read
+env:
+  CANDIDATE: 9a850f501ae76ea5e786d3c74d4d8f14aae501b9
+  CANDIDATE_TREE: e9fdcf7a5e8a7f913c7b3308058e4a61b7cd3b5f
+  BASELINE: eefea2f52310f1cfb6b2f4d72edc4e7b63603ba2
+  BASELINE_TREE: 4efe9611b4020eb7aeed6d9828c07d308398c40f
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            revision: candidate
+            lane: owner
+          - engine: chromium
+            revision: candidate
+            lane: participant
+          - engine: webkit
+            revision: candidate
+            lane: owner
+          - engine: webkit
+            revision: candidate
+            lane: participant
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+      REVISION: ${{ matrix.revision }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. This overlay is test-only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          if [ "$REVISION" = candidate ]; then
+            STUDIO_QUAL_HEAD="$CANDIDATE"; STUDIO_QUAL_TREE="$CANDIDATE_TREE"
+          else
+            STUDIO_QUAL_HEAD="$BASELINE"; STUDIO_QUAL_TREE="$BASELINE_TREE"
+          fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/app.js')" = '69a4c8c2e9b04aa684a9c0f8b5f411059732c9ac'
+          test "$(git -C source hash-object 'portal/chat.js')" = '763f72a18cfea1ec473205beea425d764bb7fc7f'
+          test "$(git -C source hash-object 'portal/document-reader.js')" = 'd9b798027943e66a1a103676a4d3e9057756fe33'
+          test "$(git -C source hash-object 'portal/pdf-reader.js')" = '3ef78ec8dbc2d9b7f49966c4d56d727a5f5d235a'
+          test "$(git -C source hash-object 'portal/media.js')" = '4cb1cefc687bea546635d718e28e50a8025b3ee2'
+          test "$(git -C source hash-object 'portal/participants.js')" = '22a98013c304aa27626f74423a8af56fbc5b9649'
+          test "$(git -C source hash-object 'portal/style.css')" = '7769824c4b30a36f0d4cac557e3a173a1545d1e2'
+          test "$(git -C source hash-object 'portal/participants.css')" = '2a82fc1fed7cd6ea5e2f04ce60be08840f9519f3'
+          test "$(git -C source hash-object 'portal/index.html')" = 'cba087af322ac5a589de6f8d889d43dfca0fd638'
+          test "$(git -C source hash-object 'portal/thread-files.js')" = 'f363b5bdf38fe1d956db326174ed3bb0dd54c85c'
+          test "$(git -C source hash-object 'portal/worklog.js')" = '4b1c69207560f967fb25b1766ca0dbfc0f21092d'
+          test "$(git -C source hash-object 'portal/ui.js')" = '49ddbfd0e10526d2d285f372b7266c5b116ddb46'
+          test "$(git -C source hash-object 'portal/pdf.mjs')" = '58e7bd3b0cf792ac2c42a46ed4ee2a88076cddbf'
+          test "$(git -C source hash-object 'portal/pdf.worker.mjs')" = '57c75fb49e9045a8313ecd782a8042e2bf903aca'
+          test "$(git -C source hash-object 'portal/jbig2_nowasm_fallback.js')" = '6f11389f3da187cb65e13692d8fb661b6a912237'
+          test "$(git -C source hash-object 'portal/openjpeg_nowasm_fallback.js')" = '230e31d1af73a70ad5a6e97bbf6b1abcb7d6dbcb'
+          test "$(git -C source hash-object 'portal/pdfjs-license.txt')" = 'f433b1a53f5b830a205fd2df78e2b34974656c7b'
+          test "$(git -C source hash-object 'portal/pdfjs-decoder-licenses.txt')" = '2069647163fced134dc8509926095c813eb77a98'
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = 'c3f564f2c5518498d8fa918021acb3db9c44d19b'
+          test "$(git -C source hash-object 'tests/participants.cjs')" = '0de4ef61438aafdc714f0cf5da959a2d12f4e83f'
+          test "$(git -C source hash-object 'tests/cloud_gateway.cjs')" = '408919ae34e812916a8d6e4ed5ec7a41d2ef54fd'
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test "$(git -C source hash-object 'scripts/build_portal.py')" = '6eaaa05c63e5e7347d9bfa75f8c6b31e0821a883'
+          test "$(git -C source hash-object 'vercel.json')" = '973aae0c07c81889adc4e1235eed28a25384c69c'
+          test "$(git -C source hash-object '.vercelignore')" = '8afcbfb9045eda0209b0ef965e9a0524e1b52a2b'
+          test "$(git -C source hash-object 'docs/portal-pdf.md')" = 'e547de400e246f2c9e3a757cc6dfebc8c3855004'
+          (cd source/portal; sha256sum -c <<'SUM'
+          522ad2c83bc8a0010e7f0cc60d0892b77c8d2bf2c9702dc12288311d94270f42  pdf.mjs
+          b4c8353ded0d88d2e2009574a29eb4e0c3ff7e942ecdf51ef5f71566a9667f31  pdf.worker.mjs
+          70150223396487e1ccfef7eac61fc780074ad7fcc9e843b702a8a3bc23107494  jbig2_nowasm_fallback.js
+          2855f1590e7fd7abbbf204cd13a5c09d30c92fe2c9313fb72b64aa763fe8b4f3  openjpeg_nowasm_fallback.js
+          0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594  pdfjs-license.txt
+          5242b2c414c6ed2c11b3015b261d2646750e91249d87a4fb56579b8b4a788d9c  pdfjs-decoder-licenses.txt
+          SUM
+          )
+          node - <<'JS'
+          const fs=require("node:fs"),helper="\nasync function qualifyDocumentReadingAperture(p,width,mode){\n const editor=p.locator(\"#document-editor\"),body=p.locator(\"#document-text\"),layouts=[];\n await p.setViewportSize({width,height:180});\n for(const scale of [\"root\",\"text-only\"])for(const dir of [\"ltr\",\"rtl\"]){\n   await p.evaluate(({scale,dir})=>{\n     const root=document.documentElement,d=document.getElementById(\"document-reader\");\n     root.dir=dir;root.style.fontSize=\"\";\n     for(const e of [d,...d.querySelectorAll(\"*\")].filter(e=>e.hasAttribute(\"data-aperture-size\"))){e.style.fontSize=e.dataset.apertureSize;delete e.dataset.apertureSize;}\n     if(scale===\"root\")root.style.fontSize=\"45px\";\n     else{\n       const els=[d,...d.querySelectorAll(\"*\")],sizes=els.map(e=>parseFloat(getComputedStyle(e).fontSize));\n       for(const [i,e] of els.entries()){e.dataset.apertureSize=e.style.fontSize;e.style.fontSize=(sizes[i]*3)+\"px\";}\n     }\n   },{scale,dir});\n   if(mode===\"edit\"){await editor.focus();await editor.press(\"Control+Home\");}\n   else await p.locator(\"#document-reader section\").focus();\n   const inspect=()=>p.evaluate(({mode,scale,dir})=>{\n     const dialog=document.getElementById(\"document-reader\"),section=dialog.querySelector(\"section\"),edit=document.getElementById(\"document-editor\"),text=document.getElementById(\"document-text\");\n     const rect=e=>e.getBoundingClientRect(),d=rect(dialog),b=rect(section);\n     const clip={top:Math.max(0,d.top,b.top+section.clientTop),bottom:Math.min(innerHeight,d.bottom,b.top+section.clientTop+section.clientHeight),left:Math.max(0,d.left,b.left+section.clientLeft),right:Math.min(innerWidth,d.right,b.left+section.clientLeft+section.clientWidth)};\n     const hit=(el,x,y)=>el.contains(document.elementFromPoint(x,y)),full=(r,c)=>r.width>0&&r.height>0&&r.left>=c.left&&r.right<=c.right&&r.top>=c.top&&r.bottom<=c.bottom;\n     const header=el=>{const r=rect(el),n=el.firstChild,g=[];if(n?.nodeType===Node.TEXT_NODE){for(let i=0;i<n.length;i++){const q=new Range();q.setStart(n,i);q.setEnd(n,i+1);g.push(...q.getClientRects());}}\n       const c={left:Math.max(0,d.left,r.left),right:Math.min(innerWidth,d.right,r.right),top:Math.max(0,d.top,r.top),bottom:Math.min(innerHeight,d.bottom,r.bottom)};\n       const icon=el.querySelector(\"svg\");const iconRect=icon?.getBoundingClientRect();return {rect:r.toJSON(),hit:r.width>=44&&r.height>=44&&full(r,{left:Math.max(0,d.left),right:Math.min(innerWidth,d.right),top:Math.max(0,d.top),bottom:Math.min(innerHeight,d.bottom)})&&hit(el,r.x+r.width/2,r.y+r.height/2),glyphs:g.map(v=>v.toJSON()),glyphFull:iconRect?full(iconRect,c)&&hit(el,iconRect.x+iconRect.width/2,iconRect.y+iconRect.height/2):g.length>0&&g.every(v=>full(v,c)&&hit(el,v.x+v.width/2,v.y+v.height/2))};};\n     let line,readable=false;\n     if(mode===\"edit\"){\n       const r=rect(edit),s=getComputedStyle(edit),lineHeight=parseFloat(s.lineHeight),top=r.top+edit.clientTop+parseFloat(s.paddingTop)-edit.scrollTop,x=r.left+edit.clientLeft+edit.clientWidth/2;\n       const bottom=top+lineHeight,left=r.left+edit.clientLeft,right=left+edit.clientWidth;\n       line={top,bottom,lineHeight,fontsize:s.fontSize,editorRect:r.toJSON(),scrollTop:edit.scrollTop,clientHeight:edit.clientHeight,contentHeight:edit.clientHeight-parseFloat(s.paddingTop)-parseFloat(s.paddingBottom)};\n       readable=edit.value.startsWith(\"Text\")&&document.activeElement===edit&&edit.selectionStart===0&&top>=clip.top&&bottom<=clip.bottom&&top>=r.top+edit.clientTop&&bottom<=r.top+edit.clientTop+edit.clientHeight&&x>=Math.max(left,clip.left)&&x<=Math.min(right,clip.right)&&hit(edit,x,top+lineHeight/2);\n     }else{\n       const n=text.firstChild,groups=[0,5,10].map(offset=>{const g=[];for(let i=offset;i<offset+4;i++){const q=new Range();q.setStart(n,i);q.setEnd(n,i+1);g.push(...q.getClientRects());}return g;});\n       line={glyphs:groups.map(g=>g.map(v=>v.toJSON())),fontsize:getComputedStyle(text).fontSize,lineHeight:getComputedStyle(text).lineHeight};\n       readable=text.textContent.startsWith(\"Text\\n\")&&groups.some(g=>g.length===4&&g.every(v=>full(v,clip)&&hit(text,v.x+v.width/2,v.y+v.height/2)));\n     }\n     return {width:innerWidth,height:innerHeight,scale,dir,mode,dialog:d.toJSON(),section:b.toJSON(),clip,sectionHeight:section.clientHeight,sectionScroll:section.scrollTop,line,readable,close:header(dialog.querySelector(\".icon\")),save:mode===\"edit\"?header(document.getElementById(\"document-save\")):null,\n       active:document.activeElement.id,scrollWidth:dialog.scrollWidth,clientWidth:dialog.clientWidth};\n   },{mode,scale,dir});\n   let measured=await inspect();\n   if(!measured.readable&&mode===\"read\"){await p.keyboard.press(\"PageDown\");await p.evaluate(()=>new Promise(requestAnimationFrame));const after=await inspect();measured={...after,initial:measured};}\n   // Reach the exact visible controls with native backward Tab from the body.\n   if(mode===\"edit\"){\n     await editor.press(\"Shift+Tab\");await p.keyboard.press(\"Shift+Tab\");\n     const atSave=await inspect();\n     measured.saveReached=atSave.active===\"document-save\"&&atSave.save.hit&&atSave.save.glyphFull;\n   }\n   await p.keyboard.press(\"Shift+Tab\");\n   const atClose=await inspect();\n   measured.closeReached=await p.locator(\"#document-reader .icon\").evaluate(e=>document.activeElement===e)&&atClose.close.hit&&atClose.close.glyphFull;\n   layouts.push(measured);console.log(\"DOCUMENT_APERTURE_NATIVE\",JSON.stringify(measured));\n }\n // Keep actual native geometry measurements for every layout, even when one is adverse.\n assert.ok(layouts.every(x=>x.readable&&x.close.hit&&x.close.glyphFull&&x.closeReached&&(!x.save||x.save.hit&&x.save.glyphFull&&x.saveReached)&&x.scrollWidth<=x.clientWidth+1),JSON.stringify(layouts));\n}\n\n",owner="for(const width of [320,568])for(const mode of [\"edit\",\"read\"])test(\"Owner file short enlarged reader aperture \"+width+\" \"+mode,async t=>{\n const {p,posts}=await previewDM(t,width,false),draft=p.locator(\"#draft\"),caption=\"Unrelated caption\";\n await draft.fill(caption);\n if(mode===\"edit\")assert.ok(await nativeComposerPaste(p,\"Text\\n\"+\"x\".repeat(1500)));\n else await p.setInputFiles(\"#files\",{name:\"readable.txt\",mimeType:\"text/plain\",buffer:Buffer.from(\"Text\\nNext\\nLast\")});\n await p.locator(\"#attachments .document-open\").press(\"Enter\");\n await p.locator(mode===\"edit\"?\"#document-editor\":\"#document-text\").waitFor();\n if(mode===\"read\")await p.waitForFunction(()=>document.getElementById(\"document-text\").textContent.startsWith(\"Text\"));\n await qualifyDocumentReadingAperture(p,width,mode);\n assert.equal(await draft.inputValue(),caption);assert.deepEqual(posts,[]);\n});\n",participant="for(const width of [320,568])for(const mode of [\"edit\",\"read\"])test(\"Participant file short enlarged reader aperture \"+width+\" \"+mode,async t=>{\n const {p,scope,draft,picker,posts,uploads}=await participantDraftFiles(t,width),caption=\"Unrelated caption\";\n await draft.fill(caption);\n if(mode===\"edit\"){\n   await draft.evaluate(el=>{const clip=new DataTransfer();clip.setData(\"text/plain\",\"Text\\n\"+\"x\".repeat(1500));el.dispatchEvent(new ClipboardEvent(\"paste\",{clipboardData:clip,bubbles:true,cancelable:true}));});\n }else await picker.setInputFiles({name:\"readable.txt\",mimeType:\"text/plain\",buffer:Buffer.from(\"Text\\nNext\\nLast\")});\n await scope.locator(\".document-thumb .document-open\").press(\"Enter\");\n await p.locator(mode===\"edit\"?\"#document-editor\":\"#document-text\").waitFor();\n if(mode===\"read\")await p.waitForFunction(()=>document.getElementById(\"document-text\").textContent.startsWith(\"Text\"));\n await qualifyDocumentReadingAperture(p,width,mode);\n assert.equal(await draft.inputValue(),caption);assert.deepEqual(await posts(),[]);assert.deepEqual(await uploads(),[]);\n});\n";
+          fs.appendFileSync("source/tests/cloud_portal.cjs",helper+owner);
+          fs.appendFileSync("source/tests/participants.cjs",helper+participant);
+          JS
+          test "$(git -C source hash-object tests/cloud_portal.cjs)" = '375caab82e9b9c5e885b0272698bbb47e39f684f'
+          test "$(git -C source hash-object tests/participants.cjs)" = '9af307a5b18aaf09da6091e2ef35bae15ac19a98'
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git diff --name-only)" = "$(printf 'tests/cloud_portal.cjs\ntests/participants.cjs')"
+          test -z "$(git ls-files --others --exclude-standard)"
+          if [ "$ENGINE" = webkit ]; then
+            export STUDIO_STATIC_WEBKIT=1
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          case "$LANE" in
+            owner) run_group owner_aperture4 4 '^Owner file short enlarged reader aperture ' tests/cloud_portal.cjs;;
+            participant) run_group participant_aperture4 4 '^Participant file short enlarged reader aperture ' tests/participants.cjs;;
+            *) exit 80;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git diff --name-only)" = "$(printf 'tests/cloud_portal.cjs\ntests/participants.cjs')"
+          test -z "$(git ls-files --others --exclude-standard)"
+          echo "BROWSER_EXACT_DONE $ENGINE $LANE"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" REVISION="$REVISION" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
