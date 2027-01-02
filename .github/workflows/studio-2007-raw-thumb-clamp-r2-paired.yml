@@ -1,0 +1,439 @@
+name: Studio measured native thumb direction and stationary native thumb
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-2007-raw-thumb-clamp-r2-paired.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            revision: baseline
+            lane: station-baseline
+          - engine: chromium
+            revision: candidate
+            lane: position
+          - engine: chromium
+            revision: candidate
+            lane: save
+          - engine: chromium
+            revision: candidate
+            lane: current
+          - engine: chromium
+            revision: candidate
+            lane: thumb
+          - engine: chromium
+            revision: candidate
+            lane: model
+          - engine: webkit
+            revision: candidate
+            lane: position
+          - engine: webkit
+            revision: candidate
+            lane: save
+          - engine: webkit
+            revision: candidate
+            lane: current
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PR: '1945'
+      LANE: ${{ matrix.lane }}
+      REVISION: ${{ matrix.revision }}
+      CSS_PIN: 8c8fb50c6ca1158f546c839093a6aa2daa676e85
+      SIZE_PIN: 890f5b416898c7a5debc6bd824ebeccd470d8456
+      CLOUD_PIN: 619d1c9e0f9f16d3cf9e79f290554ebfacc1eebf
+      UI_PIN: b7a278babb90477163a3f23bde7122614686bbc4
+      STUDIO_QUAL_HEAD: b28e4ed23b7ed93046222fd83a3aa02ad8a3d059
+      STUDIO_QUAL_TREE: 017230a90ed0d52e60eda9a5b9f2304c91864bc3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1823.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. Exact published current candidate; no overlays.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/media.js')" = '0c2a13d828d3f00534d1851b162d9c541e963a39'
+          test "$(git -C source hash-object 'portal/thread-files.js')" = 'ec313f31585da4471ff6acfd8c3bad2556ac5623'
+          test "$(git -C source hash-object 'portal/participants.js')" = 'fc703c0048770b3c87048e43ad517c4657986411'
+          test "$(git -C source hash-object 'tests/history_reader_row_static.cjs')" = '3deebfa78a6dee8406389237fe7deb74a633dadc'
+          test "$(git -C source hash-object 'portal/worklog.js')" = '3a63c4c2f5df6c9ff2dc3c183bd546d6fb39fec4'
+          test "$(git -C source hash-object 'portal/knowledge.js')" = '70d08242f46ca3971481d9a0afb3d66f5b4c00e1'
+          test "$(git -C source hash-object 'portal/knowledge.css')" = 'da1d54bbfda36b8008b8a6b2e3700e78a750a074'
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test "$(git -C source hash-object 'vercel.json')" = '973aae0c07c81889adc4e1235eed28a25384c69c'
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source hash-object 'portal/app.js')" = '35af9b44057d7222422fb2181729df989ea767a7'
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = "$CLOUD_PIN"
+          test "$(git -C source hash-object 'portal/chat-size.js')" = "$SIZE_PIN"
+          test "$(git -C source hash-object 'portal/chat.js')" = '2ac5a667c1d704a08d153aa156b3b673a9f842c5'
+          test "$(git -C source hash-object 'portal/ui.js')" = "$UI_PIN"
+          test "$(git -C source hash-object 'portal/portraits.js')" = 'dd0d5b92aaf221f121f5b903336f77e866a6b0e5'
+          test "$(git -C source hash-object 'portal/style.css')" = "$CSS_PIN"
+          test "$(git -C source hash-object 'portal/index.html')" = '15a0fa1149787002509d4e132d6914cb9cf16d55'
+          test "$(git -C source hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
+          test "$(git -C source hash-object 'tests/support/reader_client_left.cjs')" = 'fbbe9d7ac0410c8ef485d1b3ea364e525d071ae0'
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          wheel="$ci/webkit-native-wheel-engine.cjs"
+          test "$(git hash-object "$wheel")" = f8bd88799cad06bbc678637b84d159dd4ffdff3c
+          cp "$wheel" "$work/wheel-engine.cjs"
+          cat > "$work/reader-clamp-model.cjs" <<'JS'
+          
+          const fs=require("node:fs"),assert=require("node:assert/strict"),test=require("node:test"),vm=require("node:vm");
+          const source=fs.readFileSync("portal/chat-size.js","utf8"),ui=fs.readFileSync("portal/ui.js","utf8");
+          const follow=source.slice(source.indexOf("function follow("),source.indexOf("\nfunction compactTools"));
+          const reader=ui.slice(ui.indexOf("function watchReaderThumb("),ui.indexOf("\n// A current native text selection")).replace("export function watchReaderScroll","function watchReaderScroll");
+          assert.ok(follow.startsWith("function follow(")&&reader.includes("watchReaderScroll"));
+          function model(initial=900){
+            class Target{
+              constructor(){this.handlers=new Map();}
+              addEventListener(t,f){const a=this.handlers.get(t)||[];a.push(f);this.handlers.set(t,a);}
+              dispatch(t,event={}){for(const f of this.handlers.get(t)||[])f({type:t,target:this,isTrusted:true,...event});}
+            }
+            const document=new Target(),box=new Target();let actual=initial,resize;
+            box.clientWidth=190;box.clientHeight=300;box.scrollHeight=1300;box.clientTop=0;box.clientLeft=0;
+            Object.defineProperty(box,"scrollTop",{get:()=>actual,set:v=>actual=Math.max(0,Math.min(v,box.scrollHeight-box.clientHeight))});
+            box.getBoundingClientRect=()=>({left:0,right:200,top:0,bottom:box.clientHeight});
+            box.contains=e=>e===box||box.children.includes(e);box.matches=()=>false;box.closest=()=>null;
+            box.children=Array.from({length:13},(_,i)=>({dataset:{message:String(i+1)},getBoundingClientRect:()=>({top:i*100-actual,bottom:(i+1)*100-actual,height:100})}));
+            box.querySelector=()=>box.children[0];document.activeElement=box;
+            const context={document,box,AbortController,performance,Math,Array,Map,WeakMap,retainedReaderPosition:new WeakMap(),
+              readerClientLeft:e=>e.clientLeft,getComputedStyle:()=>({borderLeftWidth:"0",borderRightWidth:"0"}),elementPlacement:()=>null,
+              readablePosts:(e,bounds)=>e.children.map(row=>({id:row.dataset.message,rect:row.getBoundingClientRect()})).filter(x=>x.rect.bottom>bounds.top&&x.rect.top<bounds.bottom),
+              ResizeObserver:class{constructor(callback){resize=callback;}observe(){}unobserve(){}},
+              requestAnimationFrame(){throw Error("Unexpected timer in model");},cancelAnimationFrame(){}
+            };
+            vm.runInNewContext(reader+"\n"+follow+"\nfollow(box);",context);
+            box.dispatch("focusin");
+            return {box,document,resize:()=>resize([{target:box}]),native:y=>{actual=y;},position:()=>actual,
+              press:()=>box.dispatch("pointerdown",{pointerId:1,isPrimary:true,button:0,buttons:1,clientX:195,clientY:200}),
+              move:(type,clientY)=>document.dispatch(type,{pointerId:1,buttons:1,clientY}),
+              release:()=>document.dispatch("pointerup",{pointerId:1,buttons:0,clientY:200}),
+              expand:y=>{box.clientHeight=600;actual=y;},shrink:()=>{box.clientHeight=300;resize([{target:box}]);}
+            };
+          }
+          test("Inert first thumb travel before observer retains actual row",()=>{
+           const m=model();m.press();m.move("pointerrawupdate",170);m.expand(500);m.resize();
+           assert.equal(m.position(),500);m.release();m.shrink();assert.equal(m.position(),500);
+          });
+          test("Inert first thumb scroll event before observer retains actual row",()=>{
+           const m=model();m.press();m.move("pointermove",170);m.expand(500);m.box.dispatch("scroll");m.resize();
+           assert.equal(m.position(),500);m.release();m.shrink();assert.equal(m.position(),500);
+          });
+          test("Inert stationary held thumb passive below clamp stays parked",()=>{
+           const m=model();m.press();m.expand(658);m.resize();assert.equal(m.position(),700);
+           m.release();m.shrink();assert.equal(m.position(),900);
+          });
+          test("Inert opposite pointer direction cannot turn passive clamp into travel",()=>{
+           const m=model();m.press();m.move("pointerrawupdate",230);m.expand(658);m.resize();assert.equal(m.position(),700);
+           m.release();m.shrink();assert.equal(m.position(),900);
+          });
+          test("Inert matching pointer at actual clamp is not new travel",()=>{
+           const m=model();m.press();m.move("pointerrawupdate",170);m.expand(700);m.resize();assert.equal(m.position(),700);
+           m.release();m.shrink();assert.equal(m.position(),900);
+          });
+          
+          test("Inert held thumb raw input at same Y is not travel",()=>{
+           const m=model();m.press();m.move("pointerrawupdate",200);m.expand(658);m.resize();
+           assert.equal(m.position(),700);m.release();m.shrink();assert.equal(m.position(),900);
+          });
+          
+          test("Inert same-Y trusted input must not turn incidental native one-pixel movement into an upward choice",()=>{
+           const m=model(1000);m.press();m.move("pointerrawupdate",200);m.native(999);m.box.dispatch("scroll");
+           m.expand(700);m.resize();assert.equal(m.position(),700);m.release();m.shrink();assert.equal(m.position(),1000);
+          });
+          test("Inert genuine one-pixel upward travel survives identical duplicate pointer events",()=>{
+           const m=model(1000);m.press();m.move("pointerrawupdate",199);m.move("pointermove",199);m.native(999);m.box.dispatch("scroll");
+           m.expand(700);m.resize();assert.equal(m.position(),700);m.release();m.shrink();assert.equal(m.position(),999);
+          });
+          
+          JS
+          cat > "$work/reader-thumb-stationary.cjs" <<'JS'
+          
+          for(const mode of ["tail","parked"])for(const move of ["same","horizontal"])test("Native stationary thumb through passive resize "+mode+" "+move,async t=>{
+           const width=1180,{p,start,handlers,aster,posts}=await chatDesk(t,width,{nativeClock:true,wheel:true});
+           handlers.snapshot().members[0].independent=true;
+           let latest=40;
+           handlers.messages=member=>({member,before:latest===40?null:latest-39,items:Array.from({length:40},(_,i)=>({id:latest-39+i,member_id:member,created_at:now-80+latest+i,body:"Reader row "+(latest-39+i)+" — Read the exact original note."}))});
+           await p.setViewportSize({width,height:560});await start();await p.click(aster);
+           const log=p.locator("#messages");await log.locator('[data-message="40"]').waitFor();
+           await p.fill("#draft","Unrelated draft");
+           await log.evaluate(async()=>{(await import("/ui.js")).focusChatReader()});
+           const paint=()=>p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done)))));
+           const sample=()=>log.evaluate(async e=>{
+             const {readablePosts}=await import("/ui.js"),bounds=e.getBoundingClientRect(),first=[...readablePosts(e,bounds)][0];
+             const style=getComputedStyle(e),end=bounds.left+e.clientLeft+e.clientWidth,gutter=bounds.right-end-parseFloat(style.borderRightWidth);
+             return {id:first?.id,offset:first?.rect.top-bounds.top,top:e.scrollTop,limit:e.scrollHeight-e.clientHeight,gap:e.scrollHeight-e.clientHeight-e.scrollTop,client:e.clientHeight,full:e.scrollHeight,
+               x:Math.floor(end+gutter/2),y:Math.floor(bounds.top+e.clientTop+e.clientHeight*(e.scrollTop+e.clientHeight/2)/e.scrollHeight),gutter,focused:document.activeElement===e,draft:document.querySelector("#draft").value};
+           });
+           await p.keyboard.press("End");await p.waitForFunction(()=>{const e=document.querySelector("#messages");return e.scrollHeight-e.clientHeight-e.scrollTop<1;});await paint();
+           if(mode==="parked")await wheelReader(p,log,-100);
+           await paint();const before=await sample();assert.ok(before.focused&&before.gutter>=2&&(mode==="tail"?before.gap<1:before.gap>40),JSON.stringify({mode,before}));
+           await log.evaluate(e=>{
+             e.shortThumb=[];
+             for(const type of ["pointerdown","pointerup","scroll","scrollend"])e.addEventListener(type,event=>{
+               if(event.isTrusted)e.shortThumb.push({type,top:e.scrollTop,client:e.clientHeight,full:e.scrollHeight,buttons:event.buttons,x:event.clientX,y:event.clientY,target:event.target?.id});
+             },{capture:true,passive:true});
+             for(const type of ["pointermove","pointerrawupdate"])document.addEventListener(type,event=>{
+               if(event.isTrusted&&event.buttons===1)e.shortThumb.push({type,top:e.scrollTop,client:e.clientHeight,full:e.scrollHeight,buttons:event.buttons,x:event.clientX,y:event.clientY,target:event.target?.id});
+             },{capture:true,passive:true});
+           });
+           await p.mouse.move(before.x,before.y);await paint();await p.mouse.down();
+           let tall,back,events;
+           try{
+             await p.mouse.move(before.x+(move==="horizontal"?1:0),before.y,{steps:1});await paint();
+             await p.setViewportSize({width,height:760});await paint();tall=await sample();
+             await p.setViewportSize({width,height:560});await paint();back=await sample();
+             events=await log.evaluate(e=>e.shortThumb.slice());
+           }finally{await p.mouse.up();}
+           const result={mode,move,before,tall,back,events};console.log("NATIVE_STATIONARY_THUMB_RESIZE",JSON.stringify(result));
+           assert.deepEqual(posts,[]);assert.ok(back.focused&&back.draft==="Unrelated draft");
+           assert.ok(events.some(e=>e.type==="pointerdown"&&e.target==="messages"&&e.buttons===1));
+           assert.ok(events.filter(e=>e.type==="pointermove"||e.type==="pointerrawupdate").every(e=>e.y===before.y),JSON.stringify(result));
+           if(move==="horizontal")assert.ok(events.some(e=>e.type==="pointerrawupdate"&&e.x===before.x+1&&e.y===before.y),JSON.stringify(result));
+           assert.ok(tall.gap<1,JSON.stringify(result));
+           if(mode==="tail")assert.ok(back.gap<1,JSON.stringify(result));
+           else assert.ok(before.id===back.id&&Math.abs(before.offset-back.offset)<=1,JSON.stringify(result));
+          });
+          
+          JS
+          cat > "$work/reader-thumb-overlap.cjs" <<'JS'
+          
+          for(const mode of ["queued","stepped","small then stepped"])for(const trial of [1,2])test("Native scrollbar overlap expansion "+mode+" "+trial,async t=>{
+           const width=1180;
+           const {p,start,handlers,aster,posts}=await chatDesk(t,width,{nativeClock:true,wheel:true});
+           handlers.snapshot().members[0].independent=true;
+           handlers.messages=member=>({member,items:Array.from({length:39},(_,i)=>({id:i+1,member_id:member,created_at:now-40+i,body:"Reader row "+(i+1)+" — Read the exact original note."}))});
+           await p.addInitScript(()=>{
+             const d=Object.getOwnPropertyDescriptor(Element.prototype,"scrollTop");
+             window.nativeThumbTrace=[];
+             Object.defineProperty(Element.prototype,"scrollTop",{...d,set(value){
+               if(this.id!=="messages")return d.set.call(this,value);
+               const before=d.get.call(this),result=d.set.call(this,value),after=d.get.call(this);
+               window.nativeThumbTrace.push({event:"write",t:performance.now(),before,value,after,height:this.clientHeight,limit:this.scrollHeight-this.clientHeight,stack:new Error().stack.split("\n").slice(1,4)});
+               return result;
+             }});
+           });
+           await p.setViewportSize({width,height:560});await start();await p.click(aster);
+           const log=p.locator("#messages");await log.locator('[data-message="39"]').waitFor();
+           await p.fill("#draft","Unrelated draft");
+           await log.evaluate(async()=>{(await import("/ui.js")).focusChatReader()});
+           const paint=()=>p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done)))));
+           const sample=()=>log.evaluate(async e=>{
+             const {readablePosts}=await import("/ui.js"),bounds=e.getBoundingClientRect(),first=[...readablePosts(e,bounds)][0];
+             const style=getComputedStyle(e),end=bounds.left+e.clientLeft+e.clientWidth,gutter=bounds.right-end-parseFloat(style.borderRightWidth);
+             return {id:first?.id,offset:first?.rect.top-bounds.top,top:e.scrollTop,limit:e.scrollHeight-e.clientHeight,gap:e.scrollHeight-e.clientHeight-e.scrollTop,client:e.clientHeight,full:e.scrollHeight,
+               x:Math.floor(end+gutter/2),y:Math.floor(bounds.top+e.clientTop+e.clientHeight*(e.scrollTop+e.clientHeight/2)/e.scrollHeight),gutter,focused:document.activeElement===e,draft:document.querySelector("#draft").value};
+           });
+           await p.keyboard.press("End");await p.waitForFunction(()=>{const e=document.querySelector("#messages");return e.scrollHeight-e.clientHeight-e.scrollTop<1;});
+           await paint();await wheelReader(p,log,-50);await paint();const before=await sample();
+           console.log("NATIVE_THUMB_SETUP",JSON.stringify({width,mode,before}));
+           assert.ok(before.gutter>=2,"Real native scrollbar gutter is required");
+           assert.ok(before.focused&&before.gap>40);
+           await log.evaluate(e=>{
+             window.nativeThumbTrace=[];
+             const record=event=>window.nativeThumbTrace.push({event:event.type,t:performance.now(),trusted:event.isTrusted,target:event.target?.id||event.target?.nodeName,x:event.clientX,y:event.clientY,buttons:event.buttons,top:e.scrollTop,height:e.clientHeight,full:e.scrollHeight,limit:e.scrollHeight-e.clientHeight});
+             for(const type of ["pointerdown","pointermove","pointerup","pointercancel","wheel","keydown","scroll","scrollend"])e.addEventListener(type,record,{capture:true,passive:true});
+             window.addEventListener("resize",record,{passive:true});
+             document.addEventListener("pointerrawupdate",record,{capture:true,passive:true});
+           });
+           const marker=event=>p.evaluate(event=>window.nativeThumbTrace.push({event,t:performance.now()}),event);
+           await p.mouse.move(before.x,before.y);await paint();await p.mouse.down();
+           let tall,dragged,events;
+           try{
+             await marker("START");
+             if(mode==="queued"){
+               await marker("MOVE_QUEUED_FIRST");
+               await Promise.all([p.mouse.move(before.x,before.y-40,{steps:1}),p.setViewportSize({width,height:760})]);
+             }else if(mode==="stepped"){
+               await marker("MOVE_STEPS_QUEUED_FIRST");
+               await Promise.all([p.mouse.move(before.x,before.y-40,{steps:8}),p.setViewportSize({width,height:760})]);
+             }else{
+               await marker("SMALL_MOVE");await p.mouse.move(before.x,before.y-3,{steps:1});
+               await marker("MOVE_STEPS_AND_RESIZE");
+               await Promise.all([p.mouse.move(before.x,before.y-40,{steps:8}),p.setViewportSize({width,height:760})]);
+             }
+             await paint();dragged=await sample();events=await p.evaluate(()=>window.nativeThumbTrace.slice());
+           }finally{await p.mouse.up();}
+           await paint();const chosen=await sample();
+           await p.setViewportSize({width,height:560});await paint();const back=await sample();
+           const result={width,mode,trial,before,tall,dragged,chosen,back,events,finalEvents:await p.evaluate(count=>window.nativeThumbTrace.slice(count),events?.length??0)};
+           console.log("NATIVE_THUMB_EXPANSION",JSON.stringify(result));
+           assert.deepEqual(posts,[]);assert.ok(chosen.focused&&back.focused&&back.draft==="Unrelated draft");
+           // A real held thumb must produce an observed position away from the tail.
+           // Do not infer motion from a mouse move command or a layout-only clamp.
+           assert.ok(chosen.client>before.client&&chosen.gap>40,JSON.stringify(result));
+           assert.ok(events.some(e=>e.event==="scroll"&&e.trusted&&e.top<(e.height===before.client?before.top:e.limit)),JSON.stringify(result));
+           assert.ok(events.some(e=>e.event==="pointerrawupdate"&&e.trusted&&e.buttons===1&&e.y<before.y),JSON.stringify(result));
+           assert.ok(chosen.id===back.id&&Math.abs(chosen.offset-back.offset)<=1,JSON.stringify(result));
+          });
+          
+          JS
+          cat > "$work/raw-thumb-patch.json" <<'JSON'
+          [{"path":"portal/ui.js","old":"    press={id:e.pointerId,y:port.scrollTop,height:port.scrollHeight,width:port.clientWidth,client:port.clientHeight};\n  },options);\n  const end=e=>{if(e.isTrusted&&e.pointerId===press?.id)press=null;};","new":"    press={id:e.pointerId,y:port.scrollTop,height:port.scrollHeight,width:port.clientWidth,client:port.clientHeight,pointerY:e.clientY,dir:null};\n  },options);\n  // Native scrollbars can consume pointermove while still delivering raw\n  // pointer input. Only actual vertical travel of that held thumb counts.\n  const pointer=e=>{\n    if(!e.isTrusted||e.pointerId!==press?.id||!(e.buttons&1))return;\n    if(e.clientY!==press.pointerY){press.dir=Math.sign(e.clientY-press.pointerY);press.pointerY=e.clientY;}\n    else if(press.dir===null)press.dir=0;\n  };\n  for(const type of [\"pointerrawupdate\",\"pointermove\"])document.addEventListener(type,pointer,{...options,capture:true});\n  const end=e=>{if(e.isTrusted&&e.pointerId===press?.id)press=null;};"},{"path":"portal/ui.js","old":"  return sample=>{\n    if(!press||!sample)return;\n    const height=port.scrollHeight,width=port.clientWidth,client=port.clientHeight;\n    if(height===press.height&&width===press.width&&client===press.client&&sample.to!==press.y)moved();\n    press.y=sample.to;press.height=height;press.width=width;press.client=client;\n  };","new":"  return (sample,observed)=>{\n    if(!press||!sample&&(!press.dir||observed===undefined))return;\n    const to=sample?.to??observed,height=port.scrollHeight,width=port.clientWidth,client=port.clientHeight;\n    // A passive clamp alone cannot establish travel in the new geometry.\n    // A real pointer direction plus position beyond that clamp can.\n    const clamp=Math.min(press.y,Math.max(0,height-client));\n    if(sample&&press.dir===null&&height===press.height&&width===press.width&&client===press.client&&to!==press.y||\n       press.dir&&Math.sign(to-clamp)===press.dir){moved();if(press.dir!==null)press.dir=0;}\n    press.y=to;press.height=height;press.width=width;press.client=client;\n  };"},{"path":"portal/ui.js","old":"      sampleThumb?.(lastScroll);","new":"      sampleThumb?.(lastScroll,y);"},{"path":"portal/chat-size.js","old":"    const reflow=changed();\n    if(reflow&&!(end&&atEnd()&&!mediaControl(focusedControl())))return;\n    // Keep a confirmed upward gesture even inside the usual tail\n    // tolerance. A later upward sample of that parked reader remains\n    // parked after save has consumed the original gesture.\n    const readingUp=!reflow&&box.scrollTop<top&&focusedLog()&&\n      box.scrollHeight-box.clientHeight-box.scrollTop>=1&&(!end&&anchor||motion.focused()===box);\n    save(box.scrollTop===top,readingUp);","new":"    const reflow=changed(),limit=box.scrollHeight-box.clientHeight,reader=focusedLog();\n    const belowClamp=reader&&paneResized()&&top>limit&&box.scrollTop<limit&&motion.focused()===reader;\n    if(reflow&&!belowClamp&&!(end&&atEnd()&&!mediaControl(focusedControl())))return;\n    // Keep a confirmed upward gesture even inside the usual tail\n    // tolerance. A later upward sample of that parked reader remains\n    // parked after save has consumed the original gesture.\n    const readingUp=limit-box.scrollTop>=1&&(belowClamp||\n      !reflow&&box.scrollTop<top&&reader&&(!end&&anchor||motion.focused()===reader));\n    save(box.scrollTop===top,readingUp);"},{"path":"portal/chat-size.js","old":"    const reader=focusedLog(),travelled=reader&&motion.focused()===reader;\n    if(reading&&box.scrollTop<limit&&(!reader||travelled))return save();","new":"    const reader=focusedLog(),travelled=reader&&motion.focused()===reader;\n    if(travelled&&paneResized()&&clamped&&box.scrollTop<limit)return save(false,limit-box.scrollTop>=1);\n    if(reading&&box.scrollTop<limit&&(!reader||travelled))return save();"},{"path":"portal/ui.js","old":"    sampled:sampleThumb});","new":"    sampled:sample=>sampleThumb?.(sample)});"}]
+          JSON
+          cat > "$work/raw-thumb-patch.py" <<'PY'
+          import json,pathlib,sys
+          for item in json.loads(pathlib.Path(sys.argv[1]).read_text()):
+              p=pathlib.Path(item["path"])
+              source=p.read_text()
+              assert source.count(item["old"])==1,item["path"]
+              p.write_text(source.replace(item["old"],item["new"],1))
+          PY
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT $(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          if [ "$LANE" = model ]; then
+            cp "$WORK/reader-clamp-model.cjs" tests/reader-clamp-model.cjs
+            # Explicit INERT baseline, never represented as native evidence.
+            set +e
+            node --test --test-reporter=tap tests/reader-clamp-model.cjs | tee "$WORK/model-baseline.tap"
+            status=${PIPESTATUS[0]}
+            set -e
+            test "$status" != 0
+            grep -Fx "# tests 8" "$WORK/model-baseline.tap"
+            grep -Fx "# pass 5" "$WORK/model-baseline.tap"
+            grep -Fx "# fail 3" "$WORK/model-baseline.tap"
+            grep -Fx "# cancelled 0" "$WORK/model-baseline.tap"
+            grep -Fx "# skipped 0" "$WORK/model-baseline.tap"
+          fi
+          if [ "$LANE" = station-baseline ]; then
+            export STUDIO_NATIVE_SCROLLBAR=1
+            cat "$WORK/reader-thumb-stationary.cjs" >> tests/cloud_portal.cjs
+            set +e
+            node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="^Native stationary thumb through passive resize " tests/cloud_portal.cjs | tee "$WORK/station-baseline.tap"
+            status=${PIPESTATUS[0]}
+            set -e
+            echo "STATION_BASELINE_NATIVE_EXIT $status"
+            grep -Fx "# tests 4" "$WORK/station-baseline.tap"
+            grep -Fx "# cancelled 0" "$WORK/station-baseline.tap"
+            grep -Fx "# skipped 0" "$WORK/station-baseline.tap"
+            grep -Fx "# todo 0" "$WORK/station-baseline.tap"
+            git restore --worktree tests/cloud_portal.cjs
+            test -z "$(git status --porcelain)"
+            exit 0
+          fi
+          python3 "$WORK/raw-thumb-patch.py" "$WORK/raw-thumb-patch.json"
+          test "$(git hash-object portal/ui.js)" = "78ff76bc3ea4727a26531eaaade2c168827eecda"
+          test "$(git hash-object portal/chat-size.js)" = "f8ae28ddd2e897a1087449286495eb8109b1bc8b"
+          case "$LANE" in
+            position)
+              run_group position12 12 '^Independent reader after real page rollover ' tests/cloud_portal.cjs
+              run_group raw2 2 '^Programmatic near-tail displacement still follows ' tests/cloud_portal.cjs;;
+            save)
+              run_group pending_save12 12 '^Edit message · pending Save growth ' tests/cloud_portal.cjs
+              run_group save1 1 '^Edit message · keyboard Save with no reader movement$' tests/cloud_portal.cjs;;
+            thumb)
+              export STUDIO_NATIVE_SCROLLBAR=1
+              cat "$WORK/reader-thumb-stationary.cjs" "$WORK/reader-thumb-overlap.cjs" >> tests/cloud_portal.cjs
+              run_group short_thumb3 3 '^Native short scrollbar reader survives rollover ' tests/cloud_portal.cjs
+              run_group stationary1 1 '^Native scrollbar held without motion still follows tail$' tests/cloud_portal.cjs
+              run_group long_thumb3 3 '^Native scrollbar held during chat expansion 1180 ' tests/cloud_portal.cjs
+              run_group save_thumb2 2 '^Edit message · keyboard Save with a held scrollbar' tests/cloud_portal.cjs
+              run_group stationary_resize4 4 '^Native stationary thumb through passive resize ' tests/cloud_portal.cjs
+              run_group overlap6 6 '^Native scrollbar overlap expansion ' tests/cloud_portal.cjs;;
+            model)
+              run_group inert_model8 8 '^Inert ' tests/reader-clamp-model.cjs
+              rm tests/reader-clamp-model.cjs;;
+            current)
+              run_group growth4 4 '^Lawful growing page poll during resize ' tests/cloud_portal.cjs
+              run_group rollover1 1 '^Lawful current page poll during resize 1180 append true$' tests/cloud_portal.cjs
+              run_group ownership8 8 '^Incoming resize reader ownership ' tests/cloud_portal.cjs
+              run_group passive4 4 '^Passive log aperture ' tests/cloud_portal.cjs
+              run_group actual_travel4 4 '^Native input during log expansion ' tests/cloud_portal.cjs
+              run_group near_tail1 1 '^Native actual near-tail position survives incoming resize$' tests/cloud_portal.cjs
+              run_group original3 3 '^Chat resize · native desktop log near the end ' tests/cloud_portal.cjs
+              run_group held3 3 '^Native held End and newer reader wheel 320 ' tests/cloud_portal.cjs
+              run_group coarse_rotation2 2 '^Chat resize · wide touch device rotates back to compact with keyboard ' tests/cloud_portal.cjs
+              if [ "$ENGINE" = chromium ]; then
+                run_group actual_touch2 2 '^Community manual reader context · touch at ' tests/cloud_portal.cjs
+              fi;;
+            *) exit 80;;
+          esac
+          git restore --worktree portal/chat-size.js portal/ui.js tests/cloud_portal.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git status --porcelain)"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" PR="$PR" LANE="$LANE" REVISION="$REVISION" CSS_PIN="$CSS_PIN" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
