@@ -1,0 +1,242 @@
+name: Studio exact sequential chat links Work prose lookup contrast native
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-2041-2047-2049-current-native.yml']
+permissions:
+  contents: read
+env:
+  HEAD1: 19ea1a62f0337b383840f663a8a1b2a78ae9feee
+  TREE1: fa62a117b94efd19fdddb6ab3dee40c43e3379ad
+  HEAD2: 845264cb7ca7480fd63f3515f69e786de2bca6ee
+  TREE2: 6bb4199f4e7562340c21977dd3414d1e14c0f75e
+  HEAD3: 2ec234d9f9607fed4afc03e5460ddd5506673d32
+  TREE3: 57f31af75b0dd3c8a5965bb27881bbf3c491fed5
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            stage: '1'
+            lane: links_owner
+          - engine: chromium
+            stage: '1'
+            lane: links_participant
+          - engine: chromium
+            stage: '2'
+            lane: work
+          - engine: chromium
+            stage: '3'
+            lane: contrast
+          - engine: webkit
+            stage: '1'
+            lane: links_owner
+          - engine: webkit
+            stage: '1'
+            lane: links_participant
+          - engine: webkit
+            stage: '2'
+            lane: work
+          - engine: webkit
+            stage: '3'
+            lane: contrast
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+      REVISION: candidate
+      STAGE: ${{ matrix.stage }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. This overlay is test-only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          case "$STAGE" in
+            1) STUDIO_QUAL_HEAD="$HEAD1"; STUDIO_QUAL_TREE="$TREE1";;
+            2) STUDIO_QUAL_HEAD="$HEAD2"; STUDIO_QUAL_TREE="$TREE2";;
+            3) STUDIO_QUAL_HEAD="$HEAD3"; STUDIO_QUAL_TREE="$TREE3";;
+            *) exit 81;;
+          esac
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'docs/agent-sdk.md')" = 'e8fb17812db63f939d7d3cf77a93ba8d76ed3c34'
+          test "$(git -C source hash-object 'docs/work-and-conversations.md')" = '369444bda1d8bada7262427746a409db37e5707b'
+          test "$(git -C source hash-object 'portal/app.js')" = '0d2b2b01196ed16fae3e36729d8b0c7b91f4fcfb'
+          test "$(git -C source hash-object 'portal/chat.js')" = 'dd357c9352777896c4dd6c4743c53414016ba88b'
+          test "$(git -C source hash-object 'portal/index.html')" = '135fb2fb1f1197f1901e7f8202651a465cc21bbe'
+          test "$(git -C source hash-object 'portal/participants.css')" = '202f90c80651db4efde04d225a0569acff1692c6'
+          test "$(git -C source hash-object 'portal/participants.js')" = '3416fcb3dd3bb24622f498227d011442e5edb0ae'
+          test "$(git -C source hash-object 'portal/signin.js')" = '1b9ade0f992174f8bce0fb93b65989c2dd496542'
+          case "$STAGE" in
+            1) test "$(git -C source hash-object 'portal/style.css')" = '24e41592215fca93f1c5c1812dddff18ac5fc1e7' ;;
+            2) test "$(git -C source hash-object 'portal/style.css')" = '24e41592215fca93f1c5c1812dddff18ac5fc1e7' ;;
+            3) test "$(git -C source hash-object 'portal/style.css')" = '0964c1fc7a5819e9803cde52ff0fc27df54ab342' ;;
+          esac
+          test "$(git -C source hash-object 'portal/ui.js')" = '58848729110ebcf9e2b9d425267f73ba4bfcfc91'
+          case "$STAGE" in
+            1) test "$(git -C source hash-object 'portal/worklog.js')" = 'bfd953d38af549405fc5e26eeff9399a41d1c262' ;;
+            2) test "$(git -C source hash-object 'portal/worklog.js')" = 'fae25ee331e24b83e071d18c36cad5f01a0908de' ;;
+            3) test "$(git -C source hash-object 'portal/worklog.js')" = 'fae25ee331e24b83e071d18c36cad5f01a0908de' ;;
+          esac
+          test "$(git -C source hash-object 'studio/sdk.py')" = 'e45e010bb19c4a334b99426a3b72a6e06b1a1d21'
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = '90b19e43f0ab59358bc39201750d493e7df5e188'
+          test "$(git -C source hash-object 'tests/message_menu_compact_static.cjs')" = '7ba56b76b2ea1d1e6922d2c08872f55da52c62f0'
+          test "$(git -C source hash-object 'tests/message_menu_direction_static.cjs')" = '1db0795af0c6eca7b7e287dcfeac68bef2b99264'
+          test "$(git -C source hash-object 'tests/message_menu_oversized_static.cjs')" = '20d2f32124d030b81db25ad86afd6fce628febe2'
+          test "$(git -C source hash-object 'tests/participant_channel_title_visible_blur_qualified_static.cjs')" = '03391cf63d346fd82d7e5aa387600c06f03688be'
+          test "$(git -C source hash-object 'tests/participant_plain_body_focused_control_static.cjs')" = '1a00121500c5d61e94eca8b63a756c9bffc7af56'
+          test "$(git -C source hash-object 'tests/participant_plain_body_visible_blur_static.cjs')" = '3603c01cb888e9ceec0954c031e80cae42a68b7a'
+          test "$(git -C source hash-object 'tests/participants.cjs')" = 'b6f5de5527452d44d59e2e32245ea6fe4253f878'
+          test "$(git -C source hash-object 'tests/test_sdk_message_links.py')" = 'a49fd4ad2da771c57543155ed743981692d6ca45'
+          case "$STAGE" in
+            1) test "$(git -C source hash-object 'tests/linked_target_visible_blur_static.cjs')" = '00b1c11ee4c1efff98a5ff085853106a5706312b' ;;
+            2) test "$(git -C source hash-object 'tests/linked_target_visible_blur_static.cjs')" = '9756b2bec3befe430018e4bae8880f577093c0b0' ;;
+            3) test "$(git -C source hash-object 'tests/linked_target_visible_blur_static.cjs')" = '9756b2bec3befe430018e4bae8880f577093c0b0' ;;
+          esac
+          case "$STAGE" in
+            1) test ! -e 'source/tests/work_prose_visible_blur_static.cjs' ;;
+            2) test "$(git -C source hash-object 'tests/work_prose_visible_blur_static.cjs')" = 'd88893de9e81a3eacabb15f0a6f6e41c2934df92' ;;
+            3) test "$(git -C source hash-object 'tests/work_prose_visible_blur_static.cjs')" = 'd88893de9e81a3eacabb15f0a6f6e41c2934df92' ;;
+          esac
+          test "$(git -C source hash-object 'portal/work.js')" = 'a4cd9e379e44512f2bd2e1b8a125927d67ed9ac6'
+          test "$(git -C source hash-object 'portal/knowledge.js')" = '09e90010a15065670cf136f0544f5c161226a1a1'
+          test "$(git -C source hash-object 'portal/media.js')" = 'c185d5b4ff445d3926c3eb6d5c929ddc24a00b97'
+          test "$(git -C source hash-object 'portal/thread-files.js')" = 'f363b5bdf38fe1d956db326174ed3bb0dd54c85c'
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test "$(git -C source hash-object 'portal/chat-nav.js')" = '342b9bf41cb9c561b126c21d37714aeeee5a3d4c'
+          test "$(git -C source hash-object 'portal/chat-size.js')" = '70b43d82277171e06adc8c33152f8bdaa0351fc1'
+          test "$(git -C source hash-object 'portal/apps.js')" = '7ae93fad09e88f167668396b93f436c7f3176248'
+          test "$(git -C source hash-object 'portal/team-board.js')" = 'f33d99a552c493026482dc8afd5350386f3cc11e'
+          if [ "$ENGINE" = webkit ] && [ "$STAGE" = 2 ]; then
+            # Native Range/drag checks; no unsupported intercepted clipboard.
+            node <<'JS'
+          const fs=require("node:fs"),cp=require("node:child_process"),rows=[["tests/work_prose_visible_blur_static.cjs","d88893de9e81a3eacabb15f0a6f6e41c2934df92","fec6c957cc51ab302b9cbe56f4a56501ee8100aa",[["await p.keyboard.press('ControlOrMeta+c');await child.waitForFunction(()=>copies.length===1);a.deepEqual(await child.evaluate(()=>copies),[{trusted:true,text:wanted}]);",""],["await p.keyboard.press('ControlOrMeta+c');await child.waitForFunction(()=>copies.length===2);a.deepEqual(await child.evaluate(()=>copies),[{trusted:true,text:wanted},{trusted:true,text:wanted}]);",""],["||returned.copy!==wanted","||(!blur&&returned.copy!==wanted)"]]],["tests/linked_target_visible_blur_static.cjs","9756b2bec3befe430018e4bae8880f577093c0b0","5ae1a120645d4e85ace559833d9557a498d30ac2",[[" await host.keyboard.press('ControlOrMeta+c');await frame.waitForFunction(()=>copies.length===1);assert.deepEqual(await frame.evaluate(()=>copies),[{trusted:true,text:initial.copy}]);\n",""],[" if(refocused.copy){await host.keyboard.press('ControlOrMeta+c');await frame.waitForFunction(()=>copies.length===2);assert.deepEqual(await frame.evaluate(()=>copies),[{trusted:true,text:initial.copy},{trusted:true,text:refocused.copy}]);}\n",""],[" else assert.deepEqual(await frame.evaluate(()=>copies),[{trusted:true,text:initial.copy}]);\n",""]]]];
+          for(const [path,original,hash,hunks] of rows){const file="source/"+path;let s=fs.readFileSync(file,"utf8");for(const [old,next] of hunks){if(s.split(old).length!==2)throw Error("fixture mismatch "+path);s=s.replace(old,()=>next);}fs.writeFileSync(file,s);if(cp.execFileSync("git",["hash-object",file],{encoding:"utf8"}).trim()!==hash)throw Error("hash mismatch "+path);}
+          JS
+          fi
+          if [ "$STAGE" = 3 ]; then
+            node <<'JS'
+          require("node:fs").appendFileSync("source/tests/cloud_portal.cjs","\nfor(const [width,dir,surface] of [[320,\"rtl\",\"lookup\"],[1180,\"ltr\",\"lookup\"],[320,\"rtl\",\"discussion\"],[1180,\"ltr\",\"channel\"]])\ntest(\"Selected lookup contrast native \"+[width,dir,surface].join(\" \"),async t=>{\n let p,input,menu,posts;\n if(surface===\"lookup\"){\n   const f=await learningPage(t,width,\"settings\",data=>{\n     data.roster.push(...[\"target-a\",\"target-b\"].map(id=>({id,name:\"Cora Rivera\",role:\"Researcher\",rank:\"staff\",manager_id:\"eng\",simulated:false})));\n     data.service_members.push(\"target-a\",\"target-b\");\n   });\n   ({p,posts}=f);await f.inspect(\"New permission\");input=p.locator(grantForm+\"[name=actor]\");menu=p.locator(\"#permissions [role=listbox]\");\n   await input.fill(\"rivera researcher\");await menu.waitFor();\n }else ({p,input,menu,posts}=await compactMention(t,surface,width));\n await p.evaluate(dir=>document.documentElement.dir=dir,dir);\n await input.press(\"ArrowDown\");\n const choice=menu.locator('[role=\"option\"][aria-selected=\"true\"]');\n await choice.waitFor();assert.equal(await choice.count(),1);\n const selected=await choice.getAttribute(\"id\"),member=surface===\"lookup\"?await choice.getAttribute(\"data-member\"):null;\n assert.equal(await input.getAttribute(\"aria-activedescendant\"),selected);\n const sample=()=>choice.evaluate((row,surface)=>{\n   const s=getComputedStyle(row),secondary=row.querySelector(\"span\");\n   const chosen=surface===\"lookup\"?secondary:row;const colour=getComputedStyle(chosen).color;\n   const rgb=value=>{\n     value=value.trim();if(/^#[a-f0-9]{6}$/i.test(value))return value.slice(1).match(/../g).map(x=>parseInt(x,16));\n     const parts=value.match(/[\\d.]+/g);return parts?.slice(0,3).map(Number);\n   };\n   const luminance=c=>c.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((v,x,i)=>v+x*[.2126,.7152,.0722][i],0);\n   const ratio=(a,b)=>{let x=luminance(rgb(a)),y=luminance(rgb(b));return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};\n   const rect=row.getBoundingClientRect(),local=chosen.getBoundingClientRect();\n   return {selected:row.ariaSelected,background:s.backgroundColor,foreground:colour,muted:s.getPropertyValue(\"--muted\").trim(),\n     actual:ratio(colour,s.backgroundColor),mutedRatio:ratio(s.getPropertyValue(\"--muted\"),s.backgroundColor),\n     marker:s.boxShadow,edge:s.getPropertyValue(\"--choice-edge\").trim(),direction:s.direction,role:row.getAttribute(\"role\"),\n     actualSecondary:!!secondary,text:chosen.textContent,hit:row.contains(document.elementFromPoint(local.x+local.width/2,local.y+local.height/2)),\n     forced:matchMedia(\"(forced-colors:active)\").matches,decoration:getComputedStyle(chosen).textDecorationLine,\n     rowDecoration:s.textDecorationLine};\n },surface);\n const normal=await sample();console.log(\"LOOKUP_CONTRAST_NATIVE\",JSON.stringify({width,dir,surface,normal}));\n assert.ok(normal.selected===\"true\"&&normal.hit&&normal.marker!==\"none\"&&normal.direction===dir);\n if(dir===\"rtl\")assert.equal(normal.edge,\"-3px\");\n assert.equal(normal.background,process.env.REVISION===\"baseline\"?\"rgb(48, 79, 67)\":\"rgb(43, 70, 59)\");\n assert.equal(normal.mutedRatio>=4.5,process.env.REVISION!==\"baseline\");\n if(surface===\"lookup\")assert.equal(normal.actual>=4.5,process.env.REVISION!==\"baseline\");\n else assert.ok(normal.actual>=4.5);\n await p.emulateMedia({forcedColors:\"active\"});\n const forced=await sample();console.log(\"LOOKUP_FORCED_NATIVE\",JSON.stringify({width,dir,surface,forced}));\n if(forced.forced)assert.ok(forced.decoration.includes(\"underline\")||forced.rowDecoration.includes(\"underline\"),JSON.stringify(forced));\n await p.emulateMedia({forcedColors:\"none\"});\n assert.equal(await choice.getAttribute(\"id\"),selected);await input.press(\"Enter\");\n if(surface===\"lookup\")assert.equal(await input.inputValue(),member);\n else assert.equal(await input.inputValue(),\"@Northeast Aisha \");\n assert.deepEqual(posts,[]);\n});\n");
+          JS
+            test "$(git -C source hash-object tests/cloud_portal.cjs)" = '750b2eaaa530f636a18c5c10864aa11721e73e3f'
+          fi
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          if [ "$ENGINE" = webkit ] && [ "$STAGE" = 2 ]; then
+            test "$(git diff --name-only)" = "$(printf '%s\n' tests/linked_target_visible_blur_static.cjs tests/work_prose_visible_blur_static.cjs)"
+          elif [ "$STAGE" = 3 ]; then
+            test "$(git diff --name-only)" = tests/cloud_portal.cjs
+          else
+            git diff --quiet
+            test -z "$(git status --porcelain)"
+          fi
+          test -z "$(git ls-files --others --exclude-standard)"
+          if [ "$ENGINE" = webkit ]; then
+            export STUDIO_STATIC_WEBKIT=1
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          case "$LANE" in
+            links_owner)
+              run_group historical12 12 '^Historical private exchange · exact current contact and retained reader ' tests/cloud_portal.cjs
+              run_group exact_roundtrip2 2 '^Owner links · a copied exchange returns to the exact read-only message at ' tests/cloud_portal.cjs
+              run_group compact_menu2 2 '^Message menu · compact single row and keyboard navigation ' tests/cloud_portal.cjs
+              run_group permission3 3 '^Chat files · mixed attachment access stays visible after withdrawal ' tests/cloud_portal.cjs;;
+            links_participant)
+              run_group participant_links12 12 '^Participant chat links · (exact older reply and copy|unavailable target and explicit retry|stale answer yields to)' tests/participants.cjs;;
+            work)
+              if node tests/work_prose_visible_blur_static.cjs | tee "$WORK/prose.tap" && grep -Fx 'QUALIFIED PASS 24 ADVERSE 0 UNQUALIFIED 0' "$WORK/prose.tap"; then echo "WORK_PROSE_NATIVE $ENGINE 24"; else failed=1; fi
+              run_group linked8 8 '.' tests/linked_target_visible_blur_static.cjs;;
+            contrast)
+              run_group lookup_contrast4 4 '^Selected lookup contrast native ' tests/cloud_portal.cjs;;
+            *) exit 80;;
+          esac
+          if [ "$ENGINE" = webkit ] && [ "$STAGE" = 2 ]; then git restore -- tests/linked_target_visible_blur_static.cjs tests/work_prose_visible_blur_static.cjs; fi
+          if [ "$STAGE" = 3 ]; then git restore -- tests/cloud_portal.cjs; fi
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git status --porcelain)"
+          echo "BROWSER_EXACT_DONE $ENGINE $LANE"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" REVISION="$REVISION" STAGE="$STAGE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
