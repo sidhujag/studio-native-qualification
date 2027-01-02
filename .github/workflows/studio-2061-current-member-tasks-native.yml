@@ -1,0 +1,300 @@
+name: Studio exact current member role with public tasks native
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-2061-current-member-tasks-native.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            pair: baseline
+            lane: mixed
+          - engine: chromium
+            pair: candidate
+            lane: mixed
+          - engine: chromium
+            pair: candidate
+            lane: caption
+          - engine: chromium
+            pair: candidate
+            lane: held_parked
+          - engine: chromium
+            pair: candidate
+            lane: people
+          - engine: chromium
+            pair: candidate
+            lane: task_controls
+          - engine: webkit
+            pair: baseline
+            lane: mixed
+          - engine: webkit
+            pair: candidate
+            lane: mixed
+          - engine: webkit
+            pair: candidate
+            lane: caption
+          - engine: webkit
+            pair: candidate
+            lane: held_parked
+          - engine: webkit
+            pair: candidate
+            lane: people
+          - engine: webkit
+            pair: candidate
+            lane: task_controls
+    env:
+      ENGINE: ${{ matrix.engine }}
+      PAIR: ${{ matrix.pair }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. This overlay is test-only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          if [ "$PAIR" = candidate ]; then
+            STUDIO_QUAL_HEAD=8359ce5fdcc35367fb12204fe07096d1cb6f9bed
+            STUDIO_QUAL_TREE=cc523305e7f241a2cccd10c87bacdd5d67dd8685
+          else
+            STUDIO_QUAL_HEAD=a1184e03ca094f9cc3fa7bf98098057f0f386014
+            STUDIO_QUAL_TREE=4ea271d87b3baef3b6a8ca5b353e2f6154b0f224
+          fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/index.html')" = '135fb2fb1f1197f1901e7f8202651a465cc21bbe'
+          test "$(git -C source hash-object 'portal/app.js')" = 'f57ba9229f45ff8700d0c4dfb1e6eeeb31fdfb9e'
+          test "$(git -C source hash-object 'portal/chat.js')" = 'e80e282dd84fe38ea1e6cc703ee35a2032416840'
+          test "$(git -C source hash-object 'portal/chat-nav.js')" = '342b9bf41cb9c561b126c21d37714aeeee5a3d4c'
+          test "$(git -C source hash-object 'portal/chat-size.js')" = '9063f200d7e5d60eb0b11cf04ab1c61a9989e1e7'
+          test "$(git -C source hash-object 'portal/ui.js')" = 'c346f1c22ae99b3797828c856b7ce886a1cda3bf'
+          test "$(git -C source hash-object 'portal/style.css')" = 'd50821468ee979afd880ac190be5f12949cfaed2'
+          test "$(git -C source hash-object 'portal/participants.css')" = '8bca965cdef4fdcc730202711283bc975a04928e'
+          test "$(git -C source hash-object 'portal/apps.js')" = '2875637b851aeb5dfccfc72d749ec310ce45fc32'
+          test "$(git -C source hash-object 'portal/apps.css')" = '8773c95ec15d5da3d5698c8abfafea57a35e2bd7'
+          test "$(git -C source hash-object 'portal/apps-shell.css')" = '5bc64723d87d39123772d1119af95127a4ea42d8'
+          test "$(git -C source hash-object 'portal/knowledge.js')" = '09e90010a15065670cf136f0544f5c161226a1a1'
+          test "$(git -C source hash-object 'portal/knowledge.css')" = '7de32b8c2071ab1d01c2716c4d77c2df75ed989b'
+          test "$(git -C source hash-object 'portal/thread-files.js')" = 'f363b5bdf38fe1d956db326174ed3bb0dd54c85c'
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          test "$(git -C source hash-object 'tests/support/draft_reader.cjs')" = '9fd5c307db3dd488ef291bf9b7ba5d65612d5bc0'
+          if [ "$PAIR" = candidate ]; then
+            test "$(git -C source hash-object portal/participants.js)" = 46aa7ffb3493291ac4ca5005d67b6b1102706e7f
+            test "$(git -C source hash-object tests/participants.cjs)" = d64be96ab1a571f98d1adc006af1c1739f2a878c
+          else
+            test "$(git -C source hash-object portal/participants.js)" = 215c7daefd7935bb4572d4153d06bb4c522a1432
+            test "$(git -C source hash-object tests/participants.cjs)" = f61c5fd6fa5a92bc589510ec03228cb036dd9900
+          fi
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git status --porcelain)"
+          if [ "$ENGINE" = webkit ]; then
+            export STUDIO_STATIC_WEBKIT=1
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          case "$LANE" in
+            mixed|caption|held_parked)
+              cat >> tests/participants.cjs <<'MOUNTED'
+          
+          for(const [width,dir] of [[320,"rtl"],[1180,"ltr"]])for(const mode of ["prefix","suffix","changed","outside"])
+          test("Member tasks mounted role caption native selection "+width+" "+mode,async t=>{
+           const p=await mount(t,width,undefined,{height:640,mouse:true}),pane=p.locator(".ph-side");
+           const prior="Independent project evidence reviewer",next="Updated project reviewer";
+           await p.evaluate(async({prior,dir})=>{document.documentElement.dir=dir;fixture.info.members.find(m=>m.id==="ana").role=prior;await home.refresh();},{prior,dir});
+           await menu(p,width);await p.locator('.ph-list [data-anchor="member:ana"]').press("Enter");
+           await pane.locator(".ph-task").first().waitFor();
+           const caption=pane.locator(".ph-heading small");assert.equal(await caption.textContent(),"Agent · "+prior);
+           await caption.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+           const offsets=await pane.evaluate((el,mode)=>{
+            const chosen=el.querySelector(mode==="outside"?"h2":".ph-heading small");
+            const n=chosen.firstChild;window.roleHeld=n;window.roleHead=el.firstElementChild;window.roleBody=el.querySelector(".ph-content");window.roleTask=el.querySelector(".ph-task");
+            const from=mode==="changed"?8:mode==="suffix"?n.length-6:1,to=mode==="changed"?14:mode==="suffix"?n.length-2:4;
+            const points=[from,to].map(offset=>{for(const k of [offset-1,offset]){const q=new Range();q.setStart(n,k);q.setEnd(n,k+1);
+             for(const r of q.getClientRects())for(const ratio of [.05,.15,.3,.5,.7,.85,.95]){const x=r.left+r.width*ratio,y=r.top+r.height/2,h=document.caretRangeFromPoint(x,y);
+              if(h?.startContainer===n&&h.startOffset===offset)return {x,y};}}return null;});
+            return {from,to,points,wanted:n.data.slice(from,to),len:n.length};
+           },mode);
+           assert.ok(offsets.points.every(Boolean),JSON.stringify(offsets));
+           await p.mouse.move(offsets.points[0].x,offsets.points[0].y);await p.mouse.down();
+           await p.mouse.move(offsets.points[1].x,offsets.points[1].y,{steps:12});await p.mouse.up();
+           const state=()=>pane.evaluate(el=>{const s=getSelection(),n=window.roleHeld;return {text:s.toString(),a:s.anchorNode===n?s.anchorOffset:null,f:s.focusNode===n?s.focusOffset:null,connected:n.isConnected,head:el.firstElementChild===window.roleHead,body:el.querySelector(".ph-content")===window.roleBody,task:window.roleTask.isConnected,active:document.activeElement.tagName,caption:el.querySelector(".ph-heading small").textContent};});
+           const before=await state();assert.equal(before.text,offsets.wanted);assert.equal(before.a,offsets.from);assert.equal(before.f,offsets.to);
+           await p.evaluate(async next=>{fixture.calls.length=0;fixture.info.members.find(m=>m.id==="ana").role=next;await home.refresh();},next);
+           const after=await state();console.log("PEOPLE_ROLE_MOUNTED",JSON.stringify({width,dir,mode,before,after,offsets}));
+           assert.ok(after.head&&!after.task);assert.equal(after.caption,"Agent · "+next);assert.equal(after.active,before.active);
+           if(mode==="changed")assert.equal(after.text,"");
+           else{assert.ok(after.connected);const delta=mode==="suffix"?after.caption.length-offsets.len:0;assert.equal(after.text,offsets.wanted);assert.equal(after.a,before.a+delta);assert.equal(after.f,before.f+delta);}
+           await noParticipantWrites(p);
+          });
+          
+          for(const width of [320,1180])for(const input of ["Space","pointer"])
+          test("Member tasks role change retires held action "+width+" "+input,async t=>{
+           const p=await mount(t,width,"UTC",{height:640,mouse:true}),side=p.locator(".ph-side");
+           await p.locator(".ph-main .ph-people").press("Enter");await side.locator('[data-anchor="member:ana"]').press("Enter");
+           const row=side.locator(".ph-task").first();await row.waitFor();await row.focus();
+           const key=await row.getAttribute("data-anchor"),title=await row.locator("strong").textContent(),original=await row.elementHandle();
+           if(input==="Space")await p.keyboard.down("Space");else{const r=await row.boundingBox();await p.mouse.move(r.x+r.width/2,r.y+r.height/2);await p.mouse.down();}
+           await p.evaluate(async()=>{fixture.calls.length=0;fixture.info.members.find(m=>m.id==="ana").role="Current reviewer";await home.refresh();});
+           assert.ok(!await original.evaluate(e=>e.isConnected));const fresh=side.locator('[data-anchor="'+key+'"]');await fresh.waitFor();
+           if(input==="Space")await p.keyboard.up("Space");else await p.mouse.up();
+           assert.equal(await side.locator("h2").textContent(),"Ana Cruz");
+           assert.equal(await fresh.locator("strong").textContent(),title);
+           await fresh.press("Enter");await side.getByRole("heading",{name:"Task",exact:true}).waitFor();
+           assert.equal(await side.locator(".ph-title").textContent(),title);
+           await noParticipantWrites(p);
+          });
+          
+          for(const width of [320,1180])test("Member tasks role growth preserves parked actual reader "+width,async t=>{
+           const p=await mount(t,width,"UTC",{height:480,mouse:true}),side=p.locator(".ph-side"),pane=side.locator(".ph-content");
+           await p.evaluate(async()=>{fixture.info.tasks=Array.from({length:26},(_,i)=>({key:"peer:"+(50-i),title:"Public reading task "+(50-i),state:"working",workers:["ana"],updated:1800000000-i,links:[]}));await home.refresh();});
+           await p.locator(".ph-main .ph-people").press("Enter");await side.locator('[data-anchor="member:ana"]').press("Enter");
+           const target=side.locator('[data-anchor="task:peer:48"]');await target.waitFor();await target.scrollIntoViewIfNeeded();await target.focus();
+           const state=()=>target.evaluate(async e=>{const {elementPlacement}=await import("/ui.js"),r=e.getBoundingClientRect(),body=e.closest(".ph-content"),b=body.getBoundingClientRect();return {focus:e===document.activeElement,visible:elementPlacement(e)?.visible,full:elementPlacement(e)?.full,top:r.top,bottom:r.bottom,paneTop:b.top,scroll:body.scrollTop};});
+           const before=await state();assert.ok(before.focus&&before.full,JSON.stringify(before));
+           await pane.evaluate(e=>{window.roleWheel=[];window.roleEnd=[];e.addEventListener("wheel",v=>roleWheel.push([v.isTrusted,v.deltaY]),{passive:true});e.addEventListener("scrollend",v=>roleEnd.push([v.isTrusted,e.scrollTop]));});
+           const b=await pane.boundingBox();await p.mouse.move(b.x+b.width/2,b.y+Math.min(100,b.height/2));await p.mouse.wheel(0,760);
+           await p.waitForFunction(()=>roleWheel.some(([trusted,d])=>trusted&&d===760)&&roleEnd.some(([trusted,y])=>trusted&&y>0));
+           const parked=await state();assert.ok(parked.focus&&!parked.visible&&parked.bottom<=parked.paneTop,JSON.stringify(parked));
+           const marker=()=>pane.evaluate(e=>{const b=e.getBoundingClientRect();return [...e.querySelectorAll("button.ph-task")].map(el=>({el,r:el.getBoundingClientRect()})).filter(({el,r})=>r.top>=b.top&&r.bottom<=Math.min(innerHeight,b.bottom)&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))).map(({el,r})=>({key:el.dataset.anchor,top:r.top,text:el.textContent}))[0];});
+           const read=await marker();assert.ok(read);
+           await p.evaluate(async()=>{fixture.calls.length=0;fixture.info.members.find(m=>m.id==="ana").role="Independent cross-team documentation and operational evidence review coordinator";await home.refresh();});
+           const after=await state(),retained=await pane.locator('[data-anchor="'+read.key+'"]').evaluate(e=>{const r=e.getBoundingClientRect();return {top:r.top,text:e.textContent,hit:e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};});
+           console.log("MEMBER_TASKS_PARKED",JSON.stringify({width,before,parked,read,after,retained}));
+           assert.ok(after.focus&&!after.visible&&retained.text===read.text&&retained.hit&&Math.abs(retained.top-read.top)<=1);
+           await noParticipantWrites(p);
+          });
+          
+          for(const [width,dir] of [[320,"rtl"],[1180,"ltr"]])for(const mode of ["overlap","suffix"])
+          test("Member tasks mixed heading row native selection "+width+" "+mode,async t=>{
+           const p=await mount(t,width,"UTC",{height:640,mouse:true}),side=p.locator(".ph-side");
+           await p.evaluate(async dir=>{document.documentElement.dir=dir;fixture.info.members.find(m=>m.id==="ana").role="Independent project evidence reviewer";await home.refresh();},dir);
+           await p.locator(".ph-main .ph-people").press("Enter");await side.locator('[data-anchor="member:ana"]').press("Enter");await side.locator(".ph-task").first().waitFor();
+           const sample=await side.evaluate((el,mode)=>{
+            const a=el.querySelector(".ph-heading small").firstChild,b=el.querySelector(".ph-task strong").firstChild;
+            const from=mode==="suffix"?a.length-6:1,to=Math.min(6,b.length);
+            const point=(n,offset)=>{for(const k of [offset-1,offset]){if(k<0||k>=n.length)continue;const q=new Range();q.setStart(n,k);q.setEnd(n,k+1);for(const r of q.getClientRects())for(const ratio of [.05,.15,.3,.5,.7,.85,.95]){const x=r.left+r.width*ratio,y=r.top+r.height/2,hit=document.caretRangeFromPoint(x,y);if(hit?.startContainer===n&&hit.startOffset===offset)return{x,y};}}return null;};
+            const range=new Range();range.setStart(a,from);range.setEnd(b,to);window.mixedMember={a,b,from,to,before:range.toString()};return {points:[point(a,from),point(b,to)],from,to,wanted:range.toString()};
+           },mode);
+           assert.ok(sample.points.every(Boolean),JSON.stringify(sample));
+           await p.mouse.move(sample.points[1].x,sample.points[1].y);await p.mouse.down();await p.mouse.move(sample.points[0].x,sample.points[0].y,{steps:16});await p.mouse.up();
+           const before=await p.evaluate(()=>{const s=getSelection(),m=mixedMember;return {text:s.toString(),anchor:s.anchorNode===m.b,focus:s.focusNode===m.a,a:s.anchorOffset,f:s.focusOffset};});
+           assert.ok(before.anchor&&before.focus&&before.a===sample.to&&before.f===sample.from&&before.text.length>0,JSON.stringify({before,sample}));
+           await p.evaluate(async()=>{fixture.calls.length=0;fixture.info.members.find(m=>m.id==="ana").role="Updated project reviewer";await home.refresh();});
+           const after=await p.evaluate(()=>{const s=getSelection(),m=mixedMember;return{text:s.toString(),oldHead:m.a.isConnected,oldTask:m.b.isConnected,a:s.anchorOffset,f:s.focusOffset};});
+           console.log("MEMBER_TASKS_MIXED",JSON.stringify({width,mode,before,after,sample}));
+           await noParticipantWrites(p);
+           if(mode==="overlap")assert.equal(after.text,"");
+           else assert.ok(after.text===""||after.text===before.text,JSON.stringify({before,after}));
+          });
+          MOUNTED
+              test "$(git hash-object tests/participants.cjs)" = "$(if [ "$PAIR" = candidate ]; then echo 2f9db04f7d09e5c5388b6afdcaf2d50e689e0ea4; else echo 1f31df8821e789d638a5a7f201877506a6b3978d; fi)"
+              case "$LANE" in
+                mixed) run_group mixed4 4 '^Member tasks mixed heading row native selection' tests/participants.cjs;;
+                caption) run_group caption8 8 '^Member tasks mounted role caption native selection' tests/participants.cjs;;
+                held_parked) run_group held4 4 '^Member tasks role change retires held action' tests/participants.cjs
+                  run_group parked2 2 '^Member tasks role growth preserves parked actual reader' tests/participants.cjs;;
+              esac
+              git restore -- tests/participants.cjs;;
+            people)
+              run_group author2 2 '^Public member detail · role selection with active tasks' tests/participants.cjs
+              run_group prior_caption8 8 '^Exact caption-only selection 793' tests/participants.cjs
+              run_group people_reader14 14 '^Participant People reader across current role expansion' tests/participants.cjs
+              run_group people_held10 10 '^Participant People held native Space after a role update' tests/participants.cjs;;
+            task_controls)
+              run_group member_reader8 8 '^Public member detail · (passive header growth|held (Space|pointer) cannot follow a changed page)' tests/participants.cjs
+              run_group task_discussion8 8 '^Participant task discussion keyboard Back restores exact current opener' tests/participants.cjs
+              run_group public_tasks2 2 '^Independent participant public Tasks retains unchanged keyboard row' tests/participants.cjs
+              run_group read_refusal2 2 '^Participant People · same-revision read refusal' tests/participants.cjs;;
+            *) exit 80;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --quiet
+          test -z "$(git status --porcelain)"
+          echo "BROWSER_EXACT_DONE $ENGINE $LANE"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" PAIR="$PAIR" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
