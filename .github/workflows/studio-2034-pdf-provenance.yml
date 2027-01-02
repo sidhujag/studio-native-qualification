@@ -1,0 +1,111 @@
+name: Studio exact PDF artifact provenance 2034
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-2034-pdf-provenance.yml']
+permissions:
+  contents: read
+jobs:
+  provenance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify exact Git assets and pinned official npm archive without execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          work=$(mktemp -d /tmp/studio-pdf-provenance.XXXXXX)
+          trap 'rm -rf "$work"' EXIT
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin 3e618ad94029b8f132bed388a3510e13ffa70387
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = 3e618ad94029b8f132bed388a3510e13ffa70387
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = d714b618d5f516a51cc567550cc4505c000b1540
+          while read -r sha path; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          8afcbfb9045eda0209b0ef965e9a0524e1b52a2b .vercelignore
+          e547de400e246f2c9e3a757cc6dfebc8c3855004 docs/portal-pdf.md
+          8993c96d947ffad38ca4cbcd6f9474dc0f16e18e portal/document-reader.js
+          6f11389f3da187cb65e13692d8fb661b6a912237 portal/jbig2_nowasm_fallback.js
+          16f8b69eb1131284beff02bae0d4c33f6d5103b4 portal/media.js
+          230e31d1af73a70ad5a6e97bbf6b1abcb7d6dbcb portal/openjpeg_nowasm_fallback.js
+          3ef78ec8dbc2d9b7f49966c4d56d727a5f5d235a portal/pdf-reader.js
+          58e7bd3b0cf792ac2c42a46ed4ee2a88076cddbf portal/pdf.mjs
+          57c75fb49e9045a8313ecd782a8042e2bf903aca portal/pdf.worker.mjs
+          2069647163fced134dc8509926095c813eb77a98 portal/pdfjs-decoder-licenses.txt
+          f433b1a53f5b830a205fd2df78e2b34974656c7b portal/pdfjs-license.txt
+          6eaaa05c63e5e7347d9bfa75f8c6b31e0821a883 scripts/build_portal.py
+          973aae0c07c81889adc4e1235eed28a25384c69c vercel.json
+          PINS
+          curl --fail --silent --show-error --proto '=https' --max-time 90 --output pdfjs-dist-6.5.438.tgz https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-6.5.438.tgz
+          python3 -B - <<'PY'
+          from pathlib import Path
+          import ast, base64, hashlib, io, json, tarfile
+          archive=Path("pdfjs-dist-6.5.438.tgz").read_bytes()
+          integrity="sha512-vg8Pw1x+AFKy4AMDvhuWl5cOYV8d698UoEANoFFhc79hqXDnZQqnOXoxw3HG907WHOg1JYOvLhP756boddFxpA=="
+          assert "sha512-"+base64.b64encode(hashlib.sha512(archive).digest()).decode()==integrity
+          print("PDF_ARCHIVE_INTEGRITY",integrity)
+          root=Path("source")
+          hashes={
+           "pdf.mjs":"522ad2c83bc8a0010e7f0cc60d0892b77c8d2bf2c9702dc12288311d94270f42",
+           "pdf.worker.mjs":"b4c8353ded0d88d2e2009574a29eb4e0c3ff7e942ecdf51ef5f71566a9667f31",
+           "jbig2_nowasm_fallback.js":"70150223396487e1ccfef7eac61fc780074ad7fcc9e843b702a8a3bc23107494",
+           "openjpeg_nowasm_fallback.js":"2855f1590e7fd7abbbf204cd13a5c09d30c92fe2c9313fb72b64aa763fe8b4f3",
+           "pdfjs-license.txt":"0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+           "pdfjs-decoder-licenses.txt":"5242b2c414c6ed2c11b3015b261d2646750e91249d87a4fb56579b8b4a788d9c"}
+          with tarfile.open(fileobj=io.BytesIO(archive),mode="r:gz") as package:
+              def read(name):
+                  member=package.getmember("package/"+name)
+                  assert member.isfile(),name
+                  handle=package.extractfile(member)
+                  assert handle is not None
+                  return handle.read()
+              files={"pdf.mjs":read("legacy/build/pdf.min.mjs"),
+                     "pdf.worker.mjs":read("legacy/build/pdf.worker.min.mjs"),
+                     "pdfjs-license.txt":read("LICENSE")}
+              for codec in ("jbig2","openjpeg"):
+                  filename=codec+"_nowasm_fallback.js"
+                  files[filename]=read("wasm/"+filename)
+              notices=[]
+              for name in ("LICENSE_JBIG2","LICENSE_PDFJS_JBIG2","LICENSE_OPENJPEG","LICENSE_PDFJS_OPENJPEG"):
+                  lines=read("wasm/"+name).split(b"\n")
+                  notices.append(f"=== {name} ===\n\n".encode()+b"\n".join(line.rstrip() for line in lines))
+              files["pdfjs-decoder-licenses.txt"]=b"\n".join(notices)
+          assert files.keys()==hashes.keys()
+          doc=(root/"docs/portal-pdf.md").read_text()
+          assert integrity in doc
+          for name,data in files.items():
+              digest=hashlib.sha256(data).hexdigest()
+              assert digest==hashes[name] and digest in doc and (root/"portal"/name).read_bytes()==data,name
+              print("PDF_ASSET_EXACT",name,len(data),digest)
+          assert b"Apache License" in files["pdfjs-license.txt"]
+          for notice in notices:
+              assert notice in files["pdfjs-decoder-licenses.txt"]
+          # Independently check the static delivery allowlist and PDF loader settings.
+          build=ast.parse((root/"scripts/build_portal.py").read_text())
+          assets,=[ast.literal_eval(x.value) for x in build.body if isinstance(x,ast.Assign)
+                   and any(isinstance(t,ast.Name) and t.id=="ASSETS" for t in x.targets)]
+          allowed=(root/".vercelignore").read_text().splitlines()
+          for name in set(hashes)|{"pdf-reader.js","document-reader.js"}:
+              assert name in assets and "!/portal/"+name in allowed,name
+          config=json.loads((root/"vercel.json").read_text())
+          csp,=[h["value"] for v in config["headers"] if v["source"]=="/((?!(?:signin|app-sandbox)[.]html$).*)"
+                 for h in v["headers"] if h["key"]=="Content-Security-Policy"]
+          rules={part.strip().split()[0]:part.strip().split()[1:] for part in csp.split(";") if part.strip()}
+          assert rules["default-src"]==["'none'"] and rules["script-src"]==["'self'"] and rules["connect-src"]==["'self'"]
+          assert rules["frame-ancestors"]==["'none'"] and rules["base-uri"]==["'none'"]
+          assert "'unsafe-eval'" not in csp and "'unsafe-inline'" not in csp
+          reader=(root/"portal/pdf-reader.js").read_text()
+          for token in ('import("./pdf.mjs")','new URL("./pdf.worker.mjs",import.meta.url)','lib.AnnotationMode.DISABLE',
+                        'useWasm:false','useWorkerFetch:false','enableXfa:false','stopAtErrors:true','canvasMaxAreaInBytes:32e6'):
+              assert token in reader,token
+          print("PDF_STATIC_DELIVERY_POLICY_EXACT")
+          PY
+          test -z "$(git -C source status --porcelain)"
+          echo PDF_PROVENANCE_PASS_6_ASSETS_AND_POLICY
