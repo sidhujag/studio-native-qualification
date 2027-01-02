@@ -1,0 +1,183 @@
+name: Studio exact History and participant reader continuity
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-2043-reader-continuity-exact-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: 9cbb104e8142760404352333733ecc6b2d7f53a4
+  STUDIO_QUAL_TREE: 92681b3ca197877e0585c8cbdf7f2569ad2664fe
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            lane: pager
+          - engine: webkit
+            lane: pager
+          - engine: chromium
+            lane: age
+          - engine: webkit
+            lane: age
+          - engine: chromium
+            lane: participant
+          - engine: webkit
+            lane: participant
+          - engine: chromium
+            lane: pure
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. This overlay is test-only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/app.js')" = '44000962191337655a3bf2f78c8b29e224c3e186'
+          test "$(git -C source hash-object 'portal/ui.js')" = '133559f4e3b8158eb677bdfb58fd44dea5fc8f1b'
+          test "$(git -C source hash-object 'portal/participants.js')" = '81e5280dde28d50b3c349c7ced07181818f2ae87'
+          test "$(git -C source hash-object 'portal/style.css')" = '7769824c4b30a36f0d4cac557e3a173a1545d1e2'
+          test "$(git -C source hash-object 'portal/participants.css')" = '2a82fc1fed7cd6ea5e2f04ce60be08840f9519f3'
+          test "$(git -C source hash-object 'portal/index.html')" = '0e6d34b8333b1e28b51293ffdae9ad8fe3d28357'
+          test "$(git -C source hash-object 'tests/history_pair_footer_resize_controls_static.cjs')" = '22b26f614f7992f86b8954efe0bd20fc2b530d68'
+          test "$(git -C source hash-object 'tests/history_pair_footer_resize_static.cjs')" = '67404da763d117baae014097d2fb5cdcedcc8a7e'
+          test "$(git -C source hash-object 'tests/history_row_projection_static.cjs')" = '614c851df58d40b7901f6126de1961625755bdc3'
+          test "$(git -C source hash-object 'tests/history_visible_blur_static.cjs')" = '62573634e4c251e9f7191896704171e3efa595fd'
+          test "$(git -C source hash-object 'tests/history_visible_retirement_projection_static.cjs')" = '607613c5f7c6e573e112c74f1968193188a16d00'
+          test "$(git -C source hash-object 'tests/history_visible_retirement_static.cjs')" = 'd7c52cbcbfada9f7eb4cb827acf911ff96377836'
+          test "$(git -C source hash-object 'tests/participant_channel_title_visible_blur_qualified_static.cjs')" = '57a5d5d2e2802bb1b4301c731e25085f62e69369'
+          test "$(git -C source hash-object 'tests/participant_plain_body_focused_control_static.cjs')" = '4214a0bb41b5321127c2d58995d72555977eaae8'
+          test "$(git -C source hash-object 'tests/participant_plain_body_visible_blur_static.cjs')" = 'be46e1df3f38d86f8b12cfa4ae40a7a3c236fb8b'
+          if [ "$ENGINE" = webkit ] && [ "$LANE" != pager ]; then
+            node - <<'JS'
+          const fs=require("node:fs");
+          for(const [file,edits] of [["tests/history_visible_blur_static.cjs",[[" await host.keyboard.press('ControlOrMeta+c');await frame.waitForFunction(()=>copyRecords.length===1);\n assert.deepEqual(await frame.evaluate(()=>copyRecords),[{trusted:true,text:before.copy}]);"," assert.equal(await frame.evaluate(()=>getSelection().toString()),before.copy);"],[" if(refocused.copy){await host.keyboard.press('ControlOrMeta+c');await frame.waitForFunction(()=>copyRecords.length===2);assert.deepEqual(await frame.evaluate(()=>copyRecords),[{trusted:true,text:before.copy},{trusted:true,text:refocused.copy}]);}\n else assert.deepEqual(await frame.evaluate(()=>copyRecords),[{trusted:true,text:before.copy}]);"," assert.equal(await frame.evaluate(()=>getSelection().toString()),refocused.copy);\n console.log('NATIVE_WEBKIT_RANGE_ONLY',JSON.stringify({clipboard:'not tested',width,backward,mode}));"]]],["tests/participant_channel_title_visible_blur_qualified_static.cjs",[[" await host.keyboard.press('ControlOrMeta+c');await frame.waitForFunction(()=>copyRecords.length===1);assert.deepEqual(await frame.evaluate(()=>copyRecords),[{trusted:true,text:before.copy}]);"," assert.equal(await frame.evaluate(()=>getSelection().toString()),before.copy);"],[" if(refocused.copy){await host.keyboard.press('ControlOrMeta+c');await frame.waitForFunction(()=>copyRecords.length===2);assert.deepEqual(await frame.evaluate(()=>copyRecords),[{trusted:true,text:before.copy},{trusted:true,text:refocused.copy}]);}\n else assert.deepEqual(await frame.evaluate(()=>copyRecords),[{trusted:true,text:before.copy}]);"," assert.equal(await frame.evaluate(()=>getSelection().toString()),refocused.copy);\n console.log('NATIVE_WEBKIT_RANGE_ONLY',JSON.stringify({clipboard:'not tested',width,backward,mode}));"]]],["tests/participant_plain_body_focused_control_static.cjs",[[" await host.keyboard.press('ControlOrMeta+c');await frame.waitForFunction(()=>copyRecords.length===1);assert.deepEqual(await frame.evaluate(()=>copyRecords),[{trusted:true,text:before.copy}]);"," assert.equal(await frame.evaluate(()=>getSelection().toString()),before.copy);"],[" if(refocused.copy){await host.keyboard.press('ControlOrMeta+c');await frame.waitForFunction(()=>copyRecords.length===2);assert.deepEqual(await frame.evaluate(()=>copyRecords),[{trusted:true,text:before.copy},{trusted:true,text:refocused.copy}]);}\n else assert.deepEqual(await frame.evaluate(()=>copyRecords),[{trusted:true,text:before.copy}]);"," assert.equal(await frame.evaluate(()=>getSelection().toString()),refocused.copy);\n console.log('NATIVE_WEBKIT_RANGE_ONLY',JSON.stringify({clipboard:'not tested',width,backward,mode}));"]]],["tests/participant_plain_body_visible_blur_static.cjs",[[" await host.keyboard.press('ControlOrMeta+c');await frame.waitForFunction(()=>copyRecords.length===1);assert.deepEqual(await frame.evaluate(()=>copyRecords),[{trusted:true,text:before.copy}]);"," assert.equal(await frame.evaluate(()=>getSelection().toString()),before.copy);"],[" if(refocused.copy){await host.keyboard.press('ControlOrMeta+c');await frame.waitForFunction(()=>copyRecords.length===2);assert.deepEqual(await frame.evaluate(()=>copyRecords),[{trusted:true,text:before.copy},{trusted:true,text:refocused.copy}]);}\n else assert.deepEqual(await frame.evaluate(()=>copyRecords),[{trusted:true,text:before.copy}]);"," assert.equal(await frame.evaluate(()=>getSelection().toString()),refocused.copy);\n console.log('NATIVE_WEBKIT_RANGE_ONLY',JSON.stringify({clipboard:'not tested',width,backward,mode}));"]]]]){const path="source/"+file;let s=fs.readFileSync(path,"utf8");for(const [a,b] of edits){const i=s.indexOf(a);if(i<0||s.indexOf(a,i+1)>=0)throw Error("Exact WebKit Range fixture preimage changed "+file);s=s.slice(0,i)+b+s.slice(i+a.length);}fs.writeFileSync(path,s);}
+          JS
+            test "$(git -C source hash-object 'tests/history_visible_blur_static.cjs')" = '23ca7244727e889cf3607f4588bc568fd7a04dd2'
+            test "$(git -C source hash-object 'tests/participant_channel_title_visible_blur_qualified_static.cjs')" = '7935447cf7378e9ac5ad17f57d9f12b1bb593224'
+            test "$(git -C source hash-object 'tests/participant_plain_body_focused_control_static.cjs')" = 'e547efeb1d4e37800467f566f80570ddf85488c4'
+            test "$(git -C source hash-object 'tests/participant_plain_body_visible_blur_static.cjs')" = '7b4422cd95a95bfae7f8ec83eeace1c3ca591c74'
+          fi
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          if [ "$ENGINE" = webkit ] && [ "$LANE" != pager ]; then
+            test "$(git diff --name-only)" = "$(printf 'tests/history_visible_blur_static.cjs\ntests/participant_channel_title_visible_blur_qualified_static.cjs\ntests/participant_plain_body_focused_control_static.cjs\ntests/participant_plain_body_visible_blur_static.cjs')"
+            test -z "$(git ls-files --others --exclude-standard)"
+          else
+            git diff --quiet
+            test -z "$(git status --porcelain)"
+          fi
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          case "$LANE" in
+            pager)
+              run_group pager6 6 '^History Between agents footer resize ' tests/history_pair_footer_resize_static.cjs
+              run_group pager_controls12 12 '^History Between agents footer resize controls ' tests/history_pair_footer_resize_controls_static.cjs;;
+            age) run_group visible_age8 8 '^History exact visible blur clock passage ' tests/history_visible_blur_static.cjs;;
+            participant)
+              run_group title8 8 '^Participant exact visible unfocused channel title ' tests/participant_channel_title_visible_blur_qualified_static.cjs
+              run_group body8 8 '^Participant exact visible blur plain body ' tests/participant_plain_body_visible_blur_static.cjs
+              run_group body_focused8 8 '^Participant exact focused plain body ' tests/participant_plain_body_focused_control_static.cjs;;
+            pure)
+              run_group exact_projection10 10 '^History exact native passage reconstruction ' tests/history_row_projection_static.cjs
+              run_group retirement_projection4 4 '.' tests/history_visible_retirement_projection_static.cjs;;
+            *) exit 80;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          if [ "$ENGINE" = webkit ] && [ "$LANE" != pager ]; then
+            test "$(git diff --name-only)" = "$(printf 'tests/history_visible_blur_static.cjs\ntests/participant_channel_title_visible_blur_qualified_static.cjs\ntests/participant_plain_body_focused_control_static.cjs\ntests/participant_plain_body_visible_blur_static.cjs')"
+            test -z "$(git ls-files --others --exclude-standard)"
+          else
+            git diff --quiet
+            test -z "$(git status --porcelain)"
+          fi
+          echo "BROWSER_EXACT_DONE $ENGINE $LANE"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
