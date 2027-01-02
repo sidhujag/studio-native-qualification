@@ -1,0 +1,255 @@
+name: Studio exact owner Work anchor pressure baseline R2
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-work-anchor-pressure-baseline-r2.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [pressure]
+    env:
+      LANE: ${{ matrix.lane }}
+      STUDIO_QUAL_HEAD: '8d5426c84f80b404a572362e0e14d82e35f8ee2a'
+      STUDIO_QUAL_TREE: 'f6798bd923aacf76263d3b58c9a5e22f2b64a953'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact public source and disposable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-local-reminder.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          EXPECTED_TREE=$STUDIO_QUAL_TREE
+          while read -r sha path; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          d32204e268c304713f7ce26a5339f052edd20713 studio/org_task_threads.py
+          80080f61a3160b941a8a56f55c6d063b863556f9 studio/org_peer_dialogue.py
+          f07f0a4c88e2aa9c2704b083eaeda6bf77ec7ca3 studio/org_worklog.py
+          d07a59cde36cd8923474fb4bf255b305da9e91d9 studio/org_activity.py
+          8c4f8efd9b761cb7886b7eaf538a4018bdc178e4 studio/org_projects.py
+          6ad49ad4bca5d5ab157ac3e84c29b8a5a456f2da studio/org_store.py
+          0c8f0e44ead080f5942f8c801163669a92ea15fe studio/org_chat.py
+          08a6d3b312b9b24e109f2173516c8ee1dc1ddb93 tests/test_task_threads.py
+          adc0b575bd8906efa9782f8023256431e308cbdc tests/native_pg_metrics.py
+          fc693e8c760c9a039910169516db4874c5902ef2 tests/native_pg_fixture.py
+          eb9fc4b662eb22055dccfe2c7992be62737e2804 tests/native_signed_checks.py
+          PINS
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          echo "QUAL_SEMANTIC_EXACT_TREE $EXPECTED_TREE"
+          cat > source/tests/test_work_anchor_pressure_scratch.py <<'PYFIXTURE'
+          """Disposable PostgreSQL owner-linked exact work pressure; no live service."""
+          from studio import org_store as store, org_task_threads as threads, org_worklog
+          from tests.test_task_threads import TaskThreads, NOW
+          from tests.native_pg_metrics import measure_reads, is_pure_read, plan_blocks, advance_fixture_identity
+          from tests.native_signed_checks import assert_read_only
+          
+          class ExactWorkPressure(TaskThreads):
+              def test_exact_owner_work_archive_cost(self):
+                  db=self.db
+                  work=self.work()
+                  project=self.project(work)
+                  key=f"work:{work}"
+                  expected=[]
+                  for i in range(12):
+                      question=store.event(db,NOW,"protocol","owner","Review",f"Approve draft {i}?",attention=True,work_id=work)
+                      answer=store.event(db,NOW,"owner","decision","Direction",f"Proceed {i}.",peer="protocol",reply_to=question,work_id=work)
+                      expected.extend([question,answer])
+                  handoff=self.send(work_id=work)
+                  expected.append(handoff)
+                  template=(question,answer,handoff)
+                  selector=dict(item=key)
+                  def all_pages():
+                      rows=[]; before=0; pages=[]
+                      for _ in range(10):
+                          result=org_worklog.View(db,NOW,"owner").read(dict(selector,linked_before=before))["links"]
+                          pages.append(result)
+                          rows.extend(r["id"] for r in result["items"])
+                          if not result["before"]: break
+                          self.assertNotEqual(result["before"],before)
+                          before=result["before"]
+                      else: self.fail("Page traversal did not terminate")
+                      self.assertEqual(rows,sorted(expected,reverse=True))
+                      return pages
+                  def archive(count):
+                      wbase=db.execute("SELECT max(id) FROM org_work").fetchone()[0]
+                      ebase=db.execute("SELECT max(id) FROM org_events").fetchone()[0]
+                      db.execute("""INSERT INTO org_work(id,member_id,version,created_at,kind,title,body,sources)
+                           SELECT %s+n,member_id,version,created_at,kind,title,body,sources FROM org_work
+                           CROSS JOIN generate_series(1,%s) n WHERE id=%s""",(wbase,count,work))
+                      # Archive distinct exact work events using the actual legal selected
+                      # question, decision and handoff shapes, with matching pair references.
+                      for k,original in enumerate(template):
+                          db.execute("""INSERT INTO org_events(id,member_id,peer_id,kind,title,body,sources,work_id,reply_to,created_at,attention,resolved_at,unread)
+                              SELECT %s+3*(n-1)+%s,member_id,peer_id,kind,title,body,sources,%s+n,
+                                 CASE WHEN %s=2 THEN %s+3*(n-1)+1 ELSE NULL END,created_at,attention,resolved_at,unread
+                              FROM org_events CROSS JOIN generate_series(1,%s) n WHERE id=%s""",
+                              (ebase,k+1,wbase,k+1,ebase,count,original))
+                          db.execute("""INSERT INTO org_chat_log(event_id,thread,inferred)
+                              SELECT %s+3*(n-1)+%s,thread,inferred FROM org_chat_log
+                              CROSS JOIN generate_series(1,%s) n WHERE event_id=%s""",(ebase,k+1,count,original))
+                      db.execute("""INSERT INTO org_attachment_pins(kind,ref,work_id,version)
+                          SELECT 'handoff',%s+3*(n-1)+3,%s+n,1 FROM generate_series(1,%s) n""",(ebase,wbase,count))
+                      advance_fixture_identity(db,"org_work")
+                      advance_fixture_identity(db,"org_events")
+                      for table in ("org_work","org_events","org_chat_log","org_attachment_pins","org_projects","org_project_updates"):
+                          db.execute("ANALYZE "+table)
+                  original=all_pages()
+                  for count,increment in ((1000,1000),(10000,9000)):
+                      archive(increment)
+                      self.assertEqual(all_pages(),original)
+                      with self.assertRaises(store.Conflict):
+                          org_worklog.View(db,NOW,"protocol").read(selector)
+                      with measure_reads() as metrics:
+                          page=org_worklog.View(db,NOW,"owner").read(selector)["links"]
+                      self.assertEqual(page,original[0])
+                      assert_read_only(metrics.statements)
+                      pairs=list(zip([q for q in metrics.statements if is_pure_read(q)],metrics.plans,strict=True))
+                      anchor=[p for q,p in pairs if "WITH anchors(task,origin,work)" in q]
+                      self.assertEqual(len(anchor),1)
+                      def visit(p):
+                          yield p
+                          for child in p.get("Plans",[]): yield from visit(child)
+                      scans=[(n.get("Relation Name"),n["Node Type"],n.get("Index Name"),n.get("Actual Loops",0),
+                              n.get("Actual Rows",0),n.get("Rows Removed by Filter",0),n.get("Rows Removed by Join Filter",0))
+                             for n in visit(anchor[0]) if n.get("Relation Name")]
+                      print("EXACT_WORK_PRESSURE",count,"blocks",metrics.blocks,"anchor_blocks",plan_blocks(anchor[0]),
+                            "queries",len(metrics.statements),"plans",scans,flush=True)
+          PYFIXTURE
+          # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          import json
+          cases={"pressure":[["tests.test_work_anchor_pressure_scratch.ExactWorkPressure.test_exact_owner_work_archive_cost",1]]}[os.environ["LANE"]]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          def flat(suite):
+              for test in suite:
+                  if isinstance(test,unittest.TestSuite): yield from flat(test)
+                  else: yield test.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids))==suite.countTestCases(),(name,ids,count)
+          assert all("_FailedTest" not in i for i in ids),ids
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_MODULE_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          rm tests/test_work_anchor_pressure_scratch.py
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          echo "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD"
+          SH
+          bash -n "$work/run-local.sh"
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh" | tee "$RUNNER_TEMP/studio-qual-$LANE.log"
+          grep -Fx "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD" "$RUNNER_TEMP/studio-qual-$LANE.log"
+          case "$LANE" in pressure) total=1; groups=1;; *) exit 1;; esac
+          grep -Fx "QUAL_LANE_TOTAL $LANE $total 0" "$RUNNER_TEMP/studio-qual-$LANE.log"
+          test "$(grep -c '^QUAL_MODULE_PASS ' "$RUNNER_TEMP/studio-qual-$LANE.log")" = "$groups"
+          test "$(grep -c '^EXACT_WORK_PRESSURE ' "$RUNNER_TEMP/studio-qual-$LANE.log")" = 2
