@@ -1,0 +1,308 @@
+name: Studio R5 signed exact file revision at dispatch witness
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-r5-stale-dispatch-baseline.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [candidate]
+    env:
+      LANE: ${{ matrix.lane }}
+      STUDIO_QUAL_HEAD: 'b549eb4debee8a5e57cb39f0c2440e1e1dbc0722'
+      STUDIO_QUAL_TREE: '6e22b552b68d0d1ae4b59ee42660e46bf3173d46'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact public source and disposable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-local-reminder.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          EXPECTED_TREE=$STUDIO_QUAL_TREE
+          while read -r sha path; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          3a9666bc1dff02e5454b62929f6b56ad5d0237fa tests/test_semantic_large_goal_money.py
+          12ec672854e5a553f10d1d6d25723389a1541e5d studio/agent_inference.py
+          4f0aef03d40f28c76d56bdb2c4acd104f6013ea9 studio/agent_iterative.py
+          5af5638f37c6b241a2e13248a50869fa4535348b studio/agent_semantic.py
+          ef1bef0fb7982d9f0627dac2eaf4104f39490229 studio/agent_local_effects.py
+          9c6422e0e35bf6d3efbf980e3977e97df8a4f512 studio/agent_files.py
+          4720f1eec5d26e1fa7804a519e204b78bc44a85e tests/test_agent_semantic.py
+          daca212a6b62cf56947308142a388878485ef798 tests/test_agent_assignment.py
+          c771a0958fc4fdd67fba3b60099cd46ae8a82e25 tests/test_semantic_goal_money.py
+          3f47f29cda7fece7b14acfb11d9e8ff3b3c1beef tests/native_work_fixture.py
+          1150cfa0b2436f22a2fd49854be2ad0ca1750d9f tests/borrowed_fixture.py
+          fc693e8c760c9a039910169516db4874c5902ef2 tests/native_pg_fixture.py
+          PINS
+          cat > "$work/source/tests/r5_boundary_scratch.py" <<'BOUNDARY_FIXTURE'
+          """Pro R5: shared payer room and separate standing goal money must both leave a decision."""
+          import json,os
+          from unittest import TestCase
+          from unittest.mock import patch
+          from studio import agent_files,agent_inference as ai,agent_models,agent_semantic as semantic,agent_iterative,agent_assignment
+          from studio.agent import Agent
+          from tests import test_agent_semantic as sem,test_agent_assignment as assigned
+          from tests.borrowed_fixture import setup_fixture
+          
+          class LargeGoalMoney(TestCase):
+              connection=sem.SemanticFiles.connection
+              grant=sem.SemanticFiles.grant
+              call=sem.SemanticFiles.call
+              file=sem.SemanticFiles.file
+              def execute(self,budget,expect,*,read=False,stale=False):
+                  case=setup_fixture(self,assigned.Assigned())
+                  approve=case.approve
+                  case.approve=lambda **kw:approve(allow_paid=True,**kw)
+                  case.prepare(calls=8,model_calls=12)
+                  self.a=case.agent
+                  self.posts=[]
+                  self.on_connect=lambda:None
+                  self.on_read=lambda:None
+                  self.bad=""
+                  self.dynamic_usage=False
+                  self.enterContext(patch.dict(os.environ,{"OPENAI_API_KEY":sem.KEY},clear=False))
+                  self.enterContext(patch.object(semantic,"HTTPSConnection",self.connection))
+                  route="openai:gpt-5.4-mini"
+                  with self.a.store(write=True) as db:
+                      ai.grant(db,self.a.actor,route=route,payer="self",private=True,calls=20,budget_micros=100000,
+                               key_env="OPENAI_API_KEY",input_rate=1,output_rate=1)
+                  self.grant(payer="self",calls=20,budget_micros=100000,input_rate=3000)
+                  self.a.prefer(route,effort="low")
+                  self.a.continuation(dict(route=route,effort="low",steps=5,budget_micros=budget))
+                  body_text="ocean vessel "*650
+                  item=self.file(body_text)
+                  goal=case.start()
+                  views=[];wire=[];raced=[]
+                  def choose(selected,prompt,**kw):
+                      if selected==sem.ROUTE:return assigned._native_complete(selected,prompt,**kw)
+                      self.assertEqual(selected,route)
+                      body=json.loads(prompt)
+                      tool=next(f for f in kw["functions"] if f["name"]==agent_files.NAME)
+                      actions=tool["parameters"]["properties"]["action"]["enum"]
+                      views.append(body.get("previous_local_results",{}))
+                      if len(views)==1:
+                          self.assertIn("semantic",actions)
+                          return agent_models.native_turn("",self.call(item),kw["functions"]),(30,8)
+                      result=body["previous_local_results"][agent_files.NAME]["result"]
+                      if stale and result.get("state")=="completed" and not raced:
+                          self.assertTrue(result.get("text_omitted"),result.keys())
+                          changed=self.a.file("append",id=item["id"],sha256=item["sha256"],offset=item["bytes"],text=" changed")
+                          self.assertNotEqual(changed["sha256"],item["sha256"]);raced.append(changed)
+                      if stale:
+                          kw["before_post"]()
+                          wire.append(dict(result=result,call=len(views)))
+                      if result.get("state")=="held":
+                          self.assertFalse(self.posts)
+                          return assigned.task_update("The selected helper was held."),(30,8)
+                      self.assertEqual(result["sha256"],item["sha256"])
+                      if read and len(views)==2:
+                          match=result["matches"][0]
+                          self.assertIn("ocean vessel",match["text"])
+                          action=self.call(item,"read-selected")
+                          action["arguments"].update(action="read",name="",text="",offset=match["offset"])
+                          return agent_models.native_turn("",action,kw["functions"]),(30,8)
+                      if read:
+                          self.assertIn("ocean vessel",result["text"])
+                      return assigned.task_update("Checked the exact selected reference."),(30,8)
+                  case.model.side_effect=choose
+                  states=[]
+                  for _ in range(5):
+                      state=case.wake()
+                      states.append(state)
+                      if state in ("waiting","completed","held","unknown","failed"):break
+                  def snapshot():
+                      with self.a.store() as db:
+                          rows=[dict(r) for r in db.execute("""SELECT r.kind,r.route,r.state,r.reserve,r.cost,r.request_id,r.proposed,r.text
+                            FROM agent_model_steps s JOIN agent_model_runs r USING(actor,usage_ref)
+                            WHERE s.goal=? ORDER BY r.rowid""",(goal,))]
+                          state=db.execute("SELECT state FROM goals WHERE id=?",(goal,)).fetchone()[0]
+                          used,unknown=agent_assignment._counts(db,self.a.actor,goal)
+                      self.assertFalse(unknown)
+                      return rows,state
+                  rows,state=snapshot()
+                  if stale:
+                      self.assertEqual(len(self.posts),1)
+                      self.assertEqual(len(raced),1)
+                      with self.assertRaises(ValueError):
+                          Agent(self.a.path).file("read",id=item["id"],sha256=item["sha256"],offset=0)
+                      old=[v for v in wire if v["result"].get("sha256")==item["sha256"] and v["result"].get("text_omitted")]
+                      print("R5_STALE_GOAL",json.dumps(dict(budget=budget,state=state,states=states,wire=wire,stale_sent=len(old),
+                          old=item["sha256"],new=raced[0]["sha256"],posts=len(self.posts))),flush=True)
+                      self.assertEqual(len(old),1,"Baseline dispatch exposed an obsolete exact range" )
+                      return []
+                  helper=[r for r in rows if r["kind"]=="helper"]
+                  if helper:
+                      self.assertEqual(len(helper),1)
+                      self.assertEqual(len(self.posts),1)
+                      effect=next(e["result"] for e in json.loads(rows[0]["proposed"])["own_effects"] if e["name"]==agent_files.NAME)
+                      self.assertEqual(effect["state"],"completed")
+                      self.assertEqual((effect["id"],effect["sha256"]),(item["id"],item["sha256"]))
+                      self.assertGreater(sum(len(m["text"]) for m in effect["matches"]),3000)
+                      raw=body_text.encode()
+                      for match in effect["matches"]:
+                          self.assertEqual(raw[match["offset"]:match["end_offset"]].decode(),match["text"])
+                      match=effect["matches"][0]
+                      local=Agent(self.a.path).file("read",id=item["id"],sha256=item["sha256"],offset=match["offset"])
+                      self.assertTrue(local["text"].startswith(match["text"]))
+                      if read:
+                          packet=json.dumps(dict(previous_local_results={agent_files.NAME:dict(ok=True,result=effect)}))
+                          with self.a.store() as db:
+                              self.assertIsNotNone(agent_files.compact_result_prompt(db,self.a.actor,packet))
+                          changed=self.a.file("append",id=item["id"],sha256=item["sha256"],offset=item["bytes"],text=" changed")
+                          self.assertNotEqual(changed["sha256"],item["sha256"])
+                          with self.a.store() as db:
+                              self.assertIsNone(agent_files.compact_result_prompt(db,self.a.actor,packet))
+                          with self.assertRaises(ValueError):
+                              self.a.file("read",id=item["id"],sha256=item["sha256"],offset=match["offset"])
+                  else:
+                      self.assertFalse(self.posts)
+                  self.assertEqual(state,"completed")
+                  self.assertEqual(case.history()["task"]["state"],"submitted")
+                  self.assertEqual(len(self.posts),0 if expect=="helper-held" else 1)
+                  if expect=="compact":
+                      self.assertEqual(len(views),2)
+                      projected=views[1][agent_files.NAME]["result"]
+                      self.assertTrue(projected["text_omitted"])
+                      self.assertEqual(projected["matches"],[{k:v for k,v in m.items() if k!="text"} for m in effect["matches"]])
+                  elif expect=="full":
+                      result=views[1][agent_files.NAME]["result"]
+                      self.assertGreater(sum(len(m["text"]) for m in result["matches"]),3000)
+                  self.assertNotIn("ocean vessel",str(case.history()["events"]))
+                  compact=[{k:v for k,v in r.items() if k not in ("proposed","text")} for r in rows]
+                  print("LARGE_GOAL_MONEY",expect,budget,states,state,len(self.posts),[len(json.dumps(v)) for v in views],json.dumps(compact),flush=True)
+                  return compact
+          
+              def test_stale_signed_assignment_before_post(self):
+                  full=self.execute(100000,"full")
+                  first,helper,answer=full
+                  cost=lambda row:max(row["reserve"] or 0,row["cost"] or 0)
+                  tight=cost(first)+cost(helper)+first["reserve"]
+                  self.assertGreater(cost(first)+cost(helper)+answer["reserve"],tight)
+                  self.execute(tight,"compact",stale=True)
+          
+          """Signed synthetic browser → private worker → exact source → model → sender, offline."""
+          import json,os
+          from unittest import TestCase
+          from unittest.mock import patch
+          from studio import agent_files,agent_arrival_mail as mail,agent_models,agent_semantic,agent_inference as ai,org_store
+          from studio.agent import Agent
+          from tests.borrowed_fixture import setup_fixture
+          from tests import test_agent_worker_mail as worker, test_agent_shared_documents as docs,test_agent_semantic as sem
+          
+          class RoundTrip(TestCase):
+              _owner=docs.Documents._owner
+              _send_owner=docs.Documents._send_owner
+              _body=docs.Documents._body
+              connection=sem.SemanticFiles.connection
+              grant=sem.SemanticFiles.grant
+              def fixture(self,cap,helper,budget,helper_budget,*,free=False,cross_payer=False):
+                  f=setup_fixture(self,worker.IndependentMail())
+                  send=f.place(docs.ORIGIN)
+                  self.a=f.a
+                  self.team=f.p
+                  self._owner()
+                  self.enterContext(patch.dict(os.environ,{"OPENAI_API_KEY":sem.KEY},clear=False))
+                  self.posts=[]
+                  self.on_connect=lambda:None
+                  self.on_read=lambda:None
+                  self.bad=""
+                  self.dynamic_usage=False
+                  self.enterContext(patch.object(agent_semantic,"HTTPSConnection",self.connection))
+                  route="llama:semantic-native" if free else "openai:gpt-5.4-mini"
+                  with self.a.store(write=True) as db:
+                      ai.grant(db,self.a.actor,route=route,payer="semantic-payer",private=True,calls=cap,budget_micros=budget,
+                               **({} if free else dict(key_env="OPENAI_API_KEY",input_rate=1,output_rate=1)))
+                  self.grant(calls=helper,input_rate=3000,budget_micros=helper_budget,
+                             payer="unrelated-payer" if cross_payer else "semantic-payer")
+                  self.a.prefer(route,effort="low")
+                  self.a.continuation(dict(route=route,effort="low",steps=8,budget_micros=100000))
+                  return f,send
+          
+              def case(self,cap,helper,group=False,*,budget=100,helper_budget=100000,free=False,cross_payer=False,expected_posts=None,stale=False):
+                  f,send=self.fixture(cap,helper,budget,helper_budget,free=free,cross_payer=cross_payer)
+                  room=f.owner("create_group",title="Limit test",members=["coordinator",f.member])["group_id"] if group else None
+                  data=self._body(b"ocean vessel "*650,"schedule.txt")
+                  self._send_owner("upload",data)
+                  with self.team.db() as db:
+                      version=org_store.settings(db)["version"]
+                  payload=dict(version=version,request_id="search-doc",media=[data["id"]],body="Find the transport type in this attachment.")
+                  if group:payload.update(group_id=room,revision=1,body="@Leo Grey "+payload["body"])
+                  else:payload["member_id"]=f.member
+                  event=self._send_owner("group-message" if group else "message",payload)["event_id"]
+                  original=agent_models.complete
+                  turns=[]
+                  enabled=[]
+                  local_item={};raced=[];wire=[]
+                  def complete(route,prompt,**options):
+                      if route==sem.ROUTE:return original(route,prompt,**options)
+                      payload=json.loads(prompt)
+                      turns.append(payload)
+                      if len(turns)==1:
+                          item,=payload["shared_files"]["files"]
+                          return agent_models.NativeTurn("",dict(id="read-file",name="import_shared_file",arguments=dict(slot=0,sha256=item["sha256"]))),(30,8)
+                      if len(turns)==2:
+                          local=payload["local_history"]["imported_file"]
+                          local_item.update(local)
+                          menu=next(o for o in options["functions"] if o["name"]=="local_file")["parameters"]["properties"]["action"]["enum"]
+                          self.assertIn("read",menu)
+                          use="semantic" in menu
+                          enabled.append(use)
+                          args=dict(action="semantic" if use else "read",id=local["id"],sha256=local["sha256"],offset=0,
+                              text="transportation" if use else "",name=sem.ROUTE if use else "")
+                          return agent_models.native_turn("",dict(id="find",name="local_file",arguments=args),options["functions"]),(30,8)
+                      result=payload["previous_local_results"]["local_file"]["result"]
+                      if result.get("state")=="held":
+                          self.assertFalse(self.posts)
+                          args=dict(action="read",id=local_item["id"],sha256=local_item["sha256"],offset=0,text="",name="")
+                          return agent_models.native_turn("",dict(id="read-after-hold",name="local_file",arguments=args),options["functions"]),(30,8)
+                      if stale:
+                          if not raced:
+                              self.assertTrue(result.get("text_omitted"),result.keys())
+                              changed=self.a.file("append",id=local_item["id"],sha256=local_item["sha256"],offset=local_item["bytes"],text=" changed")
+                              self.assertNotEqual(changed["sha256"],local_item["sha256"]);raced.append(changed)
+                          options["before_post"]()
+                          wire.append(result)
+                      else:self.assertIn("ocean vessel",json.dumps(result))
+                      return agent_models.NativeTurn("An ocean vessel."),(30,8)
+                  states=[]
+                  with patch.object(agent_models,"complete",side_effect=complete):
+                      for _ in range(5):
+                          out=mail.run_one(Agent(self.a.path),send,automatic=True,mail_tools=True,decide=True)
+                          states.append(out["state"])
+                          if states[-1]=="delivered":break
+                  sent=[r["data"] for r in self.team.sent if r["action"]=="deliver"]
+                  with self.a.store() as db:
+                      ledger=[tuple(row) for row in db.execute("SELECT kind,state,inputs,outputs,estimate,reserve,cost FROM agent_model_runs ORDER BY rowid")]
+                  print("calls",cap,helper,"budgets",budget,helper_budget,"offered",enabled,"states",states,"POST",len(self.posts),"sent",len(sent),"ledger",ledger,flush=True)
+                  self.assertEqual(len(self.posts),1)
+                  self.assertEqual(len(sent),1)
+                  self.assertEqual((sent[0]["event"],sent[0]["body"]),(event,"An ocean vessel."))
+                  costs=[max(row[-2] or 0,row[-1] or 0) for row in ledger if row[0] in ("ordinary","helper")]
+                  if stale:
+                      self.assertEqual(len(raced),1)
+                      with self.assertRaises(ValueError):
+                          Agent(self.a.path).file("read",id=local_item["id"],sha256=local_item["sha25
