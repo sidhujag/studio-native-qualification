@@ -1,0 +1,218 @@
+name: Studio Work linked discussion native clock witness
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-2029-discussion-clock-native.yml']
+permissions:
+  contents: read
+env:
+  CANDIDATE: c26baf19ba907f291c79f90396888d58eb036a49
+  CANDIDATE_TREE: 36ae751e5408f08e319212badfe017bbc0bd8f38
+  BASELINE: 8d5426c84f80b404a572362e0e14d82e35f8ee2a
+  BASELINE_TREE: f6798bd923aacf76263d3b58c9a5e22f2b64a953
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            revision: baseline
+            lane: authority
+          - engine: chromium
+            revision: candidate
+            lane: authority
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+      REVISION: ${{ matrix.revision }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. This overlay is test-only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          if [ "$REVISION" = candidate ]; then
+            STUDIO_QUAL_HEAD="$CANDIDATE"; STUDIO_QUAL_TREE="$CANDIDATE_TREE"
+          else
+            STUDIO_QUAL_HEAD="$BASELINE"; STUDIO_QUAL_TREE="$BASELINE_TREE"
+          fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          if [ "$REVISION" = baseline ]; then
+            GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$CANDIDATE"
+            test "$(git -C source rev-parse FETCH_HEAD^{tree})" = "$CANDIDATE_TREE"
+            git -C source show FETCH_HEAD:tests/work_clock_selection_static.cjs > source/tests/work_clock_selection_static.cjs
+            test "$(git -C source hash-object portal/worklog.js)" = '3a63c4c2f5df6c9ff2dc3c183bd546d6fb39fec4'
+            test "$(git -C source hash-object tests/task_clock_date_format.cjs)" = '3d67f87d382713e1cf5390ad194bf6e978488ffe'
+          else
+            test "$(git -C source hash-object portal/worklog.js)" = '16bb76f2cc4aed6594c5512cfaefcfb3fe28d5ed'
+            test "$(git -C source hash-object tests/task_clock_date_format.cjs)" = 'ebeebc79c8fab703ccacaea6920c11156c319ec5'
+          fi
+          test "$(git -C source hash-object 'portal/style.css')" = '8c8fb50c6ca1158f546c839093a6aa2daa676e85'
+          test "$(git -C source hash-object 'portal/ui.js')" = '78ff76bc3ea4727a26531eaaade2c168827eecda'
+          test "$(git -C source hash-object 'tests/work_clock_selection_static.cjs')" = 'beacabfa5ccce37b45bb9b516b695d029c96fefa'
+          if [ "$ENGINE" = webkit ]; then
+            node - <<'JS'
+          const fs=require("node:fs"),path="source/tests/work_clock_selection_static.cjs",pairs=[["reducedMotion:'reduce',locale}","reducedMotion:'reduce',locale,timezoneId:'UTC'}"],[" const cdp=await p.context().newCDPSession(p);await cdp.send('Emulation.setTimezoneOverride',{timezoneId:'UTC'});await p.evaluate"," const cdp=null;assert.ok(clockMode==='age'||clockMode==='steady','Native WebKit runtime timezone override unsupported');await p.evaluate"],[" const sample=()=>p.evaluate"," const copyProbe=async expected=>{\n   const before=await p.evaluate(()=>copyRecords.length);\n   await p.evaluate(()=>{window.copyKeyEvents=[];document.addEventListener('keydown',e=>copyKeyEvents.push({key:e.key,ctrl:e.ctrlKey,meta:e.metaKey,trusted:e.isTrusted}),{capture:true});});\n   await p.keyboard.press('ControlOrMeta+c');\n   let actual=await p.evaluate(n=>copyRecords.slice(n),before);\n   if(!actual.length){await p.keyboard.press('Meta+c');actual=await p.evaluate(n=>copyRecords.slice(n),before);}\n   const keys=await p.evaluate(()=>copyKeyEvents.slice());assert.ok(keys.some(k=>k.trusted&&k.ctrl&&k.key.toLowerCase()==='c'));\n   if(!actual.length)assert.ok(keys.some(k=>k.trusted&&k.meta&&k.key.toLowerCase()==='c'));\n   if(actual.length)assert.deepEqual(actual,[{trusted:true,text:expected}]);\n   assert.equal(await p.evaluate(()=>getSelection().toString()),expected);\n   console.log('WORK_CLOCK_NATIVE_COPY_PROBE',JSON.stringify({width,clockMode,mode,actual,keys,transport:actual.length?'trusted copy event':'unavailable'}));\n };\n const sample=()=>p.evaluate"],["await p.keyboard.press('ControlOrMeta+c');await p.waitForFunction(()=>copyRecords.length>=1);assert.deepEqual(await p.evaluate(()=>copyRecords),[{trusted:true,text:selected.text}]);","await copyProbe(selected.text);"],["await p.keyboard.press('ControlOrMeta+c');await p.waitForFunction(()=>copyRecords.length>=2);assert.deepEqual(await p.evaluate(()=>copyRecords),[{trusted:true,text:selected.text},{trusted:true,text:after.text}]);","await copyProbe(after.text);"],["await p.keyboard.press('ControlOrMeta+c');await p.waitForFunction(()=>copyRecords.length>=1);assert.deepEqual(await p.evaluate(()=>copyRecords),[{trusted:true,text:initial}]);","await copyProbe(initial);"],["await p.keyboard.press('ControlOrMeta+c');await p.waitForFunction(()=>copyRecords.length>=2);assert.deepEqual(await p.evaluate(()=>copyRecords),[{trusted:true,text:initial},{trusted:true,text:initial}]);","await copyProbe(initial);"]];
+          let s=fs.readFileSync(path,"utf8");for(const [a,b] of pairs){const i=s.indexOf(a);if(i<0||s.indexOf(a,i+1)>=0)throw Error("Exact fixture preimage changed");s=s.slice(0,i)+b+s.slice(i+a.length);}fs.writeFileSync(path,s);
+          JS
+            test "$(git -C source hash-object tests/work_clock_selection_static.cjs)" = '037bf8dcc1eab56e84f1cbb83613651b9ce0b74d'
+          fi
+          cat > source/tests/work_clock_authority_witness.cjs <<'JS'
+          // Exact isolated native Work clock branches; no application boot or external requests.
+          const fs=require('node:fs'),assert=require('node:assert/strict'),{before,after,test}=require('node:test'),{chromium}=require('playwright-core');
+          const read=n=>fs.readFileSync('portal/'+n,'utf8'),src=read('worklog.js'),css=read('style.css'),ui='data:text/javascript;base64,'+Buffer.from(read('ui.js')).toString('base64');
+          const cut=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i);assert.ok(i>=0&&j>i);return src.slice(i,j)};
+          const clockDefs=cut('const taskDateOptions=','function validReport('),branch=cut('if(mark===signature&&previous===page){','      let box=node("div","task-page")');
+          const discussionStamp=cut('const stamp=node("small","",taskClockText(clock,item.created_at));','      post.append(');
+          let browser;before(async()=>browser=await chromium.launch({executablePath:process.env.CHROME_PATH}));after(()=>browser.close());
+          for(const width of [320,1180])for(const backward of [false,true])for(const mode of ['background','discussion','discussion body'])test('Native Work clock selection authority '+[width,backward,mode].join(' '),async t=>{
+           const context=await browser.newContext({viewport:{width,height:640},offline:true,serviceWorkers:'block',locale:'en-US'});t.after(()=>context.close());
+           const p=await context.newPage(),errors=[],requests=[];p.on('pageerror',e=>errors.push(e.message));await p.route('**/*',r=>{requests.push(r.request().url());return r.abort()});
+           await p.setContent('<!doctype html><meta name="viewport" content="width=device-width"><style>'+css+'</style><dialog id="team-task"><button id="before">Back to Team</button><div id="team-task-work"><div class="task-page"></div></div></dialog>');
+           const cdp=await context.newCDPSession(p);await cdp.send('Emulation.setTimezoneOverride',{timezoneId:'UTC'});
+           await p.evaluate(async({ui,clockDefs,branch,discussionStamp,mode})=>{
+             const {node}=await import(ui),root=document.getElementById('team-task-work'),box=root.querySelector('.task-page'),at=Date.UTC(2026,10,10,3,4)/1000;
+             const build=Function('node','root','box','at','mode',clockDefs+'\n'+`
+              const m=mode==='background'?null:{thread:'group:7',id:1},page={},previous=page,mark='same',signature=mark;
+              let clockFormat=JSON.stringify(taskClockFormatter().resolvedOptions()),observed=at+59;
+              const clock=taskClockFormatter(),item={created_at:at};let stamp;
+              if(m){const post=node('article','task-update');${discussionStamp.replace('const stamp=','stamp=')}
+                post.append(node('strong','','Sam'),stamp,node('p','task-copy','Real unchanged discussion passage'));box.append(post);
+              }else{const card=node('button','task-card');stamp=time(at,observed,null,clock);card.append(stamp,node('strong','','Real unchanged task title'));box.append(card);}
+              return {stamp,refresh(next){observed=next;${branch}}};`)(node,root,box,at,mode);
+             document.getElementById('team-task').showModal();window.held={...build,root,other:box.querySelector(mode==='background'?'strong':'p').firstChild,at};
+             window.copies=[];document.addEventListener('copy',e=>{copies.push({trusted:e.isTrusted,text:getSelection().toString()});e.preventDefault();},true);
+           },{ui,clockDefs,branch,discussionStamp,mode});
+           await p.locator('#before').focus();if(mode==='background')await p.keyboard.press('Tab');
+           const before=await p.evaluate(({mode,backward})=>{const h=held,s=getSelection(),a=mode==='discussion body'?h.other:h.stamp.firstChild,b=h.other;
+             if(backward)s.setBaseAndExtent(b,9,a,0);else s.setBaseAndExtent(a,0,b,9);
+             window.initial={a:s.anchorNode,f:s.focusNode,ao:s.anchorOffset,fo:s.focusOffset,text:s.toString(),dir:s.direction,stamp:h.stamp.firstChild};return {text:s.toString(),dir:s.direction,label:h.stamp.textContent,focus:document.hasFocus()};
+           },{mode,backward});assert.ok(before.text&&before.focus);
+           await p.keyboard.press('Control+c');await p.waitForFunction(()=>copies.length===1);assert.deepEqual(await p.evaluate(()=>copies),[{trusted:true,text:before.text}]);
+           let hidden;
+           if(mode==='background'){
+             const second=await context.newPage();await second.setContent('<p>Another real tab</p>');await second.bringToFront();
+             hidden=await p.evaluate(()=>{const s=getSelection(),q=initial;return {focused:document.hasFocus(),text:s.toString(),exact:s.anchorNode===q.a&&s.focusNode===q.f&&s.anchorOffset===q.ao&&s.focusOffset===q.fo&&s.direction===q.dir};});
+             console.log('WORK_BACKGROUND_NATIVE_PRECONDITION',JSON.stringify({width,backward,hidden}));assert.ok(!hidden.focused&&hidden.exact&&hidden.text===before.text,'Native inactive document retains exact selected passage');
+           }else{await cdp.send('Emulation.setTimezoneOverride',{timezoneId:''});await cdp.send('Emulation.setTimezoneOverride',{timezoneId:'America/Los_Angeles'});}
+           await p.evaluate(()=>held.refresh(held.at+61));if(mode==='background'){await p.bringToFront();await p.waitForFunction(()=>document.hasFocus());}
+           const actual=await p.evaluate(()=>{const s=getSelection(),q=initial,h=held;return {text:s.toString(),dir:s.direction,exact:s.anchorNode===q.a&&s.focusNode===q.f&&s.anchorOffset===q.ao&&s.focusOffset===q.fo&&s.direction===q.dir,label:h.stamp.textContent,stampSame:h.stamp.firstChild===q.stamp,focus:document.hasFocus()};});
+           console.log('WORK_CLOCK_NATIVE_AUTHORITY',JSON.stringify({width,backward,mode,before,hidden,actual}));assert.notEqual(actual.label,before.label);
+           if(mode==='discussion body'){assert.ok(actual.exact);assert.equal(actual.text,before.text);}
+           else assert.equal(actual.text,'','Changed positive clock text must retire selection');
+           assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+          });
+          JS
+          test "$(git -C source hash-object tests/work_clock_authority_witness.cjs)" = '507286d601d82caa876358094fe81c281c88475a'
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          if [ "$REVISION" = baseline ]; then
+            git diff --quiet
+            test "$(git ls-files --others --exclude-standard)" = "$(printf 'tests/work_clock_authority_witness.cjs\ntests/work_clock_selection_static.cjs')"
+          elif [ "$ENGINE" = webkit ]; then
+            test "$(git diff --name-only)" = tests/work_clock_selection_static.cjs
+            test -z "$(git ls-files --others --exclude-standard)"
+          else
+            git diff --quiet
+            test "$(git ls-files --others --exclude-standard)" = tests/work_clock_authority_witness.cjs
+          fi
+          if [ "$ENGINE" = webkit ]; then
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          run_group discussion8 8 '^Native Work clock selection authority .* discussion( body)?$' tests/work_clock_authority_witness.cjs
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          if [ "$REVISION" = baseline ]; then
+            git diff --quiet
+            test "$(git ls-files --others --exclude-standard)" = "$(printf 'tests/work_clock_authority_witness.cjs\ntests/work_clock_selection_static.cjs')"
+          elif [ "$ENGINE" = webkit ]; then
+            test "$(git diff --name-only)" = tests/work_clock_selection_static.cjs
+            test -z "$(git ls-files --others --exclude-standard)"
+          else
+            git diff --quiet
+            test "$(git ls-files --others --exclude-standard)" = tests/work_clock_authority_witness.cjs
+          fi
+          echo "BROWSER_EXACT_DONE $ENGINE $LANE"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" REVISION="$REVISION" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
