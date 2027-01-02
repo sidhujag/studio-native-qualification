@@ -1,0 +1,301 @@
+name: "Studio Pro R5 actual native fixture contract"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-pro-r5-fixture-quote-aware.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: c581533fa97d28387ebb7299b224303bed3f8d50
+  STUDIO_QUAL_TREE: 7a50731f86d12461074ac112b6a3cc66ee851149
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [baseline, parallel, base_live, boundary]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact public source and disposable fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-local-reminder.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "c581533fa97d28387ebb7299b224303bed3f8d50"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "7a50731f86d12461074ac112b6a3cc66ee851149"
+          test -z "$(git -C source status --porcelain)"
+          EXPECTED_TREE=7a50731f86d12461074ac112b6a3cc66ee851149
+          while read -r sha path; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          0475b85c56f474e6e8a49b7027104faa7fe1bf9b tests/test_agent_memory_parallel.py
+          24ea016ac4a8b2a988622a6bcb0a81b2d02fc5d0 tests/provider_fixtures.py
+          dd84d05e7344c2e0dc95ec0a96ea170ca78e3446 studio/agent_semantic.py
+          2cedfd6c462ec5a44f2366f94034dd59a6fbac51 tests/test_agent_operator_accounts.py
+          187ea44aa7c3ee897c1f2c7302fb3305d2c88cd5 studio/agent_parallel.py
+          1b1267f4a7674fe0fa68516fbb74acb534a843a2 studio/agent_memory.py
+          8dcbcd3730758b72379c7cb798473b6a609dda3f studio/agent_live.py
+          feee39dbc55d500121235e5961bc51fed712414a tests/test_agent_base_context.py
+          bc55e5cf6dde5bbe002ef1a70fc3b79b686dfbc4 tests/test_agent_model_pool.py
+          ab30eaf23d97bffc684ee102c32187a687da7549 tests/test_agent_personal_reflections.py
+          7022e96aacf227def64bbc534adcd73ae131ef9a studio/agent.py
+          5c8f5c18d8f1d171b9344148879b274406b43b64 studio/agent_inference.py
+          07bec6e3329ea845883d9cb02702320ab273ea24 tests/test_live_observer.py
+          eb61ba45b7b678ee140bd575fdf632a2129c7124 studio/agent_models.py
+          2e006bdfa99dbc2a07d6a7e4cfc1d7bb14e60e4d studio/agent_local.py
+          5b99f48a302f9c7d6769163a7066b3f321a28ee2 studio/agent_store.py
+          PINS
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          cat > "$work/fixture-patch.json" <<'JSON'
+          [{"path":"tests/test_agent_base_context.py","old":"    return 'Independent actual result.',(30,8)","new":"    assert any(f['name']=='local_file' for f in kwargs['functions'])\n    return agent_models.NativeTurn('Independent actual result.'),(30,8)"},{"path":"tests/test_agent_memory_parallel.py","old":"    def check_plain(self, context):\n        self.grant()\n        offered,option = self.offer(context=context)\n        self.assertEqual(option[\"route\"],MODEL)","new":"    def check_plain(self, context):\n        # Discover the actual private menu quote without changing the goal.\n        # Minimal context still uses the original small ceiling.\n        self.grant(budget=500 if context==\"private\" else 25)\n        offered,option = self.offer(context=context)\n        self.assertEqual(option[\"route\"],MODEL)\n        if context==\"private\":\n            cap=option[\"reserve_micros\"]\n            self.assertGreater(cap,25)\n            self.grant(budget=cap)\n            with self.a.store() as db:\n                row=db.execute(\"SELECT * FROM goals WHERE id=?\",(self.goal,)).fetchone()\n                offered,option=agent_parallel._offer(db,self.a,row)\n            self.assertEqual(option[\"route\"],MODEL)\n            self.assertLessEqual(option[\"reserve_micros\"],cap)\n            self.client.request.assert_not_called()\n            self.assertFalse(self.runs())"},{"path":"tests/test_agent_memory_parallel.py","old":"    def test_changed_memory_at_dispatch_cannot_quietly_switch_models(self):\n        self.grant()\n        self.goal = self.a.goal(PROMPT,text=BRIEF)\n        old, = agent_parallel.choose(self.a,2)\n        infer = ai.infer","new":"    def test_changed_memory_at_dispatch_cannot_quietly_switch_models(self):\n        # Price both actual menus on the same goal; choose a ceiling that\n        # affords plain private work but not the memory-enabled preference.\n        self.a.memory(enabled=False)\n        self.grant(budget=500)\n        _,plain=self.offer()\n        self.assertEqual(plain[\"route\"],MODEL)\n        cap=plain[\"reserve_micros\"]\n        self.a.memory(enabled=True)\n        with self.a.store() as db:\n            row=db.execute(\"SELECT * FROM goals WHERE id=?\",(self.goal,)).fetchone()\n            _,full=agent_parallel._offer(db,self.a,row)\n        self.assertEqual(full[\"route\"],MODEL)\n        self.assertGreater(full[\"reserve_micros\"],cap)\n        self.a.memory(enabled=False)\n        self.grant(budget=cap)\n        with self.a.store() as db:\n            row=db.execute(\"SELECT * FROM goals WHERE id=?\",(self.goal,)).fetchone()\n            _,affordable=agent_parallel._offer(db,self.a,row)\n        self.assertEqual(affordable[\"route\"],MODEL)\n        self.assertLessEqual(affordable[\"reserve_micros\"],cap)\n        self.a.memory(enabled=True)\n        with self.a.store() as db:\n            row=db.execute(\"SELECT * FROM goals WHERE id=?\",(self.goal,)).fetchone()\n            old,option=agent_parallel._offer(db,self.a,row)\n        self.assertEqual(option[\"route\"],OTHER)\n        self.assertEqual(agent_parallel.choose(self.a,2),[old])\n        self.client.request.assert_not_called()\n        self.assertFalse(self.runs())\n        infer = ai.infer"}]
+          JSON
+          cat > "$work/pro-price-boundary.py" <<'PY'
+          """Observe actual route choice and charged request under controlled grant ceilings."""
+          from tests import test_agent_memory_parallel as m
+          from unittest import TestCase
+          from unittest.mock import patch
+          import json
+          class Price(TestCase):
+           setUp=m.ParallelMemory.setUp
+           grant=m.ParallelMemory.grant
+           offer=m.ParallelMemory.offer
+           runs=m.ParallelMemory.runs
+           def check(self,cap,enabled,withdraw=False):
+              self.grant(budget=cap)
+              if not enabled:self.a.memory(enabled=False)
+              old,opt=self.offer()
+              self.client.getresponse.return_value=m.accounts.success()
+              infer=m.ai.infer
+              def change(*a,**k):
+                  if withdraw:self.a.memory(enabled=False)
+                  return infer(*a,**k)
+              with patch.object(m.ai,'infer',side_effect=change):
+                  state=old.run()
+              sent=self.client.request.call_count
+              records=[(r["route"],r["reserve"],r["state"]) for r in self.runs()]
+              print(json.dumps(dict(cap=cap,enabled=enabled,withdraw=withdraw,offered=opt["route"],reserve=opt["reserve_micros"],sent=sent,records=records,state=state)),flush=True)
+              if sent:
+                  self.assertEqual(sent,1)
+                  self.assertEqual(records[0][0],opt["route"])
+                  self.assertLessEqual(records[0][1],cap)
+                  self.assertEqual(state,"completed")
+                  packet=json.loads(self.client.request.call_args.kwargs["body"])
+                  self.assertEqual(m.NOTE in packet['input'],enabled and not withdraw)
+              else:
+                  self.assertEqual(state,"held")
+                  self.assertEqual(records,[])
+          for limit in (25,50,75,100,125,150,500):
+           for memory,withdraw in [(False,False),(True,False),(True,True)]:
+              setattr(Price,f"test_{limit}_{int(memory)}_{int(withdraw)}",lambda self,l=limit,m=memory,w=withdraw:self.check(l,m,w))
+          
+          PY
+          cat > "$work/pro-base-loopback.py" <<'PY'
+          """Exercise the base package in an isolated interpreter using its real llama HTTP adapter."""
+          from pathlib import Path
+          import subprocess,sys,json
+          from tempfile import TemporaryDirectory
+          from threading import Thread
+          from http.server import HTTPServer,BaseHTTPRequestHandler
+          records=[]
+          class Handler(BaseHTTPRequestHandler):
+           def log_message(self,*args):pass
+           def do_POST(self):
+              body=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+              records.append(dict(route=body['model'],tools=[x['function']['name'] for x in body.get('tools',[])]))
+              data=json.dumps(dict(model='base-only',choices=[dict(finish_reason='stop',message=dict(role='assistant',content='Real wire result.'))],
+                  usage=dict(prompt_tokens=30,completion_tokens=8))).encode()
+              self.send_response(200)
+              self.send_header('Content-Length',str(len(data)))
+              self.end_headers();self.wfile.write(data)
+          child="""
+          import sys
+          from importlib.util import find_spec
+          sys.path.insert(0,sys.argv[1])
+          assert find_spec('cryptography') is None
+          from studio.agent import Agent
+          from studio import agent_inference as ai
+          route='llama:base-only'
+          a=Agent.create(sys.argv[2],'Worker')
+          with a.store(write=True) as db:
+           ai.grant(db,a.actor,route=route,private=True,calls=4,payer='own',port=int(sys.argv[3]))
+          for i in range(2):
+           worker=Agent(a.path)
+           goal=worker.goal('Review the base-only answer.')
+           r=worker.run(goal=goal,route=route)
+           print(i,r['state'],r.get('text'))
+           assert r.get('text')=='Real wire result.',r
+           assert Agent(a.path).run(goal=goal)==r
+          """
+          with HTTPServer(('127.0.0.1',0),Handler) as server,TemporaryDirectory() as d:
+           worker=Thread(target=server.serve_forever,daemon=True)
+           worker.start()
+           try:subprocess.run([sys.executable,'-I','-S','-B','-c',child,str(Path.cwd()),str(Path(d)/'worker'),str(server.server_port)],check=True,timeout=20)
+           finally:server.shutdown();worker.join()
+          print(records)
+          assert len(records)==2 and all('local_file' in r['tools'] for r in records)
+          
+          PY
+          # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          if [ "$LANE" != baseline ]; then
+            "$CI_WORK/venv/bin/python" -B - <<'PATCH'
+          import json,pathlib,os
+          for item in json.loads((pathlib.Path(os.environ["CI_WORK"])/"fixture-patch.json").read_text()):
+              p=pathlib.Path(item["path"]);s=p.read_text()
+              assert s.count(item["old"])==1,item["path"]
+              p.write_text(s.replace(item["old"],item["new"],1))
+          PATCH
+            test "$(git hash-object tests/test_agent_base_context.py)" = '435ea26841ee653e88b717f643745c5a57e95809'
+            test "$(git hash-object tests/test_agent_memory_parallel.py)" = '9b8cb2647d075556723bd3ee969976b6f53b8fe2'
+          fi
+          if [ "$LANE" = boundary ]; then cp "$CI_WORK/pro-price-boundary.py" tests/test_pro_r5_price_boundary.py; fi
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          import json
+          cases={
+              "baseline":[["tests.test_agent_base_context.BaseContext.test_fresh_ordinary_private_turn_needs_no_signed_sdk",1],
+                          ["tests.test_live_observer.EndedObserver.test_base_package_can_reopen_store_with_open_and_settled_live_receipts",1],
+                          ["tests.test_agent_memory_parallel.ParallelMemory.test_disabled_memory_keeps_the_original_private_prompt_and_price",1],
+                          ["tests.test_agent_memory_parallel.ParallelMemory.test_changed_memory_at_dispatch_cannot_quietly_switch_models",1]],
+              "parallel":[["tests.test_agent_memory_parallel.ParallelMemory",27]],
+              "base_live":[["tests.test_agent_base_context.BaseContext",1],["tests.test_live_observer.EndedObserver",26]],
+              "boundary":[["tests.test_pro_r5_price_boundary.Price",21]],
+          }[os.environ["LANE"]]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          def flat(suite):
+              for test in suite:
+                  if isinstance(test,unittest.TestSuite): yield from flat(test)
+                  else: yield test.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids))==suite.countTestCases(),(name,ids,count)
+          assert all("_FailedTest" not in i for i in ids),ids
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          if os.environ["LANE"]=="baseline":
+              assert not result.wasSuccessful() and len(result.failures)+len(result.errors)==count,(result.failures,result.errors)
+              print("QUAL_MODULE_BASELINE_ADVERSE",name,count,flush=True)
+          else:
+              assert result.wasSuccessful(),(result.failures,result.errors)
+              print("QUAL_MODULE_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          if [ "$LANE" = boundary ]; then
+            "$CI_WORK/venv/bin/python" -B "$CI_WORK/pro-base-loopback.py"
+            echo "QUAL_LOOPBACK_PASS 2 exact calls"
+            rm tests/test_pro_r5_price_boundary.py
+          fi
+          if [ "$LANE" != baseline ]; then git restore --worktree tests/test_agent_base_context.py tests/test_agent_memory_parallel.py; fi
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          echo "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD"
+          SH
+          bash -n "$work/run-local.sh"
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh" | tee "$RUNNER_TEMP/studio-qual-$LANE.log"
+          grep -Fx "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD" "$RUNNER_TEMP/studio-qual-$LANE.log"
+          case "$LANE" in baseline) total=4; groups=4;; parallel) total=27; groups=1;; base_live) total=27; groups=2;; boundary) total=21; groups=1;; *) exit 1;; esac
+          grep -Fx "QUAL_LANE_TOTAL $LANE $total 0" "$RUNNER_TEMP/studio-qual-$LANE.log"
+          marker=QUAL_MODULE_PASS
+          if [ "$LANE" = baseline ]; then marker=QUAL_MODULE_BASELINE_ADVERSE; fi
+          test "$(grep -c "^$marker " "$RUNNER_TEMP/studio-qual-$LANE.log")" = "$groups"
+          if [ "$LANE" = boundary ]; then grep -Fx "QUAL_LOOPBACK_PASS 2 exact calls" "$RUNNER_TEMP/studio-qual-$LANE.log"; fi
