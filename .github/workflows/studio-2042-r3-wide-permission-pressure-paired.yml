@@ -1,0 +1,215 @@
+name: Studio paired R3 wide and enlarged attachment permission native
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-2042-r3-wide-permission-pressure-paired.yml']
+permissions:
+  contents: read
+env:
+  CANDIDATE: e41bf32eaab20652faff64dc5291fb59146b4e8e
+  CANDIDATE_TREE: 834040cbe9e2f131a5cb3aea90eafc26676e8c2e
+  BASELINE: 354cd38d34b3036a047fd92fe0dc785aa5035006
+  BASELINE_TREE: 8ae7f114700d01948d55cd78262ccd52a2d0af21
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            revision: baseline
+            lane: permission
+          - engine: chromium
+            revision: candidate
+            lane: permission
+          - engine: webkit
+            revision: baseline
+            lane: permission
+          - engine: webkit
+            revision: candidate
+            lane: permission
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LANE: ${{ matrix.lane }}
+      REVISION: ${{ matrix.revision }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and isolated native browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-1236-team-activity.XXXXXX)
+          cd "$work"
+          # Same official Node, Playwright and genuine WebKit engine as successful
+          # isolated run 52665039269, job 162982453910. This overlay is test-only.
+          version=24.24.0
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/SHASUMS256.txt" -o SHASUMS256.txt
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v$version/node-v$version-linux-x64.tar.xz" -o "node-v$version-linux-x64.tar.xz"
+          grep "  node-v$version-linux-x64.tar.xz$" SHASUMS256.txt > node.sum
+          test "$(wc -l < node.sum)" = 1
+          sha256sum -c node.sum
+          tar -xf "node-v$version-linux-x64.tar.xz"
+          export PATH="$work/node-v$version-linux-x64/bin:$PATH"
+          test "$(node --version)" = "v$version"
+          npm install --prefix "$work/deps" --cache "$work/npm-cache" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          test "$(node -p "require('$work/deps/node_modules/playwright-core/package.json').version")" = 1.62.1
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
+          node "$work/deps/node_modules/playwright-core/cli.js" install --with-deps "$ENGINE"
+          if [ "$ENGINE" = webkit ]; then test -d "$work/browsers/webkit-2336"; fi
+          if [ "$REVISION" = candidate ]; then
+            STUDIO_QUAL_HEAD="$CANDIDATE"; STUDIO_QUAL_TREE="$CANDIDATE_TREE"
+          else
+            STUDIO_QUAL_HEAD="$BASELINE"; STUDIO_QUAL_TREE="$BASELINE_TREE"
+          fi
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          test "$(git -C source write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git -C source hash-object 'portal/app.js')" = '64e44d68406a6ef9e57aff523cbc35e26f3698eb'
+          test "$(git -C source hash-object 'portal/index.html')" = '0e6d34b8333b1e28b51293ffdae9ad8fe3d28357'
+          if [ "$REVISION" = candidate ]; then
+          test "$(git -C source hash-object 'portal/style.css')" = '02c8f3fd1d987bcfe258703324700ec11bf5b984'
+          else
+          test "$(git -C source hash-object 'portal/style.css')" = '7769824c4b30a36f0d4cac557e3a173a1545d1e2'
+          fi
+          test "$(git -C source hash-object 'portal/ui.js')" = '49ddbfd0e10526d2d285f372b7266c5b116ddb46'
+          test "$(git -C source hash-object 'portal/chat.js')" = '763f72a18cfea1ec473205beea425d764bb7fc7f'
+          test "$(git -C source hash-object 'portal/chat-nav.js')" = '342b9bf41cb9c561b126c21d37714aeeee5a3d4c'
+          test "$(git -C source hash-object 'portal/chat-size.js')" = '70b43d82277171e06adc8c33152f8bdaa0351fc1'
+          test "$(git -C source hash-object 'portal/participants.js')" = '22a98013c304aa27626f74423a8af56fbc5b9649'
+          test "$(git -C source hash-object 'portal/participants.css')" = '2a82fc1fed7cd6ea5e2f04ce60be08840f9519f3'
+          test "$(git -C source hash-object 'portal/work.js')" = 'a4cd9e379e44512f2bd2e1b8a125927d67ed9ac6'
+          test "$(git -C source hash-object 'portal/worklog.js')" = 'a3852259f196a395eb339f21c8635e80bda8761f'
+          if [ "$REVISION" = candidate ]; then
+          test "$(git -C source hash-object 'portal/team-board.js')" = 'f33d99a552c493026482dc8afd5350386f3cc11e'
+          else
+          test "$(git -C source hash-object 'portal/team-board.js')" = '874ecf92c6575593f63035282dd9f7c283247fd1'
+          fi
+          if [ "$REVISION" = candidate ]; then
+          test "$(git -C source hash-object 'portal/team-board.css')" = '47dfe88bf61e86715b2ee064e4879e927c20da7e'
+          else
+          test "$(git -C source hash-object 'portal/team-board.css')" = '37067941790767f2ec5c8f0e658a52a12301a5ca'
+          fi
+          if [ "$REVISION" = candidate ]; then
+          test "$(git -C source hash-object 'portal/knowledge.js')" = '81c9a559b68305d82043886dca1e80ac031691ca'
+          else
+          test "$(git -C source hash-object 'portal/knowledge.js')" = '154039743081b33b0d0484a6bc75e4f27fe84a48'
+          fi
+          if [ "$REVISION" = candidate ]; then
+          test "$(git -C source hash-object 'portal/knowledge.css')" = '7de32b8c2071ab1d01c2716c4d77c2df75ed989b'
+          else
+          test "$(git -C source hash-object 'portal/knowledge.css')" = 'da1d54bbfda36b8008b8a6b2e3700e78a750a074'
+          fi
+          test "$(git -C source hash-object 'portal/call-media.js')" = '4920b418853359ff5daba6183c42fb81fe45787f'
+          if [ "$REVISION" = candidate ]; then
+          test "$(git -C source hash-object 'portal/call-media.css')" = '882e7efe042de96efaa0f74ef8a3a29b86e91f5f'
+          else
+          test "$(git -C source hash-object 'portal/call-media.css')" = '2213bd05208f341c92678264c7cfda4c7a070212'
+          fi
+          if [ "$REVISION" = candidate ]; then
+          test "$(git -C source hash-object 'portal/media.js')" = 'c185d5b4ff445d3926c3eb6d5c929ddc24a00b97'
+          else
+          test "$(git -C source hash-object 'portal/media.js')" = '4cb1cefc687bea546635d718e28e50a8025b3ee2'
+          fi
+          test "$(git -C source hash-object 'portal/document-reader.js')" = 'd9b798027943e66a1a103676a4d3e9057756fe33'
+          test "$(git -C source hash-object 'portal/thread-files.js')" = 'f363b5bdf38fe1d956db326174ed3bb0dd54c85c'
+          test "$(git -C source hash-object 'portal/apps.js')" = '7ae93fad09e88f167668396b93f436c7f3176248'
+          if [ "$REVISION" = candidate ]; then
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = '34922cbdf546fbf0364075d3ea83656ea92c8249'
+          else
+          test "$(git -C source hash-object 'tests/cloud_portal.cjs')" = '9b9857a459f53e2594c835a0d38b7ffb566b8576'
+          fi
+          if [ "$REVISION" = candidate ]; then
+          test "$(git -C source hash-object 'tests/participants.cjs')" = 'f642a5a35f2a53df2e5132a79db30d7488cc6130'
+          else
+          test "$(git -C source hash-object 'tests/participants.cjs')" = '0de4ef61438aafdc714f0cf5da959a2d12f4e83f'
+          fi
+          test "$(git -C source hash-object 'tests/support/portal_headers.cjs')" = 'c09cd8f4803cfc937df2dee38041bc63ac7f8a26'
+          node <<'JS'
+          require("node:fs").appendFileSync("source/tests/cloud_portal.cjs","\nfor(const width of [1180,1440])test(\"Wide attachment permission explanation native \"+width,async t=>{\n const {p,page,posts}=await previewDM(t,width,true);\n await p.setViewportSize({width,height:900});\n await p.fill(\"#draft\",\"Keep this unrelated caption\");\n await pasteMedia(p);await p.waitForSelector(\".thumb img[src]\");\n await p.setInputFiles(\"#files\",{name:\"review.json\",mimeType:\"application/json\",buffer:Buffer.from(\"{}\")});\n await p.locator(\".document-thumb\").waitFor();\n const sample=()=>p.evaluate(()=>{\n   const scope=document.getElementById(\"preview-scope\"),access=document.getElementById(\"preview-access\"),label=access.querySelector(\"span\"),count=document.getElementById(\"file-count\");\n   const text=e=>{\n     const n=e.firstChild,r=e.getBoundingClientRect(),style=getComputedStyle(e);\n     let glyphs=0,hit=0;\n     if(n?.nodeType===Node.TEXT_NODE)for(let i=0;i<n.length;i++){\n       if(/\\s/.test(n.data[i]))continue;\n       const range=document.createRange();range.setStart(n,i);range.setEnd(n,i+1);\n       for(const g of range.getClientRects())if(g.width&&g.height){\n         glyphs++;\n         if(g.left>=0&&g.right<=innerWidth&&g.top>=0&&g.bottom<=innerHeight&&e.contains(document.elementFromPoint(g.x+g.width/2,g.y+g.height/2)))hit++;\n       }\n     }\n     return {text:e.textContent,display:style.display,visibility:style.visibility,rect:r.toJSON(),glyphs,hit};\n   };\n   const r=access.getBoundingClientRect();\n   return {width:innerWidth,body:document.getElementById(\"chat-body\").getBoundingClientRect().toJSON(),scope:text(scope),label:text(label),count:text(count),button:{rect:r.toJSON(),hit:r.width>0&&r.height>0&&access.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),name:access.ariaLabel},disabled:document.getElementById(\"post\").disabled};\n });\n for(const state of [\"permitted\",\"withdrawn\"]){\n   if(state===\"withdrawn\"){\n     page.media_previews=false;await p.clock.fastForward(4100);\n     await p.waitForSelector(\"#sector:has-text('Text & files')\");\n   }\n   const observed=await sample();\n   assert.match(observed.scope.text,/Files are shared with the message’s recipients and can be downloaded/);\n   assert.match(observed.scope.text,state===\"permitted\"?/image previews and silent video stills only.*Originals stay in Studio/:/Previews unavailable.*Remove the attachments/);\n   assert.match(observed.button.name,state===\"permitted\"?/^Files & previews/:/^No access/);\n   if(state===\"withdrawn\")assert.ok(observed.disabled);\n   if(observed.button.hit){\n     await p.locator(\"#preview-access\").press(\"Enter\");\n     const dialog=p.locator(\"#preview-details\");await dialog.waitFor();\n     assert.equal(await p.textContent(\"#preview-description\"),observed.scope.text);\n     await p.keyboard.press(\"Escape\");await dialog.waitFor({state:\"hidden\"});\n   }\n   console.log(\"ATTACHMENT_PERMISSION_NATIVE\",JSON.stringify({state,observed}));\n }\n assert.equal(await p.inputValue(\"#draft\"),\"Keep this unrelated caption\");assert.deepEqual(posts,[]);\n});\n\nfor(const [width,height,scale] of [[1600,900,2],[1920,900,2],[568,320,3]])\ntest(\"Enlarged mixed attachment controls native \"+width+\"x\"+height,async t=>{\n const {p,page,posts}=await previewDM(t,width,true);\n await p.fill(\"#draft\",\"Keep the caption\");await pasteMedia(p);await p.waitForSelector(\".thumb img[src]\");\n await p.setInputFiles(\"#files\",{name:\"review.txt\",mimeType:\"text/plain\",buffer:Buffer.from(\"Review\")});\n await p.locator(\".document-thumb\").waitFor();\n await p.setViewportSize({width,height});\n // Text-only enlargement scales every actual staged control including pixel fonts.\n await p.evaluate(scale=>{\n   const els=[document.getElementById(\"attachments\"),...document.getElementById(\"attachments\").querySelectorAll(\"*\")],sizes=els.map(e=>parseFloat(getComputedStyle(e).fontSize));\n   for(const [i,e] of els.entries())e.style.fontSize=sizes[i]*scale+\"px\";\n },scale);\n const sample=()=>p.evaluate(()=>{\n   const $=id=>document.getElementById(id),root=$(\"attachments\"),strip=$(\"file-previews\"),box=$(\"preview-access\"),scope=$(\"preview-scope\"),label=box.querySelector(\"span\"),chip=strip.querySelector(\".document-thumb\"),remove=chip.querySelector(\".remove\"),name=chip.querySelector(\".document-name\");\n   function aperture(e){\n     let c={left:0,right:innerWidth,top:0,bottom:innerHeight};\n     for(let p=e.parentElement;p;p=p.parentElement){\n       const s=getComputedStyle(p),r=p.getBoundingClientRect();\n       if(/hidden|clip|auto|scroll/.test(s.overflowX)){c.left=Math.max(c.left,r.left+p.clientLeft);c.right=Math.min(c.right,r.left+p.clientLeft+p.clientWidth);}\n       if(/hidden|clip|auto|scroll/.test(s.overflowY)){c.top=Math.max(c.top,r.top+p.clientTop);c.bottom=Math.min(c.bottom,r.top+p.clientTop+p.clientHeight);}\n     }return c;\n   }\n   const full=(r,c)=>r.width>0&&r.height>0&&r.left>=c.left&&r.right<=c.right&&r.top>=c.top&&r.bottom<=c.bottom;\n   const probe=e=>{\n     const c=aperture(e),r=e.getBoundingClientRect(),n=e.firstChild;\n     let glyphs=0,hits=0;\n     if(n?.nodeType===Node.TEXT_NODE)for(let i=0;i<n.length;i++){\n       if(/\\s/.test(n.data[i]))continue;\n       const q=new Range();q.setStart(n,i);q.setEnd(n,i+1);\n       for(const g of q.getClientRects())if(g.width&&g.height){glyphs++;if(full(g,c)&&e.contains(document.elementFromPoint(g.x+g.width/2,g.y+g.height/2)))hits++;}\n     }\n     return {text:e.textContent,rect:r.toJSON(),clip:c,font:getComputedStyle(e).fontSize,glyphs,hits,full:full(r,c),hit:r.width>0&&r.height>0&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};\n   };\n   const conversation=[...document.querySelectorAll(\"*\")].find(e=>getComputedStyle(e).containerName.split(\" \").includes(\"conversation\"));\n   return {width:innerWidth,height:innerHeight,conversation:conversation?.getBoundingClientRect().toJSON(),root:root.getBoundingClientRect().toJSON(),strip:{rect:strip.getBoundingClientRect().toJSON(),clientWidth:strip.clientWidth,scrollWidth:strip.scrollWidth},scope:probe(scope),label:probe(label),count:probe($(\"file-count\")),name:probe(name),remove:probe(remove),access:probe(box),aria:box.ariaLabel,sendDisabled:$(\"post\").disabled};\n });\n const scenes=[];\n for(const allowed of [true,false,true]){\n   if(page.media_previews!==allowed){page.media_previews=allowed;await p.clock.fastForward(4100);}\n   await p.waitForSelector(allowed?\"#post:enabled\":\"#post:disabled\");\n   // Existing attached file can be reached via its ordinary keyboard stop.\n   await p.locator(\".document-thumb .remove\").focus();\n   const state=await sample();scenes.push({allowed,state});console.log(\"ENLARGED_ATTACHMENT_NATIVE\",JSON.stringify({allowed,state}));\n   assert.match(state.aria,allowed?/^Files & previews/:/^No access/);\n }\n assert.equal(await p.inputValue(\"#draft\"),\"Keep the caption\");assert.deepEqual(posts,[]);\n // A staged file must remain reachable, and denial must be visibly conveyed.\n assert.ok(scenes.every(({allowed,state})=>state.strip.clientWidth>0&&state.name.hits>0&&state.remove.full&&state.remove.hit&&\n   (allowed||((state.label.text===\"No access\"&&state.label.glyphs>0&&state.label.hits===state.label.glyphs)||state.scope.hits>0))),JSON.stringify(scenes));\n});\n");
+          JS
+          if [ "$REVISION" = candidate ]; then
+            test "$(git -C source hash-object tests/cloud_portal.cjs)" = '09ed4629ba6ce73d75dfeecb587d3d25e7888454'
+          else
+            test "$(git -C source hash-object tests/cloud_portal.cjs)" = '35e6ea1e5a85daf8812fe032c901e7de73dcb069'
+          fi
+          adapter="$ci/webkit-native-direct-engine.cjs"
+          test "$(git hash-object "$adapter")" = 31e94d57125ea155cfa1d31d4fc52ba15e25912a
+          cp "$adapter" "$work/engine.cjs"
+          # Candidate code and browser run only as a dedicated non-sudo account,
+          # with sanitized environment and no nonlocal IPv4 or IPv6 egress.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_webkit
+          sudo chmod 0700 /home/studio_webkit
+          uid=$(id -u studio_webkit)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-browser.sh" <<'SH'
+          set -euo pipefail
+          cd "$WORK/source"
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git diff --name-only)" = tests/cloud_portal.cjs
+          test -z "$(git ls-files --others --exclude-standard)"
+          if [ "$ENGINE" = webkit ]; then
+            export STUDIO_STATIC_WEBKIT=1
+            export NODE_OPTIONS="--require=$WORK/engine.cjs"
+          else
+            export CHROME_PATH=$(node -p 'require("playwright-core").chromium.executablePath()')
+            test -x "$CHROME_PATH"
+          fi
+          export STUDIO_PORTAL_SETUP_TIMEOUT_MS=60000
+          echo "BROWSER_EXACT_PATCH $(git rev-parse HEAD) $(git write-tree) $(node --version) $ENGINE"
+          node -e '(async()=>{const {webkit,chromium}=require("playwright-core");const engine=process.env.ENGINE;const b=await (engine==="webkit"?webkit:chromium).launch();try{if(engine==="webkit"&&!b.version().startsWith("26.5"))throw Error("Unexpected browser "+b.version());console.log("NATIVE_"+engine.toUpperCase()+" "+b.version());}finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)})'
+          # Strict per-group execution; retain every actual result even if an
+          # adjacent group is red. Never count an unsupported skip as a pass.
+          failed=0
+          run_group() {
+            local label="$1" count="$2" pattern="$3" file="$4" log="$WORK/$1.tap"
+            echo "BROWSER_GROUP_START $ENGINE $label $count"
+            if node --test --test-timeout=90000 --test-reporter=tap --test-name-pattern="$pattern" "$file" | tee "$log" &&
+              grep -Fx "# tests $count" "$log" &&
+              grep -Fx "# pass $count" "$log" &&
+              grep -Fx "# fail 0" "$log" &&
+              grep -Fx "# cancelled 0" "$log" &&
+              grep -Fx "# skipped 0" "$log" &&
+              grep -Fx "# todo 0" "$log"; then
+              echo "BROWSER_GROUP_PASS $ENGINE $label $count"
+            else
+              echo "BROWSER_GROUP_FAIL $ENGINE $label"; failed=1
+            fi
+          }
+          case "$LANE" in
+            permission)
+              run_group wide_permission2 2 '^Wide attachment permission explanation native ' tests/cloud_portal.cjs
+              run_group enlarged_permission3 3 '^Enlarged mixed attachment controls native ' tests/cloud_portal.cjs;;
+            *) exit 80;;
+          esac
+          test "$failed" = 0
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          test "$(git diff --name-only)" = tests/cloud_portal.cjs
+          test -z "$(git ls-files --others --exclude-standard)"
+          echo "BROWSER_EXACT_DONE $ENGINE $LANE"
+          SH
+          sudo chown -R studio_webkit:studio_webkit "$work"
+          sudo -u studio_webkit env -i HOME=/home/studio_webkit USER=studio_webkit LOGNAME=studio_webkit LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/node-v$version-linux-x64/bin:/usr/local/bin:/usr/bin:/bin" NODE_PATH="$work/deps/node_modules" PLAYWRIGHT_BROWSERS_PATH="$work/browsers" WORK="$work" ENGINE="$ENGINE" LANE="$LANE" REVISION="$REVISION" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-browser.sh"
+
