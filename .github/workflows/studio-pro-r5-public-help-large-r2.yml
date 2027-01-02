@@ -1,0 +1,597 @@
+name: "Studio Pro R5 legal large UTF8 help parent windows R2"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-pro-r5-public-help-large-r2.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [large]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          STUDIO_QUAL_HEAD=c581533fa97d28387ebb7299b224303bed3f8d50
+          STUDIO_QUAL_TREE=7a50731f86d12461074ac112b6a3cc66ee851149
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          while read -r path sha; do test "$(git -C source hash-object "$path")" = "$sha"; done <<'PINS'
+          studio/agent_initiative.py 3d9ebfee0d3ddb92866ad9c1720387150f9c0bec
+          studio/org_peers.py 5d7cc9568ff31327f0886ffcbb2f9f322f7b18f5
+          studio/org_peer_tasks.py fe34e65caef7c1f844932db01c8316d6b92cd7f3
+          tests/test_task_help_context.py c7a17a5232fd00d94a60b3e874465fda13a5c29a
+          studio/agent_peers.py 357db0a5f9a1274f221701f1c199e74882090551
+          studio/agent_supervision.py 5aaee871870c4025c4cf3abad35361060738f1d1
+          studio/agent_assignment.py 9fda6df6651d71722a9aca48b835d38f647b4934
+          studio/agent_peer_work.py bc6ee1e0fe85e9e303d2341d33104798ea9f5bdd
+          studio/agent_inference.py 5c8f5c18d8f1d171b9344148879b274406b43b64
+          studio/peer_participation.py 75c97205b6099673673b892ebcf1001ee56239b8
+          studio/org_peer_access.py 7e5863ca7129aaa157b1b8fd2bf72274d08f8f32
+          tests/test_commitment_progress.py 9520227a9c3dd994920c3df65b834e56edff77e2
+          tests/test_initiative_notice_settlement.py 91a849e08cfce9786053750a96786bd0b4bb737f
+          tests/test_initiative_review_projection.py 60b4acb7fd5a51b1233d0b0811dfd6e548d0ba6c
+          tests/test_peer_tasks.py 01b588b82a70594802529c03f732fa4aadd21c57
+          tests/borrowed_fixture.py 1150cfa0b2436f22a2fd49854be2ad0ca1750d9f
+          tests/native_work_fixture.py 3f47f29cda7fece7b14acfb11d9e8ff3b3c1beef
+          tests/test_agent_assignment.py daca212a6b62cf56947308142a388878485ef798
+          studio/agent_semantic.py dd84d05e7344c2e0dc95ec0a96ea170ca78e3446
+          tests/test_agent_semantic.py 4720f1eec5d26e1fa7804a519e204b78bc44a85e
+          studio/agent_files.py 3c9f1c39017274ef7d7cf1f24d925fa08ac344be
+          studio/agent_shared_files.py cfabed5dff3c0161dbcc78b8ea59977c5fc6929f
+          studio/agent_mail_context.py 7e3a0c9c58c2dfa22a32b595d0b9062de2470344
+          studio/agent_local_effects.py 4984b323b314e919377034adf859797e7a496891
+          PINS
+          test -z "$(git -C source status --porcelain)"
+          cd source
+          if [ "$LANE" != baseline ]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          import json
+          p=Path("studio/agent_initiative.py")
+          s=p.read_text()
+          for h in json.loads("[{\"old\":\"    limited=[]\\n    for card in packet[\\\"records\\\"]:\\n        replies=_help_replies(card,team,offered)\",\"new\":\"    limited=[]\\n    # A public page can carry help for several accepted assignments.\\n    # Preserve each answer until its task is addressed or explicitly passed.\\n    own_help={i[\\\"own_help_id\\\"] for r in packet[\\\"records\\\"]\\n              for i in r.get(\\\"task\\\",{}).get(\\\"commitments\\\",())\\n              if i.get(\\\"own_help_id\\\") and i[\\\"member\\\"]==cfg[\\\"member\\\"]}\\n    for card in packet[\\\"records\\\"]:\\n        if not team and card.get(\\\"reply_to_help\\\") in own_help:\\n            # Reviewing another assignee on the same task is separate.\\n            addressed=(step in _WORK and target==str(card[\\\"target\\\"])\\n                       or step==\\\"reply\\\" and target==str(card[\\\"id\\\"]))\\n            if decision!=\\\"posted\\\" or not addressed:\\n                remaining.add(digest([\\\"discussion\\\",card]))\\n        replies=_help_replies(card,team,offered)\"},{\"old\":\"    return list(selected.values())[:9]\",\"new\":\"    # An answer alone cannot offer the assignee the task actions.\\n    # Keep the parent ahead of each pending answer under both page limits.\\n    window={}\\n    for row in selected.values():\\n        if row[\\\"id\\\"] in pending and row.get(\\\"reply_to_help\\\") and row[\\\"target\\\"] in selected:\\n            window[row[\\\"target\\\"]]=selected[row[\\\"target\\\"]]\\n        window[row[\\\"id\\\"]]=row\\n        if len(window)>=9:\\n            break\\n    return list(window.values())[:9]\"}]"):
+              assert s.count(h["old"])==1
+              s=s.replace(h["old"],h["new"],1)
+          p.write_text(s)
+          PY
+            test "$(git hash-object studio/agent_initiative.py)" = 370001837fe7ec0099e97548b6645cd927c5bde9
+            git add studio/agent_initiative.py
+          fi
+          cat > board_scaffold.py <<'CASE0'
+          """Signed in-process PostgreSQL board, per-worker SQLite and scripted provider calls."""
+          import json
+          from unittest import TestCase
+          from unittest.mock import patch
+          from studio import agent_initiative as initiative, agent_models, agent_inference as ai
+          from studio.agent import Agent
+          from tests import test_peer_tasks as board
+          from tests.borrowed_fixture import setup_fixture
+          from tests.native_work_fixture import NativeMemoryFixture, actual_functions
+          
+          class Scenario(TestCase):
+              def launch(self,team):
+                  t = self.t = setup_fixture(self, board.Tasks())
+                  if team:
+                      t.bob.close(t.key,grant=t.bob.sync()["grant"],operation="close-public")
+                      t.key=t.post(t.bob,board.need(audience="team"))
+                  self.prompts=[]
+                  return t
+          
+              def join(self,client,*,standing=False,manage=False,calls=12):
+                  t=self.t
+                  agent=client.agent
+                  if client is not t.aster:
+                      with agent.store(write=True) as db:
+                          ai.grant(db,agent.actor,route="llama:test",private=True)
+                      agent.prefer("llama:test")
+                  if standing:
+                      agent.continuation(dict(route="llama:test",effort="low",steps=5,budget_micros=0))
+                  initiative.volunteer(agent,operation="participate",objective=board.placement.GOAL,
+                                       focus="Diagnose a build",calls=calls,transport=t.p.exchange,oversee=manage)
+          
+              def wake(self,client,step="skip",*,title="",text="",expect="ready",during=None,transport=None):
+                  t=self.t
+                  def choose(route,prompt,**kwargs):
+                      actions=actual_functions(kwargs)["board_action"]["properties"]["choice"]["enum"]
+                      self.prompts.append((json.loads(prompt),actions))
+                      cmd=f"{step}_{t.key}" if step!="skip" else "skip"
+                      if step.startswith("reply_"):
+                          cmd=step
+                      if cmd!="skip":
+                          self.assertIn(cmd,actions)
+                      if during:
+                          during()
+                      return json.dumps(dict(action=cmd,title=title,text=text)),(22,31)
+                  with patch.object(agent_models,"complete",new_callable=NativeMemoryFixture,side_effect=choose):
+                      state=initiative.idle(Agent(client.agent.path),transport or t.p.exchange)
+                  if expect is not None:
+                      self.assertEqual(state,expect,step)
+                  return state
+          
+              def status(self,client):
+                  return initiative.status(Agent(client.agent.path),"participate")
+          
+              def assignment(self,team,standing=False):
+                  t=self.launch(team)
+                  self.join(t.ada,manage=True)
+                  self.join(t.bob,standing=standing)
+                  t.act(t.ada,"offer",t.bob,body="Get the build running.")
+                  self.wake(t.bob,"accept",text="I will check the build.")
+                  self.ask("Need quota")
+                  return t
+          
+              def ask(self,blocker,*,during=None):
+                  progress=dict(next_action="Run tests",wake_reason="When ready",evidence_outstanding="Log",
+                                blockers=blocker,intervention=dict(when="Now",requested=True))
+                  self.wake(self.t.bob,"update_continue",text=dict(body=blocker,progress=progress),during=during)
+          
+              def help_reply(self,token):
+                  self.wake(self.t.ada,"reply",title="Runner",text=f"Use runner {token} for builds.")
+                  self.assertTrue(any(token in r["body"] for r in self.t.bob.sync()["records"]
+                                      if r["kind"]=="record" and r["target"]==self.t.key))
+          CASE0
+          test "$(git hash-object board_scaffold.py)" = 46beca0f8359c2219aeb33ce33d4736b640f746f
+          git add board_scaffold.py
+          cat > signed_parallel_help.py <<'CASE1'
+          """Can a worker act on the correct task when replies to two assignments arrive together?"""
+          from board_scaffold import Scenario, board
+          
+          
+          class ParallelHelp(Scenario):
+              def check(self, team, standing, count, *, reverse=False, submit=False):
+                  t=self.launch(team)
+                  t.bob.close(t.key,grant=t.bob.sync()["grant"],operation="close-initial")
+                  self.join(t.bob,standing=standing,calls=25)
+                  requests={}
+                  for label in ("Linux","Windows"):
+                      t.key=t.post(t.ada,dict(board.need(audience="team" if team else "studio"),title=f"Build {label}"))
+                      t.act(t.ada,"offer",t.bob,body=f"Please run the {label} build.")
+                      self.wake(t.bob,"accept",text="I will check that platform.")
+                      self.ask(f"Need a {label} runner")
+                      requests[t.key]=t.worker(t.bob)["own_help_id"]
+                      self.wake(t.bob)
+                      self.wake(t.bob,expect="waiting")
+                  keys=list(requests)
+                  if reverse:
+                      keys.reverse()
+                  replies={}
+                  for key,n in zip(keys,[1,count]):
+                      for i in range(n):
+                          reply=t.post(t.ada,dict(kind="record",target=key,reply_to_help=requests[key],
+                                            title="Runner",body=f"Use the spare runner {key}-{i} for this build."))
+                          replies[reply]=key
+                  for n in range(10 if count>1 else 0):
+                      t.post(t.ada,dict(kind="record",target=keys[0],title="Team update",body=f"Related item {n}."))
+                  seen=set()
+                  actioned=set()
+                  for turn in range(8):
+                      if submit and turn<2:
+                          t.key=keys[turn]
+                          state=self.wake(t.bob,"submit",text=f"Build {t.key} succeeded.",expect=None)
+                      else:
+                          state=self.wake(t.bob,expect=None)
+                      if state=="waiting":
+                          break
+                      self.assertEqual(state,"ready")
+                      packet,menu=self.prompts[-1]
+                      visible={item["id"] for item in packet["records"]}
+                      for item in packet["records"]:
+                          visible.update(x["id"] for x in item.get("discussion",[]))
+                      answers=set(replies)&visible
+                      actionable={ident for ident in answers if replies[ident] in visible and f"submit_{replies[ident]}" in menu}
+                      print("answered tasks",sorted({replies[x] for x in answers}),"actions",[f for f in menu if f.startswith("submit_")],
+                            "visible answers",len(answers),"actionable",len(actionable),flush=True)
+                      seen.update(answers)
+                      actioned.update(actionable)
+                  self.assertEqual(state,"waiting")
+                  self.wake(t.bob,expect="waiting")
+                  if submit:
+                      states=[]
+                      for t.key in keys:
+                          states.append(t.history(t.bob)["task"]["commitments"][0]["state"])
+                      print("signed commitment states",states,flush=True)
+                      self.assertEqual(states,["submitted","submitted"])
+                  self.assertEqual(seen,set(replies))
+                  self.assertEqual(actioned,set(replies),"The answer was considered but its task and actions were absent.")
+          
+              def test_dense_public(self): self.check(False,False,7)
+              def test_dense_public_reverse(self): self.check(False,False,7,reverse=True)
+              def test_dense_public_standing(self): self.check(False,True,7)
+              def test_dense_team(self): self.check(True,False,7)
+              def test_short_public(self): self.check(False,False,1)
+              def test_public_submit_both(self): self.check(False,False,7,submit=True)
+              def test_public_submit_both_reverse(self): self.check(False,False,7,submit=True,reverse=True)
+              def test_short_submit_both(self): self.check(False,False,1,submit=True)
+              def test_short_team_submit_both(self): self.check(True,False,1,submit=True)
+              def test_short_standing_submit_both(self): self.check(False,True,1,submit=True)
+          CASE1
+          test "$(git hash-object signed_parallel_help.py)" = 0d56fd726a7fac095c09db1e0355d334b61fe128
+          git add signed_parallel_help.py
+          cat > signed_combined_role.py <<'CASE2'
+          """A manager who is also an assignee still needs their own help after reviewing another build."""
+          from board_scaffold import Scenario
+          
+          
+          class CombinedRole(Scenario):
+              def check(self,step):
+                  t=self.launch(False)
+                  self.join(t.ada,manage=True)
+                  t.act(t.aster,"offer",t.ada)
+                  self.wake(t.ada,"accept",text="I will run these checks.")
+                  report=dict(next_action="Build",wake_reason="Runner",evidence_outstanding="Log",
+                              blockers="Need quota",intervention=dict(when="Now",requested=True))
+                  self.wake(t.ada,"update_continue",text=dict(body="Need quota.",progress=report))
+                  self.wake(t.ada)
+                  self.wake(t.ada,expect="waiting")
+                  event=t.worker(t.ada)["own_help_id"]
+                  t.act(t.ada,"offer",t.bob)
+                  t.act(t.bob,"accept")
+                  if step=="approve":
+                      t.act(t.bob,"submit",body="Built the first component.")
+                      title=t.bob.sync()["actor"]
+                  else:
+                      t.bob.task(**t.request(t.bob,"update"),progress=report)
+                      title="Runner"
+                  t.post(t.aster,dict(kind="record",target=t.key,title="Ada's runner",
+                                      body="Ada, use cobalt.",reply_to_help=event))
+                  self.wake(t.ada,step,title=title,text="Go ahead with the first component.")
+                  self.assertEqual(self.status(t.ada)["last"],"posted")
+                  self.assertIn("cobalt",str(self.prompts[-1][0]))
+                  state=self.wake(t.ada,"submit",text="My build is complete.",expect=None)
+                  print("manager acted on report",step,"own follow-up",state,"own state",t.worker(t.ada)["state"],flush=True)
+                  self.assertEqual(state,"ready")
+                  self.assertEqual(t.worker(t.ada)["state"],"submitted")
+          
+              def test_approve_teammate(self): self.check("approve")
+              def test_help_teammate(self): self.check("reply")
+          CASE2
+          test "$(git hash-object signed_combined_role.py)" = 1948466f90b02158baa25a0a2e7d09a2b9cab25f
+          git add signed_combined_role.py
+          cat > signed_team_queue.py <<'CASE3'
+          """One reviewer handles mixed help requests and approvals on a task with more than four assignees."""
+          import json
+          from unittest.mock import patch
+          from board_scaffold import Scenario, board, Agent, initiative, agent_models, NativeMemoryFixture, actual_functions
+          from studio.agent_peers import Client
+          
+          
+          class TeamQueue(Scenario):
+              def check(self,team):
+                  t=self.launch(False)
+                  names=("Eli","Fay","Gus","Hal","Ian","Jan")
+                  guests=[t.p.submit(name) for name in names]
+                  def expanded(packet):
+                      ids={r["name"]:r["application"] for r in packet["applications"]}
+                      plan=board.chart(packet)
+                      plan["placements"].extend(board.place(ids[name],ids["Ada"],"engineering",role="QA")
+                                                for name in names)
+                      return plan
+                  t.p.call(t.p.decision("expand",expanded))
+                  if team:
+                      t.bob.close(t.key,grant=t.bob.sync()["grant"],operation="close-first")
+                      t.key=t.post(t.bob,board.need(audience="team"))
+                  people=[t.bob,*[Client(a,t.p.exchange) for a in guests]]
+                  requests=set()
+                  reviews=set()
+                  for i,worker in enumerate(people):
+                      t.act(t.ada,"offer",worker,body=f"Run build {i}.")
+                      t.act(worker,"accept")
+                      if i<5:
+                          progress=dict(next_action="Test",wake_reason="Runner ready",evidence_outstanding="Log",
+                                  blockers=f"Need quota {i}",intervention=dict(when="Now",requested=True))
+                          event=worker.task(**t.request(worker,"update",body="Could you supply a runner?"),progress=progress)
+                          requests.add(event["id"])
+                      else:
+                          t.act(worker,"submit",body=f"Build {i} successful.")
+                          reviews.add(worker.sync()["actor"])
+                  self.join(t.ada,manage=True,calls=12)
+                  sent=set()
+                  approved=set()
+                  def decide(route,prompt,**kwargs):
+                      menu=actual_functions(kwargs)["board_action"]["properties"]["choice"]["enum"]
+                      task=next(r["task"] for r in json.loads(prompt)["records"] if r["id"]==t.key)
+                      visible=task["commitments"]
+                      self.assertLessEqual(len(visible),4)
+                      for item in visible:
+                          if item["member"] in set(task["offers"].get("approve",()))-approved:
+                              approved.add(item["member"])
+                              return json.dumps(dict(action=f"approve_{t.key}",title=item["member"],text="Checked.")),(22,31)
+                      for item in visible:
+                          if item.get("help_id") in requests-sent:
+                              event=item["help_id"]
+                              choice=f"reply_{t.key}_help_{event}"
+                              if choice not in menu:
+                                  choice=f"reply_{t.key}"
+                              self.assertIn(choice,menu)
+                              sent.add(event)
+                              return json.dumps(dict(action=choice,title="Runner",text="Use the next free slot.")),(22,31)
+                      return json.dumps(dict(action="skip",title="",text="")),(22,31)
+                  for _ in range(10):
+                      with patch.object(agent_models,"complete",new_callable=NativeMemoryFixture,side_effect=decide):
+                          state=initiative.idle(Agent(t.ada.agent.path),t.p.exchange)
+                      if state=="waiting": break
+                      self.assertEqual(state,"ready")
+                  actual={i["member"] for i in t.view(t.ada)["commitments"] if i["state"]=="approved"}
+                  answers=[r.get("reply_to_help") for r in t.bob.sync()["records"] if r.get("target")==t.key]
+                  print("signed requests",sorted(requests),"signed answers",answers,"approved",len(actual),"poll",state,flush=True)
+                  self.assertEqual(set(answers),requests)
+                  self.assertEqual(len(answers),len(requests))
+                  self.assertEqual(actual,reviews)
+                  self.assertEqual(state,"waiting")
+                  self.wake(t.ada,expect="waiting")
+          
+              def test_public(self): self.check(False)
+              def test_team(self): self.check(True)
+          CASE3
+          test "$(git hash-object signed_team_queue.py)" = 41b577455dcb0245a4374cc3f4a9852aab251d6c
+          git add signed_team_queue.py
+          cat > signed_exact_settlement.py <<'CASE4'
+          """Independent exact signed settlement controls beyond archived Pro cases."""
+          from board_scaffold import Scenario, board
+          
+          class ExactSettlement(Scenario):
+              def assignments(self):
+                  t=self.launch(False)
+                  t.bob.close(t.key,grant=t.bob.sync()["grant"],operation="close-initial")
+                  self.join(t.bob,calls=25)
+                  requests={}
+                  for label in ("Linux","Windows"):
+                      t.key=t.post(t.ada,dict(board.need(),title=f"Build {label}"))
+                      t.act(t.ada,"offer",t.bob,body=f"Please run {label}.")
+                      self.wake(t.bob,"accept",text="I will inspect this build.")
+                      self.ask(f"Need {label} runner")
+                      requests[t.key]=t.worker(t.bob)["own_help_id"]
+                      self.wake(t.bob)
+                      self.wake(t.bob,expect="waiting")
+                  answers={}
+                  for key,event in requests.items():
+                      answers[key]=t.post(t.ada,dict(kind="record",target=key,reply_to_help=event,
+                          title="Runner",body=f"Use runner {key}."))
+                  return t,answers
+          
+              def check_page(self,answers,*,active=None):
+                  packet,actions=self.prompts[-1]
+                  self.assertLessEqual(len(packet["records"]),9)
+                  from studio.agent_initiative import encode
+                  self.assertLessEqual(len(encode(packet).encode()),64000)
+                  visible={r["id"] for r in packet["records"]}
+                  for key,answer in answers.items():
+                      if answer in visible and (active is None or key in active):
+                          self.assertIn(key,visible)
+                          self.assertIn(f"submit_{key}",actions)
+                  return visible
+          
+              def test_explicit_pass_settles_both_visible_answers(self):
+                  t,answers=self.assignments()
+                  self.wake(t.bob)
+                  self.assertTrue(set(answers.values())<=self.check_page(answers))
+                  self.wake(t.bob,expect="waiting")
+                  self.wake(t.bob,expect="waiting")
+                  for key in answers:
+                      t.key=key
+                      self.assertEqual(t.worker(t.bob)["state"],"working")
+          
+              def test_stale_submission_keeps_current_directed_answers_pending(self):
+                  t,answers=self.assignments()
+                  first,second=answers
+                  t.key=first
+                  def change():
+                      t.post(t.ada,dict(kind="record",target=first,title="Current update",body="An unrelated new comment."))
+                  self.wake(t.bob,"submit",text="Build passed.",during=change)
+                  self.assertEqual(self.status(t.bob)["last"],"stale")
+                  self.assertEqual(t.worker(t.bob)["state"],"working")
+                  self.wake(t.bob,"submit",text="Build passed.")
+                  self.assertIn(answers[first],self.check_page(answers),"A stale submission consumed the current answer")
+                  self.assertEqual(t.worker(t.bob)["state"],"submitted")
+                  t.key=second
+                  self.wake(t.bob,"submit",text="Build passed.",expect="ready")
+                  self.assertIn(answers[second],self.check_page(answers,active={second}))
+                  self.assertEqual(t.worker(t.bob)["state"],"submitted")
+          CASE4
+          test "$(git hash-object signed_exact_settlement.py)" = 10b8309c0ceff43797ce37c10871e9cf9ab54974
+          git add signed_exact_settlement.py
+          cat > signed_large_parent.py <<'CASE5'
+          """Legal maximum-length UTF8 public parent cards, exact signed notice window."""
+          from unittest.mock import patch
+          from board_scaffold import Scenario, board, initiative
+          
+          class LargePublicHelp(Scenario):
+              def test_large_parents_and_current_answers_remain_actionable(self):
+                  t=self.launch(False)
+                  t.bob.close(t.key,grant=t.bob.sync()["grant"],operation="close-initial")
+                  self.join(t.bob,calls=40)
+                  requests={}
+                  glyph="🧪"
+                  for i in range(5):
+                      key=t.key=t.post(t.ada,dict(board.need(),title=f"Build {i} "+glyph*90,
+                                                   body=glyph*790,expected=glyph*290))
+                      for worker in (t.aster,t.cam,t.dan):
+                          t.act(worker,"volunteer",body=glyph*290)
+                      t.act(t.ada,"offer",t.bob,body=glyph*290)
+                      self.wake(t.bob,"accept",text=glyph*290)
+                      report=dict(next_action="Run tests",wake_reason="When ready",evidence_outstanding="Log",
+                                  blockers=f"Runner {i}",intervention=dict(when="Now",requested=True))
+                      self.wake(t.bob,"update_continue",text=dict(body=glyph*290,progress=report))
+                      requests[key]=t.worker(t.bob)["own_help_id"]
+                      self.wake(t.bob)
+                      self.wake(t.bob,expect="waiting")
+                  answers={}
+                  for i,(key,event) in enumerate(requests.items()):
+                      ident=t.post(t.ada,dict(kind="record",target=key,reply_to_help=event,
+                          title=f"Runner {i} "+glyph*90,body=glyph*790))
+                      answers[ident]=key
+                  for i in range(10):
+                      t.post(t.aster,dict(kind="record",target=next(iter(requests)),title=f"General {i} "+glyph*90,body=glyph*790))
+                  seen=set()
+                  selected=[]
+                  metrics=[]
+                  original=initiative._window
+                  def window(*args,**kwargs):
+                      value=original(*args,**kwargs)
+                      selected.append([r["id"] for r in value])
+                      return value
+                  for i in range(10):
+                      selected.clear()
+                      with patch.object(initiative,"_window",side_effect=window):
+                          state=self.wake(t.bob,expect=None)
+                      if state=="waiting": break
+                      self.assertEqual(state,"ready")
+                      packet,menu=self.prompts[-1]
+                      rows=packet["records"]
+                      visible=[r["id"] for r in rows]
+                      byte_count=len(initiative.encode(packet).encode())
+                      self.assertLessEqual(len(visible),9)
+                      self.assertLessEqual(byte_count,64000)
+                      for answer in set(visible)&set(answers)-seen:
+                          parent=answers[answer]
+                          self.assertIn(parent,visible)
+                          self.assertLess(visible.index(parent),visible.index(answer))
+                          self.assertIn(f"submit_{parent}",menu)
+                          seen.add(answer)
+                      metrics.append(dict(bytes=byte_count,selected=len(selected[0]),visible=len(visible),seen=len(seen)))
+                  print("R5_LARGE_PARENT_WINDOWS",metrics,"state",state,flush=True)
+                  self.assertEqual(seen,set(answers))
+                  self.assertEqual(state,"waiting")
+                  self.wake(t.bob,expect="waiting")
+          CASE5
+          test "$(git hash-object signed_large_parent.py)" = 8347465953358e80f516d4c3ba68baa1b99d5aa4
+          git add signed_large_parent.py
+          test -z "$(git diff --name-only)"
+          test -z "$(git ls-files --others --exclude-standard)"
+          expected=$(git write-tree)
+          echo QUAL_OVERLAY_TREE "$LANE" "$expected"
+          cd "$work"
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo create_main_cluster = false | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          lanes={"baseline":[["signed_parallel_help.ParallelHelp",10],["signed_combined_role.CombinedRole",2],["signed_team_queue.TeamQueue",2]],"focal":[["signed_parallel_help.ParallelHelp",10],["signed_combined_role.CombinedRole",2],["signed_team_queue.TeamQueue",2]],"extra":[["signed_exact_settlement.ExactSettlement",2]],"large":[["signed_large_parent.LargePublicHelp",1]],"prior":[["tests.test_initiative_notice_settlement",43],["tests.test_task_help_context.SignedHelp",6],["tests.test_task_help_context.MultipleSignedHelp",23]]}
+          assert sum(n for _,n in lanes["baseline"])==14 and sum(n for _,n in lanes["focal"])==14
+          cases=lanes[os.environ["LANE"]]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          assert suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          def flat(suite):
+              for case in suite:
+                  if isinstance(case,unittest.TestSuite): yield from flat(case)
+                  else: yield case.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids)),(name,ids)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          if os.environ["LANE"]=="baseline":
+              expected={"signed_parallel_help.ParallelHelp": {"test_dense_public","test_dense_public_reverse",
+                       "test_public_submit_both","test_public_submit_both_reverse","test_short_submit_both"},
+                       "signed_combined_role.CombinedRole": {"test_approve_teammate","test_help_teammate"},
+                       "signed_team_queue.TeamQueue":set()}[name]
+              assert not result.errors,(result.errors,result.failures)
+              actual={test.id().rsplit(".",1)[-1] for test,trace in result.failures}
+              assert actual==expected,(actual,expected,result.failures)
+              print("QUAL_EXPECTED_BASELINE",name,count,len(expected),flush=True)
+          else:
+              assert result.wasSuccessful(),(result.failures,result.errors)
+              print("QUAL_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          test -z "$(git diff --name-only)"
+          test "$(git hash-object tests/test_task_help_context.py)" = c7a17a5232fd00d94a60b3e874465fda13a5c29a
+          test -z "$(git ls-files --others --exclude-standard)"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$expected" bash "$work/run-local.sh"
