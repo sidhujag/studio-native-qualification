@@ -1,0 +1,112 @@
+name: "Studio standalone current export and wheel"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-2033-current-export.yml']
+permissions:
+  contents: read
+jobs:
+  actual-export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      STUDIO_QUAL_HEAD: 'adbc4193500e0426007d52aa48d898341859f115'
+      STUDIO_QUAL_TREE: 'bb2e2893d985ab1fc7bd9ca0aabc2fd845fc470f'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact current export outside checkout, no provider or Docker daemon
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-worker-export.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          test -z "$(git -C source status --porcelain)"
+          while read -r sha path; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          82e00fce12196386b18ce32081c446208088a750 ops/agent/Dockerfile.dockerignore
+          fa15b6e28f36e0a373a1201053dc03a8a83ccbd9 tests/test_agent_export.py
+          2a3c6e9a90f9d3160f05b181660739903a753dca ops/agent/export.py
+          81809565fde5389b4789af773d59e204a504431f ops/agent/Dockerfile
+          d5ddeee59f2f454c7c98503b81fb5d0e4f8dc66f ops/agent/worker_host.py
+          dee0c43907acec0294442b877b5c552dbc0600b6 pyproject.toml
+          909f05e509e05f2d721732f593ef8d8092ad2a78 LICENSE
+          7022e96aacf227def64bbc534adcd73ae131ef9a studio/agent.py
+          f79a497c4915a0705af3c5ff31351f0c38f1fae0 studio/sdk.py
+          19ec009af9fdb7be485d9c24237c22f058f805f8 studio/agent_files.py
+          5af5638f37c6b241a2e13248a50869fa4535348b studio/agent_semantic.py
+          cfabed5dff3c0161dbcc78b8ea59977c5fc6929f studio/agent_shared_files.py
+          4b177b76a169f8938fd035e8383830d120516f64 studio/client_files.py
+          f845b99174c247f2feaea121fb3cf6fb9f222149 studio/agent_inference.py
+          4f0aef03d40f28c76d56bdb2c4acd104f6013ea9 studio/agent_iterative.py
+          1c0a5dc1813c4f077830a0043d49789023b20d27 studio/agent_arrival.py
+          efe5ccba899a3f7fb368a15ab739373530ca4a29 studio/agent_messages.py
+          ef1bef0fb7982d9f0627dac2eaf4104f39490229 studio/agent_local_effects.py
+          a7fff7017446d580ad52144490cccaca126f0775 docs/agent-startup.md
+          70b8d3cada8e4060ddfdacb3b94858d37010d83c docs/agent-sdk.md
+          PINS
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-export.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          export PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import unittest
+          from importlib.metadata import version
+          assert int(version("setuptools").split(".")[0]) >= 77
+          assert version("pip")=="26.3.1"
+          suite=unittest.defaultTestLoader.loadTestsFromName("tests.test_agent_export.Export")
+          assert suite.countTestCases()==19
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==19 and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.errors,result.failures)
+          print("QUAL_EXPORT_PASS",result.testsRun,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$STUDIO_QUAL_TREE"
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          echo "QUAL_EXPORT_DONE $STUDIO_QUAL_HEAD"
+          SH
+          bash -n "$work/run-export.sh"
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" bash "$work/run-export.sh" | tee "$RUNNER_TEMP/studio-export.log"
+          grep -Fx 'QUAL_EXPORT_PASS 19' "$RUNNER_TEMP/studio-export.log"
+          grep -Fx "QUAL_EXPORT_DONE $STUDIO_QUAL_HEAD" "$RUNNER_TEMP/studio-export.log"
