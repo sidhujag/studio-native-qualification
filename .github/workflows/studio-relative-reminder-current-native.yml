@@ -30,8 +30,8 @@ jobs:
           cd "$work"
           git init source
           git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
-          STUDIO_QUAL_HEAD=59a8d55509e13ae88ca28cd10edd94a5e2d9f2e5
-          STUDIO_QUAL_TREE=8713d8f84a9831f000bd6e5db8f19a2bab514482
+          STUDIO_QUAL_HEAD=0816c3efe5d144557f0559d0c8daa839f077b83b
+          STUDIO_QUAL_TREE=8a8bf4b5e6ea46d183a009de6310ecc55da9b0fd
           expected="$STUDIO_QUAL_TREE"
           GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
           git -C source checkout --detach FETCH_HEAD
@@ -41,7 +41,7 @@ jobs:
           cat > "$pins" <<'PINS'
           studio/agent_reminders.py c44d576d20a20c7fc0b9f7d5d158cb73818e1528
           studio/agent_live_sdk.py c6f31778c1b2edb006655ad93002185dc556a815
-          studio/agent_live.py f4b7a3bc645f4cfc6b5d9ae444f2d64618004b06
+          studio/agent_live.py 8dcbcd3730758b72379c7cb798473b6a609dda3f
           studio/agent_inference.py 5c8f5c18d8f1d171b9344148879b274406b43b64
           studio/agent_models.py eb61ba45b7b678ee140bd575fdf632a2129c7124
           studio/agent_local_effects.py 4984b323b314e919377034adf859797e7a496891
@@ -60,7 +60,7 @@ jobs:
           tests/native_pg_fixture.py fc693e8c760c9a039910169516db4874c5902ef2
           tests/borrowed_fixture.py 1150cfa0b2436f22a2fd49854be2ad0ca1750d9f
           docs/agent-decisions.md 8908049919b24805d02ab8d454307017761b4966
-          tests/test_agent_memory_parallel.py abeb6519a97576b57a6c1e592865750b38bf43bc
+          tests/test_agent_memory_parallel.py 0475b85c56f474e6e8a49b7027104faa7fe1bf9b
           tests/test_agent_native_ordinary.py d8a547757eb9aa7476c0bff471b448e84c3c33bc
           tests/test_agent_mail_preamble.py 7f18b6e3f58c6b0e6eaff0aa0ba4f69be70e78ac
           tests/test_agent_mail_local_result.py 788164f91376016e8865286157494e5cfe55d63e
