@@ -1,0 +1,183 @@
+name: "Studio exact signed native cancellation and receipt order"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-2028-current-ce68a00-tagged-signed-native.yml']
+permissions:
+  contents: read
+env:
+  STUDIO_QUAL_HEAD: ce68a00d17804c57f76beadde10054683eb20e81
+  STUDIO_QUAL_TREE: be04a4b11cbf5a508eee7fb90012c37ec447fb1f
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [private-tagged, meet-tagged]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact permanent source and native tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "$(uname -m)" = x86_64
+          . /etc/os-release
+          test "$VERSION_CODENAME" = noble
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio-ci-local-reminder.XXXXXX)
+          cd "$work"
+          # Public candidate source pinned by commit, tree and relevant blobs.
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "ce68a00d17804c57f76beadde10054683eb20e81"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "be04a4b11cbf5a508eee7fb90012c37ec447fb1f"
+          test -z "$(git -C source status --porcelain)"
+          EXPECTED_TREE=be04a4b11cbf5a508eee7fb90012c37ec447fb1f
+          while read -r sha path; do
+            test "$(git -C source hash-object "$path")" = "$sha"
+          done <<'PINS'
+          bf26966a54b17549af87c88626320fd8e8e9392b tests/test_agent_recent_private.py
+          a07453be3f2c28d622b113eecc33ec6bfde37bc0 tests/test_agent_call_memory.py
+          e33be4345f1cf05348e594d62ff7fc4a780b4453 tests/test_meet_local_recall.py
+          4c28444bfbad1389e32286b6219f9cfa47790e83 tests/test_agent_live_sdk.py
+          565b5695f713390cc340c65bf6080e5227f5d806 tests/test_agent_live.py
+          9c27d13a00994b7463f6e7878046a130e3c002e2 tests/test_agent_practice_history_provenance.py
+          87cd04ab02863a1e57a502505a95132b9bda0a54 studio/agent_live_sdk.py
+          0d300950361d16f0be5c6b4bf0aae9c2c354afae studio/agent_call_memory.py
+          c19d1638d6023bf8fe9223dd550e36363af9b29c studio/agent_live.py
+          9408eda612f6cbce3d213517a59708172cab6dfd studio/agent_context.py
+          03061fb2b15b12284ddaaaff73fe3e42460013bf studio/agent_studio_turn.py
+          22d7345277c2af9a161b4625c2bdab63f43fd1b7 tests/received_speech_fixture.py
+          5af5638f37c6b241a2e13248a50869fa4535348b studio/agent_semantic.py
+          f845b99174c247f2feaea121fb3cf6fb9f222149 studio/agent_inference.py
+          19ec009af9fdb7be485d9c24237c22f058f805f8 studio/agent_files.py
+          5bc3500ab89e4727a349247b79c8bfeeb2f5e2a7 tests/test_live_serial.py
+          PINS
+          test "$(git -C source write-tree)" = "$EXPECTED_TREE"
+          echo "QUAL_PREPARED_SPOKEN_TREE $EXPECTED_TREE"
+          printf '%s' 'IiIiUmVhbCBzaWduZWQgU0RLIGFuZCByZWxheSBjYW5jZWxsYXRpb24gb3JkZXJpbmcsIG5vIGxpdmUgcHJvdmlkZXIuIiIiCmltcG9ydCBhc3luY2lvCmltcG9ydCBqc29uCmZyb20gdGhyZWFkaW5nIGltcG9ydCBFdmVudApmcm9tIHR5cGVzIGltcG9ydCBTaW1wbGVOYW1lc3BhY2UgYXMgTlMKCmZyb20gc3R1ZGlvIGltcG9ydCBhZ2VudF9hbmFtLCBhZ2VudF9saXZlX3Nkawpmcm9tIHRlc3RzLnRlc3RfYWdlbnRfbGl2ZSBpbXBvcnQgTmF0aXZlQWNxdWlzaXRpb24KZnJvbSB0ZXN0cy50ZXN0X2xpdmVfc2VyaWFsIGltcG9ydCBTb2NrZXQKCgpjbGFzcyBUYWdnZWRTb2NrZXQoU29ja2V0KToKICAgICIiIlVzZSB0aGUgYWN0dWFsIHJlbmRlcmVyIHR1cm4vYWRtaXNzaW9uIG1ldGhvZHMgb24gYSBzeW50aGV0aWMgc29ja2V0LiIiIgogICAgdG9vbF9jdXJyZW50PWFnZW50X2FuYW0uQ29udmVyc2F0aW9uLnRvb2xfY3VycmVudAogICAgZGlzY2FyZF90b29sPWFnZW50X2FuYW0uQ29udmVyc2F0aW9uLmRpc2NhcmRfdG9vbAogICAgc2VuZF9jdXJyZW50X3Rvb2w9YWdlbnRfYW5hbS5Db252ZXJzYXRpb24uc2VuZF9jdXJyZW50X3Rvb2wKICAgIF9yZXBseV9jdXJyZW50PWFnZW50X2FuYW0uQ29udmVyc2F0aW9uLl9yZXBseV9jdXJyZW50CgogICAgZGVmIF9faW5pdF9fKHNlbGYpOgogICAgICAgIHN1cGVyKCkuX19pbml0X18oKQogICAgICAgIHNlbGYudHVybj0xCiAgICAgICAgc2VsZi5jYWxscz17fQogICAgICAgIHNlbGYucHJpdmF0ZV90b29scz1zZXQoKQogICAgICAgIHNlbGYuY2xvc2luZz1GYWxzZQogICAgICAgIHNlbGYuc3BlYWtlcj1OUyhtZWRpYV9zdG9wcGVkPUZhbHNlKQoKICAgIGFzeW5jIGRlZiBzZW5kKHNlbGYsZXZlbnQpOgogICAgICAgIGlmIGV2ZW50WyJ0eXBlIl09PSJyZXNwb25zZS5pdGVtLmNyZWF0ZSI6CiAgICAgICAgICAgIGtleT1ldmVudFsiaXRlbSJdWyJjYWxsX2lkIl0KICAgICAgICAgICAgaWYgbm90IHNlbGYudG9vbF9jdXJyZW50KGtleSk6CiAgICAgICAgICAgICAgICByZXR1cm4gRmFsc2UKICAgICAgICAgICAgc2VsZi5jYWxscy5wb3Aoa2V5KQogICAgICAgIGF3YWl0IHN1cGVyKCkuc2VuZChldmVudCkKICAgICAgICByZXR1cm4gVHJ1ZQoKCmNsYXNzIENhbmNlbGxlZE5hdGl2ZVJlYWQoTmF0aXZlQWNxdWlzaXRpb24pOgogICAgZGVmIHByb2JlKHNlbGYsY2hhbm5lbCx0YWdnZWQscmVhc29uLHN0YWdlKToKICAgICAgICBjYWxsPXNlbGYubGl2ZS5vcGVuKGNoYW5uZWwpCiAgICAgICAgc2VsZi5saXZlLm91dHNpZGUoY2FsbC50aWNrZXQsc3RhdGU9ImxpdmUiLHNlY29uZHM9MCxjaGFubmVsPWNoYW5uZWwpCiAgICAgICAgcmVhZGVyPWNhbGwubmF0aXZlX3JlYWRlcigpCiAgICAgICAgc2VsZi5hc3NlcnRJc05vdE5vbmUocmVhZGVyKQogICAgICAgIHNlbGYuYWRkQ2xlYW51cChyZWFkZXIuY2xvc2UpCiAgICAgICAgcmVzdWx0PXJlYWRlci5jaG9vc2UoImNhdGFsb2ciLCJjYXRhbG9nIikKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJlc3VsdFsic3RhdGUiXSwicmVhZCIpCiAgICAgICAgcmVhZGVyLmZpbmlzaF9kZWxpdmVyeSgiY2F0YWxvZyIsVHJ1ZSkKICAgICAgICBhcHAsPVt2IGZvciB2IGluIHJlc3VsdFsiY2hvaWNlcyJdIGlmIHZbIm5hbWUiXT09Imluc3BlY3RfYXBwIl0KICAgICAgICByZXN1bHQ9cmVhZGVyLmNob29zZShhcHBbImlkIl0sImFwcCIpCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChyZXN1bHRbInN0YXRlIl0sInJlYWQiKQogICAgICAgIHJlYWRlci5maW5pc2hfZGVsaXZlcnkoImFwcCIsVHJ1ZSkKICAgICAgICBkZXNjcmliZSw9W3YgZm9yIHYgaW4gcmVzdWx0WyJjaG9pY2VzIl0gaWYgdlsibmFtZSJdPT0iaW5zcGVjdF9vcGVyYXRpb24iIGFuZCB2LmdldCgib3BlcmF0aW9uIik9PSJhY3F1aXJlX3Rvb2wiXQogICAgICAgIHJlc3VsdD1yZWFkZXIuY2hvb3NlKGRlc2NyaWJlWyJpZCJdLCJkZXNjcmliZSIpCiAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChyZXN1bHRbInN0YXRlIl0sInJlYWQiKQogICAgICAgIHJlYWRlci5maW5pc2hfZGVsaXZlcnkoImRlc2NyaWJlIixUcnVlKQogICAgICAgIHNlbGVjdGVkLD1bdiBmb3IgdiBpbiByZXN1bHRbImNob2ljZXMiXSBpZiB2WyJuYW1lIl09PSJhY3F1aXJlX3Rvb2wiXQogICAgICAgIGdyYW50LD1zZWxlY3RlZFsiY29udHJhY3QiXVsicHJvcGVydGllcyJdWyJncmFudCJdWyJlbnVtIl0KICAgICAgICBhcmdzPWRpY3QoY2hvaWNlPXNlbGVjdGVkWyJpZCJdLGFyZ3VtZW50cz1qc29uLmR1bXBzKGRpY3QoZ3JhbnQ9Z3JhbnQsdGFyZ2V0PXNlbGYucmVsZWFzZSwKICAgICAgICAgICAgICAgICAgcHVycG9zZT0iSW5zcGVjdCBzZWxlY3RlZCBhcHByb3ZlZCBtZXRob2QuIikpKQogICAgICAgIGVudGVyZWQscmVsZWFzZT1FdmVudCgpLEV2ZW50KCkKICAgICAgICBvcmlnaW5hbD1yZWFkZXIud2lyZQogICAgICAgIGhlbGQ9RmFsc2UKICAgICAgICBkZWYgd2lyZShwYWNrZXQpOgogICAgICAgICAgICBub25sb2NhbCBoZWxkCiAgICAgICAgICAgIHJlc3VsdD1vcmlnaW5hbChwYWNrZXQpCiAgICAgICAgICAgIGlmIChub3QgaGVsZCBhbmQgcGFja2V0WyJhY3Rpb24iXT09ImFwcHMiIGFuZAogICAgICAgICAgICAgICAgICAgIHBhY2tldFsiZGF0YSJdLmdldCgiYWN0aW9uIik9PSgiZGVzY3JpYmUiIGlmIHN0YWdlPT0icGVuZGluZyIgZWxzZSAiY2FsbCIpIGFuZAogICAgICAgICAgICAgICAgICAgIHBhY2tldFsiZGF0YSJdLmdldCgidG9vbCIpPT0iYWNxdWlyZV90b29sIik6CiAgICAgICAgICAgICAgICBoZWxkPVRydWUKICAgICAgICAgICAgICAgIGVudGVyZWQuc2V0KCkKICAgICAgICAgICAgICAgIGlmIG5vdCByZWxlYXNlLndhaXQoOCk6CiAgICAgICAgICAgICAgICAgICAgcmFpc2UgVGltZW91dEVycm9yKCJSZWFkIG5vdCByZWxlYXNlZCIpCiAgICAgICAgICAgIHJldHVybiByZXN1bHQKICAgICAgICB3aXJlLnN0dWRpb19vcmlnaW49b3JpZ2luYWwuc3R1ZGlvX29yaWdpbgogICAgICAgIHJlYWRlci53aXJlPXdpcmUKICAgICAgICBzb2NrZXQ9VGFnZ2VkU29ja2V0KCkgaWYgdGFnZ2VkIGVsc2UgU29ja2V0KCkKICAgICAgICByZWxheT1hZ2VudF9saXZlX3Nkay5fUmVsYXkoY2FsbCxzb2NrZXQsTm9uZSx7InN0dWRpb19uYXRpdmUifSwibmF0aXZlLWNhbmNlbCIsd29ya2VyPW9iamVjdCgpLG5hdGl2ZT1yZWFkZXIpCiAgICAgICAgd2l0aCBzZWxmLmYuZGIoKSBhcyBkYjoKICAgICAgICAgICAgYmVmb3JlPWRiLmV4ZWN1dGUoIlNFTEVDVCBjb3VudCgqKSBGUk9NIG9yZ19wZWVyX3VzZSBXSEVSRSByZXNvdXJjZT0ndG9vbHMnIikuZmV0Y2hvbmUoKVswXQogICAgICAgIHBhY2tldHM9bGVuKHNlbGYuc2lnbmVkKQogICAgICAgIGRlZiBjb21tYW5kKGtleSx0dXJuKToKICAgICAgICAgICAgZXZlbnQ9TlModHlwZT0icmVzcG9uc2UuZXZlbnQiLGV2ZW50PWRpY3QodHlwZT0icmVzcG9uc2Uub3V0cHV0X2l0ZW0uZG9uZSIsCiAgICAgICAgICAgICAgICBpdGVtPWRpY3QodHlwZT0iZnVuY3Rpb25fY2FsbCIsbmFtZT0ic3R1ZGlvX25hdGl2ZSIsY2FsbF9pZD1rZXksYXJndW1lbnRzPWpzb24uZHVtcHMoYXJncykpKSkKICAgICAgICAgICAgaWYgdGFnZ2VkOgogICAgICAgICAgICAgICAgZXZlbnQub3JpZ2luX3R1cm49dHVybgogICAgICAgICAgICAgICAgc29ja2V0LmNhbGxzW2tleV09KHR1cm4sZXZlbnQuZXZlbnRbIml0ZW0iXSkKICAgICAgICAgICAgcmV0dXJuIGV2ZW50CgogICAgICAgIGFzeW5jIGRlZiBleGVyY2lzZSgpOgogICAgICAgICAgICBhc3luYyBkZWYgZXZlbnRzKCk6CiAgICAgICAgICAgICAgICB5aWVsZCBjb21tYW5kKCJvbGQiLDEpCiAgICAgICAgICAgICAgICBzZWxmLmFzc2VydFRydWUoYXdhaXQgYXN5bmNpby50b190aHJlYWQoZW50ZXJlZC53YWl0LDMpKQogICAgICAgICAgICAgICAgc2VsZi5hc3NlcnRUcnVlKHJlbGF5LnNlZW5bIm9sZCJdLnN0YXJ0ZWQpCiAgICAgICAgICAgICAgICBpZiByZWFzb24hPSJyZXBsYWNlbWVudCI6CiAgICAgICAgICAgICAgICAgICAgZW5kZWQ9TlModHlwZT0icmVzcG9uc2UuZXZlbnQiLGV2ZW50PWRpY3QodHlwZT1yZWFzb24scmVzcG9uc2U9ZGljdChpZD0iZmlyc3QiKSkpCiAgICAgICAgICAgICAgICAgICAgaWYgdGFnZ2VkOmVuZGVkLm9yaWdpbl90dXJuPTEKICAgICAgICAgICAgICAgICAgICB5aWVsZCBlbmRlZAogICAgICAgICAgICAgICAgICAgIHNlbGYuYXNzZXJ0Tm90SW4oIm9sZCIscmVsYXkucGVuZGluZykKICAgICAgICAgICAgICAgIGlmIHRhZ2dlZDpzb2NrZXQudHVybj0yCiAgICAgICAgICAgICAgICB5aWVsZCBjb21tYW5kKCJmcmVzaCIsMikKICAgICAgICAgICAgICAgIHNlbGYuYXNzZXJ0Tm90SW4oIm9sZCIscmVsYXkucGVuZGluZykKICAgICAgICAgICAgICAgIHNlbGYuYXNzZXJ0RmFsc2UocmVhZGVyLnN0b3BwZWQuaXNfc2V0KCkpCiAgICAgICAgICAgICAgICByZWxlYXNlLnNldCgpCiAgICAgICAgICAgIHRyeToKICAgICAgICAgICAgICAgIGF3YWl0IHJlbGF5Ll9yZWFkKGV2ZW50cygpLE5vbmUpCiAgICAgICAgICAgICAgICBhd2FpdCBhc3luY2lvLndhaXRfZm9yKHJlbGF5Ll9uYXRpdmVfdGFzayw1KQogICAgICAgICAgICBmaW5hbGx5OgogICAgICAgICAgICAgICAgcmVsZWFzZS5zZXQoKQogICAgICAgICAgICBzZWxmLmFzc2VydEZhbHNlKHJlbGF5LnBlbmRpbmcpCiAgICAgICAgYXN5bmNpby5ydW4oZXhlcmNpc2UoKSkKICAgICAgICBzZW50PVtlWyJpdGVtIl0gZm9yIGUgaW4gc29ja2V0LnNlbnQgaWYgZVsidHlwZSJdPT0icmVzcG9uc2UuaXRlbS5jcmVhdGUiXQogICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwoW2VbImNhbGxfaWQiXSBmb3IgZSBpbiBzZW50XSxbImZyZXNoIl0pCiAgICAgICAgYW5zd2VyPWpzb24ubG9hZHMoc2VudFswXVsib3V0cHV0Il0pCiAgICAgICAgYWNxdWlyZWQ9W3AgZm9yIHAgaW4gc2VsZi5zaWduZWRbcGFja2V0czpdIGlmIHBbImRhdGEiXS5nZXQoImFjdGlvbiIpPT0iY2FsbCIgYW5kIHBbImRhdGEiXS5nZXQoInRvb2wiKT09ImFjcXVpcmVfdG9vbCJdCiAgICAgICAgd2l0aCBzZWxmLmYuZGIoKSBhcyBkYjoKICAgICAgICAgICAgYWZ0ZXI9ZGIuZXhlY3V0ZSgiU0VMRUNUIGNvdW50KCopIEZST00gb3JnX3BlZXJfdXNlIFdIRVJFIHJlc291cmNlPSd0b29scyciKS5mZXRjaG9uZSgpWzBdCiAgICAgICAgcHJpbnQoIk5BVElWRV9DQU5DRUwiLGNoYW5uZWwsdGFnZ2VkLHJlYXNvbixzdGFnZSwiZnJlc2giLGFuc3dlci5nZXQoInN0YXRlIiksImFjcXVpcmVkIixsZW4oYWNxdWlyZWQpLAogICAgICAgICAgICAgICJ1c2VfZGVsdGEiLGFmdGVyLWJlZm9yZSwicmVjb3JkcyIsW3JbImNhbGxfaWQiXSBmb3IgciBpbiByZWFkZXIucmVjb3Jkc10sZmx1c2g9VHJ1ZSkKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKGxlbihhY3F1aXJlZCksMSkKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKGFmdGVyLGJlZm9yZSsxKQogICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwoW3JbImNhbGxfaWQiXSBmb3IgciBpbiByZWFkZXIucmVjb3Jkc10sWyJjYXRhbG9nIiwiYXBwIiwiZGVzY3JpYmUiLAogICAgICAgICAgICAgICAgICAgICAgICAgImZyZXNoIiBpZiBzdGFnZT09InBlbmRpbmciIGVsc2UgIm9sZCJdKQogICAgICAgIHNlbGYuYXNzZXJ0RXF1YWwoYW5zd2VyWyJzdGF0ZSJdLCJyZWFkIiBpZiBzdGFnZT09InBlbmRpbmciIGVsc2UgInVuYXZhaWxhYmxlIikKICAgICAgICBzZWxmLmFzc2VydEVxdWFsKHJlYWRlci5zZWxlY3RlZF9yZXN1bHRzKHsib2xkIn0pLHt9KQogICAgICAgIHNlbGYuYXNzZXJ0RmFsc2UocmVhZGVyLnN0b3BwZWQuaXNfc2V0KCkpCiAgICAgICAgaWYgdGFnZ2VkOgogICAgICAgICAgICBzZWxmLmFzc2VydEZhbHNlKHNvY2tldC5jYWxscykKICAgICAgICAgICAgc2VsZi5hc3NlcnRFcXVhbChzb2NrZXQucHJpdmF0ZV90b29scyx7ImZyZXNoIn0pCiAgICAgICAgY2FsbC5zZXR0bGUoeyJzZWNvbmRzIjoxfSxmaW5hbD1UcnVlKQoKICAgIGRlZiB0ZXN0X3ByaXZhdGVfdW50YWdnZWRfcmVwbGFjZW1lbnRfcGVuZGluZyhzZWxmKToKICAgICAgICBzZWxmLnByb2JlKCJTdHVkaW8gY2FsbCIsRmFsc2UsInJlcGxhY2VtZW50IiwicGVuZGluZyIpCgogICAgZGVmIHRlc3RfcHJpdmF0ZV91bnRhZ2dlZF9yZXBsYWNlbWVudF9hdHRlbXB0ZWQoc2VsZik6CiAgICAgICAgc2VsZi5wcm9iZSgiU3R1ZGlvIGNhbGwiLEZhbHNlLCJyZXBsYWNlbWVudCIsImF0dGVtcHRlZCIpCgogICAgZGVmIHRlc3RfcHJpdmF0ZV91bnRhZ2dlZF9yZXNwb25zZV9mYWlsZWRfcGVuZGluZyhzZWxmKToKICAgICAgICBzZWxmLnByb2JlKCJTdHVkaW8gY2FsbCIsRmFsc2UsInJlc3BvbnNlLmZhaWxlZCIsInBlbmRpbmciKQoKICAgIGRlZiB0ZXN0X3ByaXZhdGVfdW50YWdnZWRfcmVzcG9uc2VfZmFpbGVkX2F0dGVtcHRlZChzZWxmKToKICAgICAgICBzZWxmLnByb2JlKCJTdHVkaW8gY2FsbCIsRmFsc2UsInJlc3BvbnNlLmZhaWxlZCIsImF0dGVtcHRlZCIpCgogICAgZGVmIHRlc3RfcHJpdmF0ZV91bnRhZ2dlZF9yZXNwb25zZV9pbmNvbXBsZXRlX3BlbmRpbmcoc2VsZik6CiAgICAgICAgc2VsZi5wcm9iZSgiU3R1ZGlvIGNhbGwiLEZhbHNlLCJyZXNwb25zZS5pbmNvbXBsZXRlIiwicGVuZGluZyIpCgogICAgZGVmIHRlc3RfcHJpdmF0ZV91bnRhZ2dlZF9yZXNwb25zZV9pbmNvbXBsZXRlX2F0dGVtcHRlZChzZWxmKToKICAgICAgICBzZWxmLnByb2JlKCJTdHVkaW8gY2FsbCIsRmFsc2UsInJlc3BvbnNlLmluY29tcGxldGUiLCJhdHRlbXB0ZWQiKQoKICAgIGRlZiB0ZXN0X3ByaXZhdGVfdGFnZ2VkX3JlcGxhY2VtZW50X3BlbmRpbmcoc2VsZik6CiAgICAgICAgc2VsZi5wcm9iZSgiU3R1ZGlvIGNhbGwiLFRydWUsInJlcGxhY2VtZW50IiwicGVuZGluZyIpCgogICAgZGVmIHRlc3RfcHJpdmF0ZV90YWdnZWRfcmVwbGFjZW1lbnRfYXR0ZW1wdGVkKHNlbGYpOgogICAgICAgIHNlbGYucHJvYmUoIlN0dWRpbyBjYWxsIixUcnVlLCJyZXBsYWNlbWVudCIsImF0dGVtcHRlZCIpCgogICAgZGVmIHRlc3RfcHJpdmF0ZV90YWdnZWRfcmVzcG9uc2VfZmFpbGVkX3BlbmRpbmcoc2VsZik6CiAgICAgICAgc2VsZi5wcm9iZSgiU3R1ZGlvIGNhbGwiLFRydWUsInJlc3BvbnNlLmZhaWxlZCIsInBlbmRpbmciKQoKICAgIGRlZiB0ZXN0X3ByaXZhdGVfdGFnZ2VkX3Jlc3BvbnNlX2ZhaWxlZF9hdHRlbXB0ZWQoc2VsZik6CiAgICAgICAgc2VsZi5wcm9iZSgiU3R1ZGlvIGNhbGwiLFRydWUsInJlc3BvbnNlLmZhaWxlZCIsImF0dGVtcHRlZCIpCgogICAgZGVmIHRlc3RfcHJpdmF0ZV90YWdnZWRfcmVzcG9uc2VfaW5jb21wbGV0ZV9wZW5kaW5nKHNlbGYpOgogICAgICAgIHNlbGYucHJvYmUoIlN0dWRpbyBjYWxsIixUcnVlLCJyZXNwb25zZS5pbmNvbXBsZXRlIiwicGVuZGluZyIpCgogICAgZGVmIHRlc3RfcHJpdmF0ZV90YWdnZWRfcmVzcG9uc2VfaW5jb21wbGV0ZV9hdHRlbXB0ZWQoc2VsZik6CiAgICAgICAgc2VsZi5wcm9iZSgiU3R1ZGlvIGNhbGwiLFRydWUsInJlc3BvbnNlLmluY29tcGxldGUiLCJhdHRlbXB0ZWQiKQoKICAgIGRlZiB0ZXN0X21lZXRfdW50YWdnZWRfcmVwbGFjZW1lbnRfcGVuZGluZyhzZWxmKToKICAgICAgICBzZWxmLnByb2JlKCJNZWV0IixGYWxzZSwicmVwbGFjZW1lbnQiLCJwZW5kaW5nIikKCiAgICBkZWYgdGVzdF9tZWV0X3VudGFnZ2VkX3JlcGxhY2VtZW50X2F0dGVtcHRlZChzZWxmKToKICAgICAgICBzZWxmLnByb2JlKCJNZWV0IixGYWxzZSwicmVwbGFjZW1lbnQiLCJhdHRlbXB0ZWQiKQoKICAgIGRlZiB0ZXN0X21lZXRfdW50YWdnZWRfcmVzcG9uc2VfZmFpbGVkX3BlbmRpbmcoc2VsZik6CiAgICAgICAgc2VsZi5wcm9iZSgiTWVldCIsRmFsc2UsInJlc3BvbnNlLmZhaWxlZCIsInBlbmRpbmciKQoKICAgIGRlZiB0ZXN0X21lZXRfdW50YWdnZWRfcmVzcG9uc2VfZmFpbGVkX2F0dGVtcHRlZChzZWxmKToKICAgICAgICBzZWxmLnByb2JlKCJNZWV0IixGYWxzZSwicmVzcG9uc2UuZmFpbGVkIiwiYXR0ZW1wdGVkIikKCiAgICBkZWYgdGVzdF9tZWV0X3VudGFnZ2VkX3Jlc3BvbnNlX2luY29tcGxldGVfcGVuZGluZyhzZWxmKToKICAgICAgICBzZWxmLnByb2JlKCJNZWV0IixGYWxzZSwicmVzcG9uc2UuaW5jb21wbGV0ZSIsInBlbmRpbmciKQoKICAgIGRlZiB0ZXN0X21lZXRfdW50YWdnZWRfcmVzcG9uc2VfaW5jb21wbGV0ZV9hdHRlbXB0ZWQoc2VsZik6CiAgICAgICAgc2VsZi5wcm9iZSgiTWVldCIsRmFsc2UsInJlc3BvbnNlLmluY29tcGxldGUiLCJhdHRlbXB0ZWQiKQoKICAgIGRlZiB0ZXN0X21lZXRfdGFnZ2VkX3JlcGxhY2VtZW50X3BlbmRpbmcoc2VsZik6CiAgICAgICAgc2VsZi5wcm9iZSgiTWVldCIsVHJ1ZSwicmVwbGFjZW1lbnQiLCJwZW5kaW5nIikKCiAgICBkZWYgdGVzdF9tZWV0X3RhZ2dlZF9yZXBsYWNlbWVudF9hdHRlbXB0ZWQoc2VsZik6CiAgICAgICAgc2VsZi5wcm9iZSgiTWVldCIsVHJ1ZSwicmVwbGFjZW1lbnQiLCJhdHRlbXB0ZWQiKQoKICAgIGRlZiB0ZXN0X21lZXRfdGFnZ2VkX3Jlc3BvbnNlX2ZhaWxlZF9wZW5kaW5nKHNlbGYpOgogICAgICAgIHNlbGYucHJvYmUoIk1lZXQiLFRydWUsInJlc3BvbnNlLmZhaWxlZCIsInBlbmRpbmciKQoKICAgIGRlZiB0ZXN0X21lZXRfdGFnZ2VkX3Jlc3BvbnNlX2ZhaWxlZF9hdHRlbXB0ZWQoc2VsZik6CiAgICAgICAgc2VsZi5wcm9iZSgiTWVldCIsVHJ1ZSwicmVzcG9uc2UuZmFpbGVkIiwiYXR0ZW1wdGVkIikKCiAgICBkZWYgdGVzdF9tZWV0X3RhZ2dlZF9yZXNwb25zZV9pbmNvbXBsZXRlX3BlbmRpbmcoc2VsZik6CiAgICAgICAgc2VsZi5wcm9iZSgiTWVldCIsVHJ1ZSwicmVzcG9uc2UuaW5jb21wbGV0ZSIsInBlbmRpbmciKQoKICAgIGRlZiB0ZXN0X21lZXRfdGFnZ2VkX3Jlc3BvbnNlX2luY29tcGxldGVfYXR0ZW1wdGVkKHNlbGYpOgogICAgICAgIHNlbGYucHJvYmUoIk1lZXQiLFRydWUsInJlc3BvbnNlLmluY29tcGxldGUiLCJhdHRlbXB0ZWQiKQoK' | base64 --decode > source/tests/_untagged_native_cancel.py
+          test "$(git -C source hash-object tests/_untagged_native_cancel.py)" = eacec4214791d8f0110c34467a5191d83c7a7006
+          # Same signed PG19 packages and exact Python dependency lock as successful run 52808455634.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo 'create_main_cluster = false' | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          dpkg-query -W postgresql-19 postgresql-client-19 postgresql-19-pgvector
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          test "$("$UV" --version | awk '{print $2}')" = 0.13.15
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          # Candidate code only runs as this dedicated non-sudo account with a scrubbed
+          # environment. No runner credentials or Internet egress; local synthetic DB only.
+          chmod 0700 "$HOME"
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          import json
+          cases={"private-tagged":[["tests._untagged_native_cancel.CancelledNativeRead.test_private_tagged_replacement_pending",1],["tests._untagged_native_cancel.CancelledNativeRead.test_private_tagged_replacement_attempted",1],["tests._untagged_native_cancel.CancelledNativeRead.test_private_tagged_response_failed_pending",1],["tests._untagged_native_cancel.CancelledNativeRead.test_private_tagged_response_failed_attempted",1],["tests._untagged_native_cancel.CancelledNativeRead.test_private_tagged_response_incomplete_pending",1],["tests._untagged_native_cancel.CancelledNativeRead.test_private_tagged_response_incomplete_attempted",1]],"meet-tagged":[["tests._untagged_native_cancel.CancelledNativeRead.test_meet_tagged_replacement_pending",1],["tests._untagged_native_cancel.CancelledNativeRead.test_meet_tagged_replacement_attempted",1],["tests._untagged_native_cancel.CancelledNativeRead.test_meet_tagged_response_failed_pending",1],["tests._untagged_native_cancel.CancelledNativeRead.test_meet_tagged_response_failed_attempted",1],["tests._untagged_native_cancel.CancelledNativeRead.test_meet_tagged_response_incomplete_pending",1],["tests._untagged_native_cancel.CancelledNativeRead.test_meet_tagged_response_incomplete_attempted",1]]}[os.environ["LANE"]]
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          def flat(suite):
+              for test in suite:
+                  if isinstance(test,unittest.TestSuite): yield from flat(test)
+                  else: yield test.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids))==suite.countTestCases(),(name,ids,count)
+          assert all("_FailedTest" not in i for i in ids),ids
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_MODULE_PASS",name,count,flush=True)
+          """
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=True,timeout=900)
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --exit-code
+          rm tests/_untagged_native_cancel.py
+          test -z "$(git ls-files --others --exclude-standard)"
+          echo "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD"
+          SH
+          bash -n "$work/run-local.sh"
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$EXPECTED_TREE" bash "$work/run-local.sh" | tee "$RUNNER_TEMP/studio-qual-$LANE.log"
+          grep -Fx "QUAL_EXACT_DONE $LANE $STUDIO_QUAL_HEAD" "$RUNNER_TEMP/studio-qual-$LANE.log"
+          case "$LANE" in private-tagged|meet-tagged) total=6; groups=6;; *) exit 1;; esac
+          grep -Fx "QUAL_LANE_TOTAL $LANE $total 0" "$RUNNER_TEMP/studio-qual-$LANE.log"
+          test "$(grep -c '^QUAL_MODULE_PASS ' "$RUNNER_TEMP/studio-qual-$LANE.log")" = "$groups"
