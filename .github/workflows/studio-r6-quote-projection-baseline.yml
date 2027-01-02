@@ -1,0 +1,298 @@
+name: "Studio R6 exact quote projection HOLD witnesses"
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/studio-r6-quote-projection-baseline.yml']
+permissions:
+  contents: read
+jobs:
+  exact-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [witness]
+    env:
+      LANE: ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          ci="$PWD"
+          work=$(mktemp -d /tmp/studio.XXXXXX)
+          cd "$work"
+          git init source
+          git -C source remote add origin https://github.com/sidhujag/syscoin-education-studio.git
+          STUDIO_QUAL_HEAD=2f3d7bdcb216e271de5d66b29d3e36e9e7c3a26f
+          STUDIO_QUAL_TREE=332e492fb1be9308d307f7e5769d35c76850de4c
+          expected="$STUDIO_QUAL_TREE"
+          GIT_TERMINAL_PROMPT=0 git -C source fetch --no-tags --depth=1 origin "$STUDIO_QUAL_HEAD"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git -C source rev-parse 'HEAD^{tree}')" = "$STUDIO_QUAL_TREE"
+          pins=$(mktemp)
+          cat > "$pins" <<'PINS'
+          studio/agent_inference.py 1b75b61a65b6affe5170155b7d26273deca1325d
+          studio/agent_iterative.py 4b038f1ca3b05890b52b810c921e5aa1a3951ead
+          studio/agent_owned_actions.py 5f85fe0469c2ca8cc59706847f39aa797c84e51b
+          studio/agent_local.py 2e006bdfa99dbc2a07d6a7e4cfc1d7bb14e60e4d
+          studio/agent_image.py 8dde38f64ed4ab24e2612ad9ba890a5dddbe7ce0
+          studio/agent_assignment.py 9fda6df6651d71722a9aca48b835d38f647b4934
+          studio/agent_semantic.py db1785f48ef59ec168d78acaeb7b87785897ebfc
+          studio/agent_store.py 5b99f48a302f9c7d6769163a7066b3f321a28ee2
+          studio/agent_models.py 6b15265e7fdfa6f793e222b029b382d7014ac9df
+          studio/agent_public_scope.py 3297d3af089acffaea5e34d34d9e7ef08f38a6d9
+          tests/test_paid_continuation_room.py 3ceeb4a4ec4e0c8a379127b14b32f988c709832e
+          tests/test_agent_owned_actions.py e5671a1a937762193a695dc71909199b0073efe5
+          tests/test_appearance.py 38b40e5e5c655b06be17af6de758a26101e5909a
+          tests/test_agent_image.py 3a79641419a5ff10081a17536b5f3120826877ec
+          tests/borrowed_fixture.py 1150cfa0b2436f22a2fd49854be2ad0ca1750d9f
+          tests/native_work_fixture.py 3f47f29cda7fece7b14acfb11d9e8ff3b3c1beef
+          tests/native_pg_fixture.py fc693e8c760c9a039910169516db4874c5902ef2
+          tests/agent_fixture.py 53b94b710e4234cd0bbebbfc6b191533617e6279
+          tests/native_mail_fixture.py 1c935977ec7954abac99e56102e8f3a0edb0e53d
+          tests/test_agent_public_scope.py a42be78463a1198f15bc81a5d4a6a04ef28f6e7d
+          tests/test_agent_semantic.py 567da85ba247b727c84236ad5991f116b5003167
+          tests/test_agent_inference.py 7cd380211d1a9a924566168dbb8be233e07b3c89
+          tests/test_agent_file_transport.py e49b3fe12654b3a4078536d0f8cfbacaaea7a8ad
+          tests/provider_fixtures.py 24ea016ac4a8b2a988622a6bcb0a81b2d02fc5d0
+          studio/agent_usage.py f4a98ec4611d303f74e1403249e0cff1bd339bc9
+          studio/agent_context.py 9408eda612f6cbce3d213517a59708172cab6dfd
+          studio/agent_reflection.py 97610ae03dd0df7cb67cc4223fda2862d0a6e120
+          studio/model.py 679ccecdf36a4f18d258cee3dd35cf3ffa344470
+          studio/client_provider.py 8e50dff90b1aafc481405ddf63056b532e1f01ba
+          studio/agent_model_pool.py 4db1b958395b6fa2da10ffdc9850069aa2816f53
+          studio/agent_files.py 19ec009af9fdb7be485d9c24237c22f058f805f8
+          studio/agent_local_effects.py ef1bef0fb7982d9f0627dac2eaf4104f39490229
+          studio/agent_outcomes.py 3424753d5a5615cb93180914059bdeb2429b0a63
+          studio/agent_memory.py 1b1267f4a7674fe0fa68516fbb74acb534a843a2
+          studio/agent_recall.py ca481da98e04ecf4bb5b5ea4ade536aea7aaaf23
+          tests/png_fixture.py 25a0aebd571db02636dcaa6f80538ede94a43f0b
+          PINS
+          while read -r path sha; do actual=$(git -C source hash-object "$path"); echo "SOURCE_PIN $path expected=$sha actual=$actual"; test "$actual" = "$sha"; done < "$pins"
+          test "$(git -C source write-tree)" = "$expected"
+          test -z "$(git -C source status --porcelain)"
+          cat > source/tests/quote_projection_diagnostic.py <<'FIXTURE'
+          from pathlib import Path
+          import tempfile, json, os
+          from contextlib import ExitStack
+          from hashlib import sha256
+          from base64 import b64encode
+          from unittest.mock import patch
+          from studio import agent_arrival as wire,agent_image,agent_iterative,agent_models,agent_store,agent_inference as ai,agent_local,agent_model_pool
+          from studio.agent import Agent
+          from tests.native_work_fixture import NativeMemoryFixture
+          from tests.png_fixture import png
+          from tests.test_agent_image import PROFILE,KEY,ROUTE
+          OTHER='openai:another-private-account'
+          raw=png((0,80,20)); edited=png((20,80,0)); origin='https://offline.invalid:443'
+          def trial(*,budget=200000,payer=300000,switch=True,steps=3,memory=False,rate=1000,inrate=None,outrate=None,both=False,stage='',second_calls=8,debug=False,same_rate=1000,same_output=1000):
+           with ExitStack() as scope:
+              enter=scope.enter_context
+              for target in ('socket.socket.connect','socket.getaddrinfo'):
+                  enter(patch(target,side_effect=AssertionError('Offline only')))
+              profiles=[dict(PROFILE,image_input_rate=8000)]
+              if both:profiles.append(dict(profiles[0],route=OTHER))
+              enter(patch.dict(os.environ,{"FAKE_IMAGE_KEY":KEY,"AGENT_IMAGE_EDIT":json.dumps(profiles)}))
+              a=Agent.create(Path(enter(tempfile.TemporaryDirectory()))/'worker','Test Worker')
+              signer=wire.Ed25519PrivateKey.generate(); workspace=wire._public(signer)
+              if memory:a.memory(enabled=True)
+              with a.store(write=True) as db:
+                  device=wire.seed(db)
+                  db.execute("UPDATE arrival_link SET workspace=?,reference=?,origin=?,serial=1,id=1,state='placed',member='reader'",(workspace,'c'*32,origin))
+                  ai.grant(db,a.actor,route=ROUTE,private=True,payer="own",calls=8,key_env="FAKE_IMAGE_KEY",
+                           budget_micros=payer,input_rate=same_rate,output_rate=same_output,efforts=["low"],tools=("image_edit",))
+                  if switch:ai.grant(db,a.actor,route=OTHER,private=True,payer="own",calls=second_calls,key_env="FAKE_IMAGE_KEY",
+                           budget_micros=payer,input_rate=inrate or rate,output_rate=outrate or rate,efforts=["low"],tools=("image_edit",) if both else ())
+              def send(packet):
+                  req=wire._verify(device,b'request',packet)
+                  assert req['action']=='appearance',req['action']
+                  d=req['data']
+                  if d['action']=='status':
+                      result=dict(canonical=dict(state='active',sha256=sha256(raw).hexdigest(),revision=1,size=len(raw),source='agent',rights='synthetic'))
+                  elif d['action']=='read':
+                      result=dict(part=0,bytes=b64encode(raw).decode())
+                  else:raise AssertionError(d['action'])
+                  return wire._signed(signer,b'reply',dict(request=agent_store.digest(packet),id=1,state='placed',member='reader',result=result))
+              send.studio_origin=origin
+              enter(patch.object(wire,'https',return_value=send))
+              a.continuation(dict(route=ROUTE,effort='low',steps=steps,budget_micros=budget,owned_actions=['image_edit']))
+              goal=a.goal('Consider a new outfit if useful.')
+              model=enter(patch.object(agent_models,'complete',new_callable=NativeMemoryFixture))
+              def decide(route,prompt,**kw):
+                  body=json.loads(prompt)
+                  actual_views.append((list(body['methods']),list(body),[t['name'] for t in kw.get('functions',())],kw.get('limit')))
+                  if debug:print('MODEL',route,'limit',kw.get('limit'),list(body['methods']),list(body),[t['name'] for t in kw.get('functions',())])
+                  if not body['observations']:
+                      action=next(k for k,v in body['methods'].items() if v.get('name')=='image_edit')
+                      return json.dumps(dict(action=action,text='Change jacket, preserve face.',next=OTHER+'/low' if switch else 'keep')),(20,10)
+                  assert route==(OTHER if switch else ROUTE)
+                  return json.dumps(dict(action='answer',text='A private draft is ready.' if body['observations'][0]['ok'] else 'The action did not complete.',next='keep')),(20,10)
+              model.side_effect=decide
+              posted=[]
+              def change():
+                  with a.store(write=True) as db:ai.revoke(db,a.actor,OTHER if switch else ROUTE)
+              def synthetic(cap,prompt,key,**kw):
+                  if stage=='revoke-before':change()
+                  if not kw['before_send']():raise agent_model_pool.Refused('Unavailable before dispatch.')
+                  posted.append(True)
+                  if stage=='revoke-after':change()
+                  return edited,(20,100,10)
+              provider=enter(patch.object(agent_image,'_provider',side_effect=synthetic))
+              quotes=[]; quote_views=[]; actual_views=[]
+              real=ai.decision_bound
+              def price(*args,**kw):
+                  value=real(*args,**kw)
+                  quotes.append(value)
+                  quote_views.append(list(json.loads(args[3])['methods']))
+                  if debug:print('PREVIEW',kw['route'],value,list(json.loads(args[3])['methods']))
+                  return value
+              enter(patch.object(ai,'decision_bound',side_effect=price))
+              states=[]
+              for i in range(4):
+                  if i==1 and stage=='revoke-earlier':change()
+                  result=Agent(a.path).run(goal=goal,steps=1)
+                  states.append(result['state'])
+                  if debug:print('STEP',i,states[-1],result.get('reason',''),result.get('text',''))
+              with a.store() as db:
+                  rows=[tuple(r) for r in db.execute('SELECT kind,state,reserve,cost,route FROM agent_model_runs ORDER BY rowid')]
+                  assets=db.execute("SELECT count(*) FROM agent_image_assets").fetchone()[0] if agent_store.has_table(db,'agent_image_assets') else 0
+              print('trial',budget,payer,'switch',switch,'steps',steps,'memory',memory,'rate',inrate or rate,outrate or rate,'stage',stage,'both',both,'quotes',quotes,'actual',rows,'states',states,'posted',len(posted),'assets',assets,'limit',model.call_args.kwargs.get('limit') if model.called else None,flush=True)
+              return dict(rows=rows,quotes=quotes,states=states,posted=len(posted),assets=assets,quote_views=quote_views,actual_views=actual_views)
+          
+          from unittest import TestCase
+          class ReviewProjectionWitness(TestCase):
+              def test_memory_review(self):
+                  for switch in (True,False):
+                      broad=trial(memory=True,switch=switch)
+                      self.assertEqual(broad['states'][-1],'completed')
+                      self.assertEqual(broad['posted'],1)
+                      tight=trial(memory=True,switch=switch,budget=broad['rows'][0][2]+50000+broad['quotes'][0],debug=True)
+                      self.assertEqual(tight['posted'],1)
+                      self.assertEqual(tight['states'][-2:],['held','held'])
+                      self.assertEqual([r[0] for r in tight['rows']],['ordinary','asset'])
+              def test_same_route_future_methods(self):
+                  terms=dict(memory=False,switch=False,steps=5,same_rate=30000,same_output=1,payer=2000000)
+                  broad=trial(**terms,budget=1000000,debug=True)
+                  self.assertEqual(broad['states'][-1],'completed')
+                  self.assertEqual(broad['posted'],1)
+                  self.assertGreaterEqual(broad['quotes'][0],50000)
+                  self.assertGreater(len(broad['actual_views'][1][0]),len(broad['quote_views'][0]))
+                  tight=trial(**terms,budget=broad['rows'][0][2]+50000+broad['quotes'][0],debug=True)
+                  self.assertEqual(tight['posted'],1)
+                  self.assertEqual(tight['states'][-2:],['held','held'])
+                  self.assertEqual([r[0] for r in tight['rows']],['ordinary','asset'])
+          
+          FIXTURE
+          echo "QUAL_FIXTURE $(git -C source hash-object tests/quote_projection_diagnostic.py)"
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error --location https://www.postgresql.org/media/keys/ACCC4CF8.asc -o pgdg.asc
+          fingerprint=$(gpg --batch --show-keys --with-colons pgdg.asc | awk -F: '$1=="fpr"{print $10;exit}')
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/studio-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          echo create_main_cluster = false | sudo tee -a /etc/postgresql-common/createcluster.conf >/dev/null
+          sudo apt-get install -y --no-install-recommends 'postgresql-19=19.0-2.pgdg24.04+1' 'postgresql-client-19=19.0-2.pgdg24.04+1' 'postgresql-19-pgvector=1.0.0-1.pgdg24.04+1'
+          python3 -m venv uv-bootstrap
+          echo 'uv==0.13.15 --hash=sha256:58264a947daa2a6da71cd7d63542c0cb3369e70aec905fa13d936d7c67c93b28' > uv-requirement.txt
+          uv-bootstrap/bin/python -m pip --isolated install --index-url https://pypi.org/simple --no-deps --only-binary :all: --require-hashes -r uv-requirement.txt
+          UV="$work/uv-bootstrap/bin/uv"
+          export UV_CACHE_DIR="$work/cache" UV_PYTHON_INSTALL_DIR="$work/python"
+          "$UV" python install 3.14.11
+          "$UV" venv --python 3.14.11 "$work/venv"
+          PY="$work/venv/bin/python"
+          lock="$ci/requirements-native-specialized-966-r10-1.txt"
+          test "$(git hash-object "$lock")" = de9bc68b892816a9174fc3202d65cd874b71d411
+          "$UV" pip install --python "$PY" --index-url https://pypi.org/simple --only-binary :all: --no-deps -r "$lock"
+          "$UV" pip check --python "$PY"
+          "$PY" -B -c 'import sys,sqlite3; assert sys.version_info[:3]==(3,14,11); assert sqlite3.sqlite_version=="3.55.0"; assert hasattr(sqlite3.Connection,"serialize"); print("PYTHON",sys.version,"SQLITE",sqlite3.sqlite_version)'
+          sudo useradd --create-home --shell /bin/bash studio_qual
+          sudo chmod 0700 /home/studio_qual
+          uid=$(id -u studio_qual)
+          sudo iptables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -I OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -m addrtype ! --dst-type LOCAL -j REJECT
+          cat > "$work/run-local.sh" <<'SH'
+          set -euo pipefail
+          cd "$CI_WORK/source"
+          bin=/usr/lib/postgresql/19/bin
+          export PATH="$bin:$CI_WORK/venv/bin:/usr/local/bin:/usr/bin:/bin"
+          export STUDIO_PGVECTOR=1 STUDIO_TEST_RTC=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+          port=55489
+          pgdata=$(mktemp -d "$CI_WORK/pg-XXXXXX")
+          trap '"$bin/pg_ctl" -D "$pgdata" -m fast -w stop >/dev/null 2>&1 || true; rm -rf "$pgdata"' EXIT
+          "$bin/initdb" -D "$pgdata" -L /usr/share/postgresql/19 -U studio_admin -A trust --locale=C.UTF-8 >/dev/null
+          "$bin/pg_ctl" -D "$pgdata" -l "$CI_WORK/postgresql.log" -o "-h 127.0.0.1 -p $port -k '' -c shared_buffers=64MB -c max_connections=96 -c max_locks_per_transaction=2048 -c max_wal_size=512MB -c checkpoint_completion_target=0.2 -c fsync=on -c synchronous_commit=on" -w start
+          "$CI_WORK/venv/bin/python" -B - <<'PY'
+          import os, subprocess, sys, time, psycopg
+          from psycopg import sql
+          admin = 'postgresql://studio_admin@127.0.0.1:55489/postgres?sslmode=disable'
+          template = 'postgresql://studio_admin@127.0.0.1:55489/studio_fixture?sslmode=disable'
+          with psycopg.connect(admin, autocommit=True) as db:
+              assert db.info.hostaddr == '127.0.0.1'
+              db.execute('CREATE ROLE studio_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+              db.execute('CREATE DATABASE studio_fixture OWNER studio_app')
+          with psycopg.connect(template, autocommit=True) as db:
+              db.execute('CREATE SCHEMA studio_extensions')
+              db.execute('CREATE EXTENSION vector WITH SCHEMA studio_extensions')
+              db.execute('GRANT USAGE ON SCHEMA studio_extensions TO studio_app')
+              assert db.execute("SELECT current_setting('server_version_num')::int,extversion FROM pg_extension WHERE extname='vector'").fetchone() == (190000, '1.0.0')
+              print('POSTGRES_FIXTURE', db.execute('SELECT version()').fetchone()[0], 'vector 1.0.0', flush=True)
+          cases=[["tests.quote_projection_diagnostic.ReviewProjectionWitness",2]]
+          assert sum(n for _,n in cases)==2
+          runner=r"""
+          import os,sys,unittest
+          name,count=sys.argv[1],int(sys.argv[2])
+          suite=unittest.defaultTestLoader.loadTestsFromName(name)
+          assert suite.countTestCases()==count,(name,suite.countTestCases(),count)
+          def flat(suite):
+              for case in suite:
+                  if isinstance(case,unittest.TestSuite): yield from flat(case)
+                  else: yield case.id()
+          ids=list(flat(suite))
+          assert len(ids)==count==len(set(ids)),(name,ids)
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.testsRun==count and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses
+          assert result.wasSuccessful(),(result.failures,result.errors)
+          print("QUAL_PASS",name,count,flush=True)
+          """
+          failures=[]
+          for i,(name,count) in enumerate(cases):
+              database=f'studio_apps_lane_{i}'
+              with psycopg.connect(admin,autocommit=True) as db:
+                  db.execute(sql.SQL('CREATE DATABASE {} WITH TEMPLATE studio_fixture OWNER studio_app').format(sql.Identifier(database)))
+              dsn=f'postgresql://studio_app@127.0.0.1:55489/{database}?sslmode=disable'
+              with psycopg.connect(dsn) as db:
+                  assert db.info.hostaddr=='127.0.0.1' and db.info.dbname==database
+                  assert db.execute("SELECT current_user, NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user").fetchone()==('studio_app',True)
+              try:
+                  result=subprocess.run([sys.executable,'-B','-c',runner,name,str(count)],env=dict(os.environ,STUDIO_TEST_PG_URL=dsn),check=False,timeout=900)
+                  if result.returncode: failures.append((name,result.returncode))
+              finally:
+                  with psycopg.connect(admin,autocommit=True) as db:
+                      deadline=time.monotonic()+30
+                      while db.execute('SELECT 1 FROM pg_stat_activity WHERE datname=%s',(database,)).fetchone():
+                          if time.monotonic()>=deadline:
+                              raise RuntimeError('Disposable lane still has sessions: '+database)
+                          time.sleep(0.1)
+                      db.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(database)))
+          assert not failures,failures
+          print('QUAL_LANE_TOTAL',os.environ['LANE'],sum(count for _,count in cases),0,flush=True)
+          PY
+          test "$(git rev-parse HEAD)" = "$STUDIO_QUAL_HEAD"
+          test "$(git write-tree)" = "$EXPECTED_TREE"
+          git diff --quiet
+          test "$(git ls-files --others --exclude-standard)" = "tests/quote_projection_diagnostic.py"
+          SH
+          sudo chown -R studio_qual:studio_qual "$work"
+          sudo -u studio_qual env -i HOME=/home/studio_qual USER=studio_qual LOGNAME=studio_qual LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=UTC PATH="$work/venv/bin:/usr/local/bin:/usr/bin:/bin" CI_WORK="$work" LANE="$LANE" STUDIO_QUAL_HEAD="$STUDIO_QUAL_HEAD" STUDIO_QUAL_TREE="$STUDIO_QUAL_TREE" EXPECTED_TREE="$expected" bash "$work/run-local.sh"
